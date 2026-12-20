@@ -3,15 +3,15 @@
     <string name="widget_config_title">选择小组件城市</string>
 
     <string name="widget_compact_label">晴屿 · 4×1 紧凑条</string>
-    <string name="widget_compact_desc">城市、当前温度、天气与空气质量，一行看完</string>
+    <string name="widget_compact_desc">城市、当前温度、明天天气与空气质量，一行看完</string>
     <string name="widget_small_label">晴屿 · 2×2 当前天气</string>
-    <string name="widget_small_desc">大号温度与天气图标，适合放在桌面角落</string>
+    <string name="widget_small_desc">当前天气、未来 2 天与空气质量，适合放在桌面角落</string>
     <string name="widget_large_label">晴屿 · 4×2 综合天气</string>
-    <string name="widget_large_desc">实况、逐小时预报、空气质量与短临降水提醒</string>
+    <string name="widget_large_desc">实况、未来 3 天多日预报与短临降水提醒</string>
     <string name="widget_forecast_label">晴屿 · 4×3 多日预报</string>
-    <string name="widget_forecast_desc">实况、逐小时与未来 4 天天气趋势</string>
+    <string name="widget_forecast_desc">实况与未来 5 天天气趋势</string>
     <string name="widget_mini_label">晴屿 · 2×1 迷你条</string>
-    <string name="widget_mini_desc">图标、温度与城市，最小巧的桌面天气</string>
+    <string name="widget_mini_desc">图标、温度、城市与一键刷新按钮</string>
     <string name="widget_full_label">晴屿 · 4×4 大号多日</string>
     <string name="widget_full_desc">实况、逐小时与未来 6 天完整天气概览</string>
 </resources>

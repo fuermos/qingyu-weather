@@ -1,5 +1,6 @@
 package com.qingyu.weather.work
 
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -13,6 +14,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.qingyu.weather.data.WeatherRepository
 import com.qingyu.weather.notify.NotificationHelper
 import com.qingyu.weather.widget.WidgetUpdater
@@ -24,6 +26,10 @@ class WeatherRefreshWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        val widgetId = inputData.getInt(KEY_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            return refreshForWidget(widgetId)
+        }
         val repo = WeatherRepository(applicationContext)
         val cityIds = repo.getWidgetCityIds()
         if (cityIds.isEmpty()) return Result.success()
@@ -44,6 +50,33 @@ class WeatherRefreshWorker(
             WidgetUpdater.updateAll(applicationContext)
         }
         return if (success == 0 && failed > 0) Result.retry() else Result.success()
+    }
+
+    /** 桌面组件上点击刷新：只刷新这个组件绑定城市，完成后更新全部组件。 */
+    private suspend fun refreshForWidget(widgetId: Int): Result {
+        val repo = WeatherRepository(applicationContext)
+        val cityId = repo.getWidgetCityId(widgetId)
+            ?: repo.getActiveCityId()
+            ?: repo.getActiveCity()?.id
+        val city = cityId?.let { repo.getCity(it) }
+        if (city == null) {
+            WidgetUpdater.updateWidget(applicationContext, widgetId)
+            return Result.success()
+        }
+        return try {
+            val data = repo.refreshWeather(city)
+            NotificationHelper.notifyIfNeeded(applicationContext, data)
+            WidgetUpdater.updateAll(applicationContext)
+            Result.success()
+        } catch (_: Exception) {
+            // 恢复刷新按钮，交给 WorkManager 按退避策略重试。
+            WidgetUpdater.updateWidget(applicationContext, widgetId)
+            Result.retry()
+        }
+    }
+
+    companion object {
+        const val KEY_WIDGET_ID = "widget_id"
     }
 }
 
@@ -79,6 +112,19 @@ object WeatherRefreshScheduler {
             .build()
         WorkManager.getInstance(context)
             .enqueueUniqueWork(IMMEDIATE_WORK, ExistingWorkPolicy.KEEP, request)
+    }
+
+    /** 桌面组件点击刷新：不设网络约束，立刻执行；失败则按退避策略重试。 */
+    fun enqueueWidgetRefresh(context: Context, widgetId: Int) {
+        val request = OneTimeWorkRequestBuilder<WeatherRefreshWorker>()
+            .setInputData(workDataOf(WeatherRefreshWorker.KEY_WIDGET_ID to widgetId))
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "qingyu_weather_widget_refresh_$widgetId",
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
     }
 }
 

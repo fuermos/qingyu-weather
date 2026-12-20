@@ -58,11 +58,11 @@ private data class WidgetSpec(
 )
 
 private val widgetSpecs = listOf(
-    WidgetSpec(WidgetKind.MINI, "迷你条", "2×1", "图标、温度与城市，最小巧的桌面天气"),
-    WidgetSpec(WidgetKind.COMPACT, "紧凑条", "4×1", "城市、温度、天气与 AQI 一行看完"),
-    WidgetSpec(WidgetKind.SMALL, "当前天气", "2×2", "大号温度 + 天气图标，适合桌面角落"),
-    WidgetSpec(WidgetKind.LARGE, "综合天气", "4×2", "实况 + 未来 3 小时 + 短临降水提醒"),
-    WidgetSpec(WidgetKind.FORECAST, "多日预报", "4×3", "实况 + 逐小时 + 未来 4 天预报"),
+    WidgetSpec(WidgetKind.MINI, "迷你条", "2×1", "图标、温度与城市，带一键刷新按钮"),
+    WidgetSpec(WidgetKind.COMPACT, "紧凑条", "4×1", "城市、温度、明天天气与 AQI，一行看完"),
+    WidgetSpec(WidgetKind.SMALL, "当前天气", "2×2", "当前天气 + 未来 2 天，适合桌面角落"),
+    WidgetSpec(WidgetKind.LARGE, "综合天气", "4×2", "实况 + 未来 3 天 + 短临降水提醒"),
+    WidgetSpec(WidgetKind.FORECAST, "多日预报", "4×3", "实况 + 未来 5 天多日预报"),
     WidgetSpec(WidgetKind.FULL, "大号多日", "4×4", "实况 + 逐小时 + 未来 6 天完整概览")
 )
 
@@ -319,9 +319,9 @@ private fun WidgetPreview(kind: WidgetKind, light: Boolean) {
         ) {
             WidgetSurface(Modifier.width(172.dp).height(164.dp), light) { SmallPreview() }
         }
-        WidgetKind.LARGE -> WidgetSurface(Modifier.height(122.dp), light) { LargePreview() }
-        WidgetKind.FORECAST -> WidgetSurface(Modifier.height(212.dp), light) { ForecastPreview() }
-        WidgetKind.FULL -> WidgetSurface(Modifier.height(216.dp), light) { FullPreview() }
+        WidgetKind.LARGE -> WidgetSurface(Modifier.height(132.dp), light) { LargePreview() }
+        WidgetKind.FORECAST -> WidgetSurface(Modifier.height(228.dp), light) { ForecastPreview() }
+        WidgetKind.FULL -> WidgetSurface(Modifier.height(232.dp), light) { FullPreview() }
     }
 }
 
@@ -365,7 +365,7 @@ private fun MiniPreview() {
             Text("长沙市", color = c.title, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
             Text("晴", color = c.desc, fontSize = 9.5.sp)
         }
-        Text("AQI 49", color = c.aqi, fontSize = 9.5.sp, fontWeight = FontWeight.Medium)
+        Text("↻", color = c.secondary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -382,12 +382,14 @@ private fun CompactPreview() {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text("长沙市", color = c.title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text("晴 · 4° / -4°", color = c.secondary, fontSize = 10.sp)
+            Text("晴 · 明天 5°/11°", color = c.secondary, fontSize = 10.sp)
         }
         Column(horizontalAlignment = Alignment.End) {
             Text("AQI 49 优", color = c.aqi, fontSize = 10.sp, fontWeight = FontWeight.Medium)
             Text("10:30 更新", color = c.muted, fontSize = 9.sp)
         }
+        Spacer(Modifier.width(4.dp))
+        Text("↻", color = c.secondary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -403,24 +405,38 @@ private fun SmallPreview() {
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
             )
-            Text("10:30", color = c.muted, fontSize = 10.sp)
+            Text("AQI 49", color = c.aqi, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.width(3.dp))
+            Text("↻", color = c.secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(3.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("☀️", fontSize = 28.sp)
-            Spacer(Modifier.width(6.dp))
-            Text("12°", color = c.title, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+            Text("☀️", fontSize = 24.sp)
+            Spacer(Modifier.width(4.dp))
+            Text("12°", color = c.title, fontSize = 33.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(5.dp))
+            Column(Modifier.weight(1f)) {
+                Text("晴", color = c.desc, fontSize = 11.sp)
+                Text("5° / 12°", color = c.secondary, fontSize = 9.5.sp)
+            }
         }
-        Text("晴", color = c.desc, fontSize = 12.sp)
         Spacer(Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 4.dp)
+                .height(1.dp)
+                .background(c.title.copy(alpha = 0.16f))
+        )
+        Row(Modifier.fillMaxWidth()) {
+            Text("明天 ☀️ 5°/11°", color = c.secondary, fontSize = 8.5.sp, modifier = Modifier.weight(1f))
             Text(
-                "-4° / 4°",
+                "后天 ⛅ 6°/13°",
                 color = c.secondary,
-                fontSize = 11.sp,
+                fontSize = 8.5.sp,
+                textAlign = TextAlign.End,
                 modifier = Modifier.weight(1f)
             )
-            Text("AQI 49", color = c.aqi, fontSize = 11.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -438,6 +454,8 @@ private fun LargePreview() {
                 modifier = Modifier.weight(1f)
             )
             Text("10:30 更新", color = c.muted, fontSize = 9.5.sp)
+            Spacer(Modifier.width(3.dp))
+            Text("↻", color = c.secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
         Row(
             modifier = Modifier.padding(top = 2.dp),
@@ -453,14 +471,20 @@ private fun LargePreview() {
             }
             Text("AQI 49 优", color = c.aqi, fontSize = 10.sp, fontWeight = FontWeight.Medium)
         }
-        Spacer(Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, bottom = 3.dp)
+                .height(1.dp)
+                .background(c.title.copy(alpha = 0.16f))
+        )
         Row(Modifier.fillMaxWidth()) {
-            listOf("现在 ☀️\n12°", "14时 ☀️\n14°", "15时 ⛅\n13°", "16时 ⛅\n12°").forEach { text ->
+            listOf("今天 ☀️ 5°/12°", "明天 ☀️ 6°/13°", "后天 ⛅ 7°/14°").forEach { text ->
                 Text(
                     text,
-                    color = c.hour,
-                    fontSize = 9.5.sp,
-                    lineHeight = 13.sp,
+                    color = c.secondary,
+                    fontSize = 8.5.sp,
+                    maxLines = 1,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f)
                 )
@@ -469,8 +493,8 @@ private fun LargePreview() {
         Text(
             "☔ 未来两小时不会下雨，放心出门",
             color = c.rain,
-            fontSize = 9.5.sp,
-            modifier = Modifier.padding(top = 5.dp)
+            fontSize = 9.sp,
+            modifier = Modifier.padding(top = 4.dp)
         )
     }
 }
@@ -488,6 +512,8 @@ private fun ForecastPreview() {
                 modifier = Modifier.weight(1f)
             )
             Text("10:30 更新", color = c.muted, fontSize = 9.5.sp)
+            Spacer(Modifier.width(3.dp))
+            Text("↻", color = c.secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
         Row(
             modifier = Modifier.padding(top = 2.dp),
@@ -503,36 +529,24 @@ private fun ForecastPreview() {
             }
             Text("AQI 49", color = c.aqi, fontSize = 9.5.sp, fontWeight = FontWeight.Medium)
         }
-        Spacer(Modifier.height(4.dp))
-        Row(Modifier.fillMaxWidth()) {
-            listOf("14时 ☀️ 14°", "15时 ⛅ 13°", "16时 ⛅ 12°", "17时 ⛅ 11°").forEach { text ->
-                Text(
-                    text,
-                    color = c.hour,
-                    fontSize = 8.5.sp,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 5.dp, bottom = 1.dp)
+                .padding(top = 5.dp, bottom = 2.dp)
                 .height(1.dp)
                 .background(c.title.copy(alpha = 0.16f))
         )
         listOf(
-            Triple("今天", "☀️ 晴", "-4° / 4°"),
-            Triple("明天", "☀️ 晴", "-4° / 5°"),
-            Triple("周二", "⛅ 多云", "-2° / 9°"),
-            Triple("周三", "🌧️ 小雨", "5° / 11°")
+            Triple("今天", "☀️ 晴", "5° / 12°"),
+            Triple("明天", "☀️ 晴", "6° / 13°"),
+            Triple("后天", "⛅ 多云", "7° / 14°"),
+            Triple("周三", "🌧️ 小雨", "5° / 11°"),
+            Triple("周四", "⛅ 多云", "6° / 13°")
         ).forEach { (day, weather, range) ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 5.dp),
+                    .padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(day, color = c.title, fontSize = 9.5.sp, modifier = Modifier.width(34.dp))
@@ -556,6 +570,8 @@ private fun FullPreview() {
                 modifier = Modifier.weight(1f)
             )
             Text("10:30 更新", color = c.muted, fontSize = 9.sp)
+            Spacer(Modifier.width(3.dp))
+            Text("↻", color = c.secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
         Row(
             modifier = Modifier.padding(top = 1.dp),
@@ -598,9 +614,9 @@ private fun FullPreview() {
                 .background(c.title.copy(alpha = 0.16f))
         )
         listOf(
-            Triple("今天", "☀️ 晴", "-4° / 4°"),
-            Triple("明天", "☀️ 晴", "-4° / 5°"),
-            Triple("周二", "⛅ 多云", "-2° / 9°"),
+            Triple("今天", "☀️ 晴", "5° / 12°"),
+            Triple("明天", "☀️ 晴", "6° / 13°"),
+            Triple("后天", "⛅ 多云", "7° / 14°"),
             Triple("周三", "🌧️ 小雨", "5° / 11°"),
             Triple("周四", "⛅ 多云", "6° / 13°"),
             Triple("周五", "🌧️ 小雨", "7° / 12°")

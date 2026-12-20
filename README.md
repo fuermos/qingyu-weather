@@ -4,7 +4,7 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.1.1`（versionCode 4）
+- 当前版本：`v1.2.0`（versionCode 5）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
@@ -33,17 +33,17 @@
 
 | 组件 | 尺寸 | 展示内容 |
 | --- | --- | --- |
-| 迷你条 | 2×1 | 天气图标、温度、城市、天气文字、AQI |
-| 紧凑条 | 4×1 | 图标、温度、城市、天气与高低温、AQI、更新时间 |
-| 当前天气 | 2×2 | 大号温度与图标、天气文字、高低温、AQI |
-| 综合天气 | 4×2 | 实况 + 未来 3 小时 + 短临降水提醒 |
-| 多日预报 | 4×3 | 实况 + 未来 4 小时 + 未来 4 天 |
-| 大号多日 | 4×4 | 实况 + 未来 4 小时 + 短临降水 + 未来 6 天 |
+| 迷你条 | 2×1 | 天气图标、温度、城市、天气文字、刷新按钮 |
+| 紧凑条 | 4×1 | 图标、温度、城市、天气 + 明天温度、AQI、更新时间、刷新按钮 |
+| 当前天气 | 2×2 | 当前天气 + 未来 2 天、高低温、AQI、刷新按钮 |
+| 综合天气 | 4×2 | 实况 + 未来 3 天 + 短临降水提醒、刷新按钮 |
+| 多日预报 | 4×3 | 实况 + 未来 5 天多日预报、刷新按钮 |
+| 大号多日 | 4×4 | 实况 + 逐小时 + 短临降水 + 未来 6 天、刷新按钮 |
 
 - **一键添加到桌面**：首页「一键添加桌面小组件」或 设置 → 桌面小组件 → 一键添加，进入组件面板点「一键添加到桌面」即可调起系统固定请求（`requestPinAppWidget`）；若桌面启动器不支持，会显示手动添加指引。
 - **深色玻璃 / 浅色卡片**：每个组件独立保存样式，在添加或重新配置组件时选择；面板顶部可切换预览样式。
 - **独立城市**：每个组件可绑定不同城市，点击组件打开 App 并切换到对应城市。
-- **刷新**：组件 `updatePeriodMillis` 30 分钟 + WorkManager 后台刷新（30 分钟 / 1 小时 / 2 小时 / 仅手动），App 刷新、切换城市、开机后同步更新。
+- **刷新**：组件右上角「↻」可立即刷新该组件绑定城市的天气；另有 `updatePeriodMillis` 30 分钟 + WorkManager 后台刷新（30 分钟 / 1 小时 / 2 小时 / 仅手动），App 刷新、切换城市、开机后同步更新。
 
 ### 预警与降雨通知
 
@@ -116,7 +116,7 @@ sdk.dir=/path/to/android-sdk
 - Wrapper 默认从腾讯云镜像下载 Gradle 8.14.3；如网络环境不同，可改 `gradle/wrapper/gradle-wrapper.properties`。
 - `settings.gradle.kts` 配置了阿里云 Maven 镜像 + google()/mavenCentral()，国内网络可直接解析依赖。
 - 构建系统为 Windows 且挂载了慢速网络盘时，可加 `--no-watch-fs` 关闭 Gradle 文件系统监听。
-- 发布到 GitHub Release 的 APK 命名示例：`qingyu-weather-v1.1.1.apk`。
+- 发布到 GitHub Release 的 APK 命名示例：`qingyu-weather-v1.2.0.apk`。
 
 ## 协议与第三方依赖
 

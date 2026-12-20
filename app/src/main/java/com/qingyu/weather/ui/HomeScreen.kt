@@ -379,7 +379,7 @@ private fun WidgetShortcutCard(onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
                 Text(
-                    "6 款样式可选，支持深浅色，点一下直接放到桌面",
+                    "6 款样式可选，支持深浅色与多日预报，点一下直接放到桌面",
                     fontSize = 11.5.sp,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
                     modifier = Modifier.padding(top = 1.dp)
