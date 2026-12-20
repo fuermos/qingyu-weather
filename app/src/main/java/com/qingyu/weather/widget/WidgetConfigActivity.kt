@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -34,6 +35,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,15 +44,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingyu.weather.MainActivity
 import com.qingyu.weather.R
 import com.qingyu.weather.data.WeatherRepository
+import com.qingyu.weather.ui.theme.AppFontSize
 
 class WidgetConfigActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,10 +79,15 @@ class WidgetConfigActivity : ComponentActivity() {
                     setResult(RESULT_CANCELED)
                     finish()
                 },
-                onConfirm = { cityId, styleId, fontId ->
+                onConfirm = { cityId, styleId, fontId, fontSizeId ->
+                    val previousFontSize = repo.getWidgetFontSize()
                     repo.setWidgetCityId(widgetId, cityId)
                     repo.setWidgetStyle(widgetId, styleId)
                     repo.setWidgetFont(widgetId, fontId)
+                    repo.setWidgetFontSize(fontSizeId)
+                    if (previousFontSize != fontSizeId) {
+                        WidgetUpdater.updateAll(applicationContext)
+                    }
                     WidgetUpdater.updateWidget(applicationContext, widgetId)
                     setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
                     finish()
@@ -97,7 +107,7 @@ private fun WidgetConfigScreen(
     repo: WeatherRepository,
     widgetId: Int,
     onCancel: () -> Unit,
-    onConfirm: (String, String, String) -> Unit,
+    onConfirm: (String, String, String, String) -> Unit,
     onOpenApp: () -> Unit
 ) {
     BackHandler(onBack = onCancel)
@@ -115,16 +125,26 @@ private fun WidgetConfigScreen(
     var selectedFont by remember(widgetId) {
         mutableStateOf(WidgetFont.fromId(repo.getWidgetFont(widgetId)).id)
     }
+    var selectedFontSize by remember(widgetId) {
+        mutableStateOf(WidgetFontSize.fromId(repo.getWidgetFontSize()).id)
+    }
 
-    MaterialTheme {
+    val density = LocalDensity.current
+    val appScale = remember { AppFontSize.fromId(repo.getAppFontSize()).scale }
+    CompositionLocalProvider(
+        LocalDensity provides Density(density.density, density.fontScale * appScale)
+    ) {
+        MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFF2F6FB)) {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                    .navigationBarsPadding(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
             ) {
+                item {
+                    Column {
                 Text(
                     text = "配置桌面小组件",
                     fontSize = 24.sp,
@@ -132,7 +152,7 @@ private fun WidgetConfigScreen(
                     color = Color(0xFF10233F)
                 )
                 Text(
-                    text = "选择显示城市、配色风格和字体；之后也可以在桌面上点 ◐ / Aa 直接切换，或长按组件重新配置。",
+                    text = "选择显示城市、配色风格、字体和字号；字号对所有组件全局生效。之后也可以在桌面上点 ◐ / Aa 直接切换，或长按组件重新配置。",
                     fontSize = 12.5.sp,
                     lineHeight = 18.sp,
                     color = Color(0xFF6B7A90),
@@ -193,86 +213,119 @@ private fun WidgetConfigScreen(
 
                 Spacer(Modifier.height(12.dp))
                 Text(
+                    "组件字号（全局） · 当前 ${WidgetFontSize.fromId(selectedFontSize).percentText}，所有组件同步",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF10233F),
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WidgetFontSize.entries.forEach { size ->
+                        SizeOption(
+                            label = size.label,
+                            selected = selectedFontSize == size.id,
+                            onClick = { selectedFontSize = size.id },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Text(
+                    "字号影响组件里的城市、温度、逐小时、预报和按钮文字；之后可在应用「设置 → 字体大小」随时调整。",
+                    fontSize = 10.5.sp,
+                    lineHeight = 15.sp,
+                    color = Color(0xFF7D8CA1),
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+
+                Spacer(Modifier.height(12.dp))
+                Text(
                     "显示城市",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color(0xFF10233F),
                     modifier = Modifier.padding(bottom = 6.dp)
                 )
+                    }
+                }
 
                 if (cities.isEmpty()) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("还没有添加城市", fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                        Text(
-                            "先打开晴屿天气添加一个城市，再回来添加桌面组件。",
-                            fontSize = 13.sp,
-                            color = Color(0xFF6B7A90),
-                            modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
-                        )
-                        Button(onClick = onOpenApp) { Text("打开晴屿天气") }
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("还没有添加城市", fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                "先打开晴屿天气添加一个城市，再回来添加桌面组件。",
+                                fontSize = 13.sp,
+                                color = Color(0xFF6B7A90),
+                                modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
+                            )
+                            Button(onClick = onOpenApp) { Text("打开晴屿天气") }
+                        }
                     }
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(cities, key = { it.id }) { city ->
-                            val selected = city.id == selectedId
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = if (selected) Color(0xFFE8F2FF) else Color.White,
-                                tonalElevation = 0.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { selectedId = city.id }
+                    items(cities, key = { it.id }) { city ->
+                        val selected = city.id == selectedId
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (selected) Color(0xFFE8F2FF) else Color.White,
+                            tonalElevation = 0.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                                .clickable { selectedId = city.id }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    RadioButton(
-                                        selected = selected,
-                                        onClick = { selectedId = city.id }
+                                RadioButton(
+                                    selected = selected,
+                                    onClick = { selectedId = city.id }
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        city.name,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF10233F)
                                     )
-                                    Spacer(Modifier.width(4.dp))
-                                    Column(Modifier.weight(1f)) {
+                                    if (city.affiliation.isNotBlank()) {
                                         Text(
-                                            city.name,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = Color(0xFF10233F)
+                                            city.affiliation,
+                                            fontSize = 11.5.sp,
+                                            color = Color(0xFF6B7A90)
                                         )
-                                        if (city.affiliation.isNotBlank()) {
-                                            Text(
-                                                city.affiliation,
-                                                fontSize = 11.5.sp,
-                                                color = Color(0xFF6B7A90)
-                                            )
-                                        }
                                     }
                                 }
                             }
                         }
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        OutlinedButton(onClick = onCancel) { Text("取消") }
-                        Spacer(Modifier.width(12.dp))
-                        Button(
-                            onClick = { selectedId?.let { onConfirm(it, selectedStyle, selectedFont) } },
-                            enabled = selectedId != null
-                        ) { Text("完成") }
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            OutlinedButton(onClick = onCancel) { Text("取消") }
+                            Spacer(Modifier.width(12.dp))
+                            Button(
+                                onClick = { selectedId?.let { onConfirm(it, selectedStyle, selectedFont, selectedFontSize) } },
+                                enabled = selectedId != null
+                            ) { Text("完成") }
+                        }
                     }
                 }
             }
+        }
         }
     }
 }
@@ -319,6 +372,32 @@ private fun StyleOption(
                 modifier = Modifier.padding(vertical = 5.dp)
             )
         }
+    }
+}
+
+@Composable
+private fun SizeOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) Color(0xFFE8F2FF) else Color.White,
+        border = if (selected) BorderStroke(2.dp, Color(0xFF1E6FD9)) else BorderStroke(1.dp, Color(0x14000000)),
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Text(
+            label,
+            color = Color(0xFF10233F),
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp)
+        )
     }
 }
 

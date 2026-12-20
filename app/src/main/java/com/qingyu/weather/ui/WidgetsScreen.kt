@@ -44,13 +44,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.LocalTextStyle
 import com.qingyu.weather.widget.WidgetFont
+import com.qingyu.weather.widget.WidgetFontSize
 import com.qingyu.weather.widget.WidgetKind
 import com.qingyu.weather.widget.WidgetPinHelper
 import com.qingyu.weather.widget.WidgetStyle
@@ -105,13 +108,18 @@ private fun previewColors(style: WidgetStyle): PreviewColors = PreviewColors(
 )
 
 @Composable
-fun WidgetsScreen(onBack: () -> Unit) {
+fun WidgetsScreen(
+    onBack: () -> Unit,
+    widgetFontSizeId: String,
+    onWidgetFontSizeChange: (String) -> Unit
+) {
     val context = LocalContext.current
     var hint by remember { mutableStateOf<String?>(null) }
     var selectedStyleId by remember { mutableStateOf(WidgetStyle.DARK.id) }
     var selectedFontId by remember { mutableStateOf(WidgetFont.SYSTEM.id) }
     val selectedStyle = WidgetStyle.fromId(selectedStyleId)
     val selectedFont = WidgetFont.fromId(selectedFontId)
+    val selectedFontSize = WidgetFontSize.fromId(widgetFontSizeId)
     val supported = remember { WidgetPinHelper.isSupported(context) }
 
     Column(
@@ -142,7 +150,7 @@ fun WidgetsScreen(onBack: () -> Unit) {
             )
         }
         Text(
-            "点一下直接放到桌面；5 套配色、4 款开源字体，每个组件可单独设置。桌面上的 ◐ 换风格、Aa 换字体、↻ 刷新天气，都不会打开应用。",
+            "点一下直接放到桌面；5 套配色、4 款开源字体、4 档字号，每个组件可单独设置配色与字体。桌面上的 ◐ 换风格、Aa 换字体、↻ 刷新天气，都不会打开应用。",
             fontSize = 13.sp,
             lineHeight = 19.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -193,6 +201,28 @@ fun WidgetsScreen(onBack: () -> Unit) {
             }
         }
 
+        Text(
+            "预览字号（所有组件同步） · 当前 ${selectedFontSize.label} ${selectedFontSize.percentText}",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(start = 2.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            WidgetFontSize.entries.forEach { size ->
+                StyleChip(
+                    text = size.label,
+                    selected = selectedFontSize.id == size.id,
+                    onClick = { onWidgetFontSizeChange(size.id) }
+                )
+            }
+        }
+
         if (!supported || hint != null) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -217,6 +247,7 @@ fun WidgetsScreen(onBack: () -> Unit) {
                     spec = spec,
                     style = selectedStyle,
                     font = selectedFont,
+                    fontSize = selectedFontSize,
                     onAdd = {
                         val ok = WidgetPinHelper.requestPin(context, spec.kind)
                         if (ok) {
@@ -255,7 +286,7 @@ fun WidgetsScreen(onBack: () -> Unit) {
                 Text(
                     "1. 长按桌面空白处，点「小组件」或「卡片」\n" +
                         "2. 找到「晴屿天气」，选择 2×1 / 4×1 / 2×2 / 4×2 / 4×3 / 4×4\n" +
-                        "3. 添加后可选择城市、配色与字体；桌面上的 ◐ / Aa / ↻ 可随时切换风格、字体和刷新天气\n\n" +
+                        "3. 添加后可选择城市、配色与字体；面板顶部可选择字号（全局同步），桌面上的 ◐ / Aa / ↻ 可随时切换风格、字体和刷新天气\n\n" +
                         "字体均为 SIL OFL 1.1 开源授权，可免费商用；一键添加是否生效取决于手机桌面启动器。",
                     fontSize = 12.sp,
                     lineHeight = 19.sp,
@@ -290,6 +321,7 @@ private fun WidgetSpecCard(
     spec: WidgetSpec,
     style: WidgetStyle,
     font: WidgetFont,
+    fontSize: WidgetFontSize,
     onAdd: () -> Unit
 ) {
     Surface(
@@ -299,7 +331,7 @@ private fun WidgetSpecCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
-            WidgetPreview(spec.kind, style, font)
+            WidgetPreview(spec.kind, style, font, fontSize)
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -344,19 +376,19 @@ private fun WidgetSpecCard(
 }
 
 @Composable
-private fun WidgetPreview(kind: WidgetKind, style: WidgetStyle, font: WidgetFont) {
+private fun WidgetPreview(kind: WidgetKind, style: WidgetStyle, font: WidgetFont, fontSize: WidgetFontSize) {
     when (kind) {
-        WidgetKind.MINI -> WidgetSurface(Modifier.height(54.dp), style, font) { MiniPreview() }
-        WidgetKind.COMPACT -> WidgetSurface(Modifier.height(82.dp), style, font) { CompactPreview() }
+        WidgetKind.MINI -> WidgetSurface(Modifier.height(54.dp), style, font, fontSize) { MiniPreview() }
+        WidgetKind.COMPACT -> WidgetSurface(Modifier.height(82.dp), style, font, fontSize) { CompactPreview() }
         WidgetKind.SMALL -> Box(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            WidgetSurface(Modifier.width(176.dp).height(172.dp), style, font) { SmallPreview() }
+            WidgetSurface(Modifier.width(176.dp).height(172.dp), style, font, fontSize) { SmallPreview() }
         }
-        WidgetKind.LARGE -> WidgetSurface(Modifier.height(148.dp), style, font) { LargePreview() }
-        WidgetKind.FORECAST -> WidgetSurface(Modifier.height(246.dp), style, font) { ForecastPreview() }
-        WidgetKind.FULL -> WidgetSurface(Modifier.height(260.dp), style, font) { FullPreview() }
+        WidgetKind.LARGE -> WidgetSurface(Modifier.height(148.dp), style, font, fontSize) { LargePreview() }
+        WidgetKind.FORECAST -> WidgetSurface(Modifier.height(246.dp), style, font, fontSize) { ForecastPreview() }
+        WidgetKind.FULL -> WidgetSurface(Modifier.height(260.dp), style, font, fontSize) { FullPreview() }
     }
 }
 
@@ -365,6 +397,7 @@ private fun WidgetSurface(
     modifier: Modifier = Modifier,
     style: WidgetStyle,
     font: WidgetFont,
+    fontSize: WidgetFontSize,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(24.dp)
@@ -375,7 +408,15 @@ private fun WidgetSurface(
     else parseHexColor(style.title).copy(alpha = 0.14f)
     val baseTextStyle = LocalTextStyle.current
     val family = remember(font) { previewFontFamily(font) }
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    // 预览要还原桌面上的真实字号：只乘「系统字体缩放 × 组件字号」，不叠加 App 自己的字号设置。
+    val systemFontScale = context.resources.configuration.fontScale.takeIf { it > 0f } ?: 1f
+    val previewDensity = remember(density.density, systemFontScale, fontSize) {
+        Density(density.density, systemFontScale * fontSize.scale)
+    }
     CompositionLocalProvider(
+        LocalDensity provides previewDensity,
         LocalPreviewStyle provides style,
         LocalPreviewFont provides font,
         LocalTextStyle provides baseTextStyle.copy(fontFamily = family)

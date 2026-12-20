@@ -99,7 +99,9 @@ fun WeatherApp(vm: WeatherViewModel) {
             }
         )
         else -> WidgetsScreen(
-            onBack = { screen = widgetsReturn }
+            onBack = { screen = widgetsReturn },
+            widgetFontSizeId = state.widgetFontSize,
+            onWidgetFontSizeChange = vm::setWidgetFontSize
         )
     }
 }

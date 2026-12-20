@@ -123,6 +123,20 @@ class WeatherRepository(context: Context) {
         settings.edit().putBoolean(KEY_NOTIFY_ENABLED, enabled).apply()
     }
 
+    /** 应用内字体大小档位 id，见 AppFontSize。 */
+    fun getAppFontSize(): String = settings.getString(KEY_APP_FONT_SIZE, FONT_SIZE_STANDARD) ?: FONT_SIZE_STANDARD
+
+    fun setAppFontSize(id: String) {
+        settings.edit().putString(KEY_APP_FONT_SIZE, id).apply()
+    }
+
+    /** 桌面小组件字体大小档位 id（全局），见 WidgetFontSize。 */
+    fun getWidgetFontSize(): String = settings.getString(KEY_WIDGET_FONT_SIZE, FONT_SIZE_STANDARD) ?: FONT_SIZE_STANDARD
+
+    fun setWidgetFontSize(id: String) {
+        settings.edit().putString(KEY_WIDGET_FONT_SIZE, id).apply()
+    }
+
     // ---------- Widget style & font ----------
 
     /** 组件配色风格 id，见 [com.qingyu.weather.widget.WidgetStyle]。 */
@@ -170,8 +184,11 @@ class WeatherRepository(context: Context) {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_REFRESH_MINUTES = "refresh_minutes"
         private const val KEY_NOTIFY_ENABLED = "notify_enabled"
+        private const val KEY_APP_FONT_SIZE = "app_font_size"
+        private const val KEY_WIDGET_FONT_SIZE = "widget_font_size"
         const val STYLE_DARK = "dark"
         const val STYLE_LIGHT = "light"
         const val FONT_SYSTEM = "system"
+        const val FONT_SIZE_STANDARD = "standard"
     }
 }

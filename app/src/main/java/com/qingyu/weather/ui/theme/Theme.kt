@@ -5,7 +5,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF1E6FD9),
@@ -42,17 +45,28 @@ private val DarkColors = darkColorScheme(
 )
 
 @Composable
-fun QingyuTheme(themeMode: String, content: @Composable () -> Unit) {
+fun QingyuTheme(
+    themeMode: String,
+    appFontSizeId: String = AppFontSize.STANDARD.id,
+    content: @Composable () -> Unit
+) {
     val systemDark = isSystemInDarkTheme()
     val dark = when (themeMode) {
         "dark" -> true
         "light" -> false
         else -> systemDark
     }
-    MaterialTheme(
-        colorScheme = if (dark) DarkColors else LightColors,
-        content = content
-    )
+    val density = LocalDensity.current
+    val appScale = AppFontSize.fromId(appFontSizeId).scale
+    // 应用字号与系统字体缩放叠加；只覆盖 fontScale，dp 尺寸保持不变，避免布局被整体放大溢出。
+    CompositionLocalProvider(
+        LocalDensity provides Density(density.density, density.fontScale * appScale)
+    ) {
+        MaterialTheme(
+            colorScheme = if (dark) DarkColors else LightColors,
+            content = content
+        )
+    }
 }
 
 object WeatherPalette {

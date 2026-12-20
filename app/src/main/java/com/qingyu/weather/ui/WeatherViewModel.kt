@@ -37,6 +37,8 @@ data class WeatherUiState(
     val themeMode: String = "system",
     val refreshMinutes: Int = 60,
     val notifyEnabled: Boolean = true,
+    val appFontSize: String = "standard",
+    val widgetFontSize: String = "standard",
     val updateChecking: Boolean = false,
     val updateChecked: Boolean = false,
     val updateInfo: UpdateInfo? = null,
@@ -66,7 +68,9 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             loading = active != null && cached == null,
             themeMode = repo.getThemeMode(),
             refreshMinutes = repo.getRefreshMinutes(),
-            notifyEnabled = repo.getNotifyEnabled()
+            notifyEnabled = repo.getNotifyEnabled(),
+            appFontSize = repo.getAppFontSize(),
+            widgetFontSize = repo.getWidgetFontSize()
         )
         WeatherRefreshScheduler.schedule(app, repo.getRefreshMinutes())
         if (active != null && needsRefresh(cached)) {
@@ -83,7 +87,9 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             state.copy(
                 cities = cities,
                 activeCity = active,
-                weather = if (active != null) cached ?: state.weather?.takeIf { it.city.id == active.id } else null
+                weather = if (active != null) cached ?: state.weather?.takeIf { it.city.id == active.id } else null,
+                appFontSize = repo.getAppFontSize(),
+                widgetFontSize = repo.getWidgetFontSize()
             )
         }
         if (active != null && needsRefresh(cached)) {
@@ -239,6 +245,17 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         repo.setRefreshMinutes(minutes)
         WeatherRefreshScheduler.schedule(app, minutes)
         _ui.update { it.copy(refreshMinutes = minutes) }
+    }
+
+    fun setAppFontSize(sizeId: String) {
+        repo.setAppFontSize(sizeId)
+        _ui.update { it.copy(appFontSize = sizeId) }
+    }
+
+    fun setWidgetFontSize(sizeId: String) {
+        repo.setWidgetFontSize(sizeId)
+        _ui.update { it.copy(widgetFontSize = sizeId) }
+        WidgetUpdater.updateAll(app)
     }
 
     fun setNotifyEnabled(enabled: Boolean) {

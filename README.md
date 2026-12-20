@@ -4,7 +4,7 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.3.0`（versionCode 6）
+- 当前版本：`v1.3.1`（versionCode 7）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
@@ -28,9 +28,9 @@
 | 生活指数 | 穿衣、洗车、运动、紫外线、晾晒、感冒 6 项本地计算指数 |
 | 当前详情 | 体感温度、湿度、风况（风向/风力/风速）、气压、能见度、紫外线、日出、日落 |
 
-其他页面：城市管理（搜索、热门城市、当前位置定位、城市切换/删除）、设置（应用更新、天气通知、深浅主题、刷新间隔、组件说明）。
+其他页面：城市管理（搜索、热门城市、当前位置定位、城市切换/删除）、设置（应用更新、天气通知、深浅主题、字体大小、刷新间隔、组件说明）。应用字体大小支持「小 / 标准 / 大 / 特大」（90% / 100% / 112% / 125%），在「设置 → 字体大小」即时切换并持久化，与系统字体缩放叠加。
 
-### 桌面小组件（6 种尺寸 + 5 套配色 + 4 款开源字体）
+### 桌面小组件（6 种尺寸 + 5 套配色 + 4 款开源字体 + 4 档字号）
 
 | 组件 | 尺寸 | 展示内容 |
 | --- | --- | --- |
@@ -44,6 +44,7 @@
 - **一键添加到桌面**：首页「一键添加桌面小组件」或 设置 → 桌面小组件 → 一键添加，进入组件面板点「一键添加到桌面」即可调起系统固定请求（`requestPinAppWidget`）；若桌面启动器不支持，会显示手动添加指引。
 - **5 套配色风格**：深色玻璃、浅色卡片、暖阳橘、深海蓝、极简灰。每个组件独立保存，可在添加/重新配置时选择，也可直接点组件上的 **◐** 按钮循环切换；面板顶部可实时预览。
 - **4 款字体可调**：系统默认、思源黑体（Noto Sans SC）、霞鹜文楷（LXGW WenKai Lite）、等宽极客（JetBrains Mono）。除迷你条外，其余组件都有 **Aa** 按钮循环切换字体；迷你条可在配置页里选择。在组件面板与配置页中都能预览字体效果。
+- **4 档字号可调（全局）**：小 / 标准 / 大 / 特大（85% / 100% / 110% / 120%），同时缩放所有组件的城市、温度、逐小时、预报和按钮文字；可在「设置 → 字体大小」「桌面小组件」面板（带实时预览）或添加/配置组件时调整，修改后立即刷新桌面组件。字号由 `RemoteViews.setTextViewTextSize` 按控件基准字号缩放，与系统字体缩放叠加；最大档位控制在 120%，避免 4×4 多日行被桌面网格裁切。
 - **字体授权（重要）**：三款内置字体均采用 **SIL Open Font License 1.1（OFL-1.1）**，允许免费使用、嵌入、修改与再分发（包括商业用途），不会触发商业字体版权问题。本项目直接内置官方原版字体文件，未做裁剪或改名；授权全文随 APK 打包在 `assets/licenses/`（`OFL-NotoSansSC.txt`、`OFL-LXGWWenKai.txt`、`OFL-JetBrainsMono.txt`），并在「设置 → 桌面小组件」与组件配置页中注明。
 - **独立城市**：每个组件可绑定不同城市；点组件上的**城市名**会打开 App 并切换到对应城市。
 - **排版无留白**：2×2 / 4×2 / 4×3 / 4×4 使用可伸缩区域或等权行填满组件高度，不再出现底部大块空白；2×2 当前天气将 AQI 并入高低温行，把空间留给换肤 / 字体 / 刷新按钮。
@@ -87,7 +88,7 @@ app/src/main/java/com/qingyu/weather
 │   ├── Models.kt                # 数据模型 + 天气代码/风级/AQI/UV 工具
 │   ├── XiaomiWeatherApi.kt      # 小米天气接口（搜索/经纬度反查/天气）
 │   ├── WeatherParser.kt         # weather/all JSON 解析
-│   ├── WeatherRepository.kt     # SharedPreferences 存储、缓存、组件映射与样式/字体、设置
+│   ├── WeatherRepository.kt     # SharedPreferences 存储、缓存、组件映射与样式/字体/字号、设置
 │   ├── LifeIndices.kt           # 本地生活指数计算
 │   └── WalkingAdvice.kt         # 本地散步建议时段计算（结合日出日落 / 逐小时 / AQI）
 ├── ui/
@@ -95,10 +96,10 @@ app/src/main/java/com/qingyu/weather
 │   ├── WeatherViewModel.kt      # 状态、刷新、通知与更新编排
 │   ├── HomeScreen.kt            # 首页
 │   ├── CitiesScreen.kt          # 城市管理/首次引导
-│   ├── SettingsScreen.kt        # 设置（更新、通知、外观、刷新、组件说明）
-│   ├── WidgetsScreen.kt         # 桌面组件面板（预览 + 一键添加）
-│   └── theme/Theme.kt           # 主题与天气配色
-├── widget/                      # 6 个 Provider、RemoteViews 组装、配色/字体、配置页、一键固定
+│   ├── SettingsScreen.kt        # 设置（更新、通知、外观、字体大小、刷新、组件说明）
+│   ├── WidgetsScreen.kt         # 桌面组件面板（配色/字体/字号预览 + 一键添加）
+│   └── theme/                   # 主题、应用字号档位与天气配色
+├── widget/                      # 6 个 Provider、RemoteViews 组装、配色/字体/字号、配置页、一键固定
 ├── res/font/                    # 3 款 SIL OFL 1.1 开源字体（原版文件，未裁剪）
 ├── assets/licenses/             # 3 款字体的 OFL 授权全文
 ├── notify/NotificationHelper.kt # 预警与降雨通知、去重、权限工具
@@ -124,7 +125,7 @@ sdk.dir=/path/to/android-sdk
 - Wrapper 默认从腾讯云镜像下载 Gradle 8.14.3；如网络环境不同，可改 `gradle/wrapper/gradle-wrapper.properties`。
 - `settings.gradle.kts` 配置了阿里云 Maven 镜像 + google()/mavenCentral()，国内网络可直接解析依赖。
 - 构建系统为 Windows 且挂载了慢速网络盘时，可加 `--no-watch-fs` 关闭 Gradle 文件系统监听。
-- 发布到 GitHub Release 的 APK 命名示例：`qingyu-weather-v1.3.0.apk`。
+- 发布到 GitHub Release 的 APK 命名示例：`qingyu-weather-v1.3.1.apk`。
 - 说明：为保证字体授权链路清晰，三款开源字体直接内置官方原版文件（未做裁剪或改名），因此 APK 体积会比 v1.2.0 大约增加 15 MB。
 
 ## 协议与第三方依赖

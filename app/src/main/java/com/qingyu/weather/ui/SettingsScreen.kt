@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -56,8 +57,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.qingyu.weather.BuildConfig
 import com.qingyu.weather.notify.NotificationHelper
+import com.qingyu.weather.ui.theme.AppFontSize
 import com.qingyu.weather.update.ApkInstaller
 import com.qingyu.weather.update.UpdateChecker
+import com.qingyu.weather.widget.WidgetFontSize
 import java.io.File
 
 @Composable
@@ -300,6 +303,82 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(18.dp))
+        SectionLabel("字体大小")
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "应用字体",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        AppFontSize.fromId(state.appFontSize).percentText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Text(
+                    "调整首页、城市、设置等应用内文字大小，立即生效；会与系统字体大小叠加。",
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+                Spacer(Modifier.height(9.dp))
+                FontSizeSelector(
+                    options = AppFontSize.entries.map { it.id to it.label },
+                    selectedId = state.appFontSize,
+                    onSelect = vm::setAppFontSize
+                )
+
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "桌面小组件字体",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        WidgetFontSize.fromId(state.widgetFontSize).percentText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Text(
+                    "同时调整所有桌面组件里的城市、温度、逐小时与预报文字；修改后立即刷新桌面组件。",
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+                Spacer(Modifier.height(9.dp))
+                FontSizeSelector(
+                    options = WidgetFontSize.entries.map { it.id to it.label },
+                    selectedId = state.widgetFontSize,
+                    onSelect = vm::setWidgetFontSize
+                )
+                Text(
+                    "也可以进入「桌面小组件」面板边看预览边调字号，或在添加组件时选择。",
+                    fontSize = 11.5.sp,
+                    lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 9.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
         SectionLabel("自动更新")
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -440,7 +519,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "每个组件可单独选择城市、5 套配色（桌面点 ◐ 切换）与 4 款开源字体（桌面点 Aa 切换）；点 ↻ 只在原地刷新天气，不会打开应用。内置字体均为 SIL OFL 1.1 开源授权，可免费商用。",
+                    "每个组件可单独选择城市、5 套配色（桌面点 ◐ 切换）与 4 款开源字体（桌面点 Aa 切换）；字号在上方「字体大小」统一调整；点 ↻ 只在原地刷新天气，不会打开应用。内置字体均为 SIL OFL 1.1 开源授权，可免费商用。",
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -519,6 +598,40 @@ private fun SectionLabel(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
     )
+}
+
+@Composable
+private fun FontSizeSelector(
+    options: List<Pair<String, String>>,
+    selectedId: String,
+    onSelect: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { (id, label) ->
+            val selected = id == selectedId
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { onSelect(id) }
+            ) {
+                Text(
+                    label,
+                    fontSize = 13.sp,
+                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                )
+            }
+        }
+    }
 }
 
 @Composable

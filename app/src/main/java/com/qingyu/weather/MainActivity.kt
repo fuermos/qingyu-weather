@@ -21,7 +21,10 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
         setContent {
             val state by vm.uiState.collectAsStateWithLifecycle()
-            QingyuTheme(themeMode = state.themeMode) {
+            QingyuTheme(
+                themeMode = state.themeMode,
+                appFontSizeId = state.appFontSize
+            ) {
                 WeatherApp(vm)
             }
         }

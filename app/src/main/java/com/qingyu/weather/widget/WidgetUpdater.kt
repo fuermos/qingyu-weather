@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.util.TypedValue
 import android.widget.RemoteViews
 import com.qingyu.weather.MainActivity
 import com.qingyu.weather.R
@@ -145,6 +146,7 @@ object WidgetUpdater {
         val data = city?.let { repo.getCachedWeather(it) }
         val style = WidgetStyle.fromId(repo.getWidgetStyle(widgetId))
         val font = WidgetFont.fromId(repo.getWidgetFont(widgetId))
+        val fontScale = WidgetFontSize.fromId(repo.getWidgetFontSize()).scale
 
         // 字体通过布局副本实现：RemoteViews 不允许运行时反射调用 setTypeface。
         val rv = RemoteViews(context.packageName, font.layoutId(kind))
@@ -154,8 +156,103 @@ object WidgetUpdater {
             bindData(rv, kind, data)
         }
         applyStyle(rv, kind, style)
+        applyTextSize(rv, kind, fontScale)
         bindClicks(context, widgetId, kind, rv, city?.id)
         return rv
+    }
+
+    /**
+     * 按全局「组件字体大小」缩放每个控件。
+     * 基准字号必须与 res/layout/widget_{mini,compact,small,large,forecast,full}.xml 保持一致
+     * （字体变体只替换 fontFamily，不改 textSize）。
+     */
+    private fun applyTextSize(rv: RemoteViews, kind: WidgetKind, scale: Float) {
+        fun s(id: Int, baseSp: Float) {
+            rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, baseSp * scale)
+        }
+        when (kind) {
+            WidgetKind.MINI -> {
+                s(R.id.w_emoji, 19f)
+                s(R.id.w_temp, 23f)
+                s(R.id.w_city, 11.5f)
+                s(R.id.w_desc, 9.5f)
+                s(R.id.w_style, 11f)
+                s(R.id.w_refresh, 16f)
+            }
+            WidgetKind.COMPACT -> {
+                s(R.id.w_emoji, 23f)
+                s(R.id.w_temp, 29f)
+                s(R.id.w_city, 13.5f)
+                s(R.id.w_desc, 10.5f)
+                s(R.id.w_aqi, 10.5f)
+                s(R.id.w_time, 9.5f)
+                s(R.id.w_style, 11f)
+                s(R.id.w_font, 10f)
+                s(R.id.w_refresh, 10f)
+            }
+            WidgetKind.SMALL -> {
+                s(R.id.w_city, 13f)
+                s(R.id.w_style, 10.5f)
+                s(R.id.w_font, 9.5f)
+                s(R.id.w_refresh, 15f)
+                s(R.id.w_emoji, 24f)
+                s(R.id.w_temp, 32f)
+                s(R.id.w_desc, 11.5f)
+                s(R.id.w_range, 9.5f)
+                s(R.id.w_day_1, 9f)
+                s(R.id.w_day_2, 9f)
+            }
+            WidgetKind.LARGE -> {
+                s(R.id.w_city, 14.5f)
+                s(R.id.w_time, 9.5f)
+                s(R.id.w_style, 11f)
+                s(R.id.w_font, 10f)
+                s(R.id.w_refresh, 10f)
+                s(R.id.w_emoji, 24f)
+                s(R.id.w_temp, 30f)
+                s(R.id.w_desc, 11.5f)
+                s(R.id.w_range, 10f)
+                s(R.id.w_aqi, 10f)
+                hourIds.forEach { s(it, 9.5f) }
+                s(R.id.w_day_1, 9.5f)
+                s(R.id.w_day_2, 9.5f)
+                s(R.id.w_day_3, 9.5f)
+            }
+            WidgetKind.FORECAST -> {
+                s(R.id.w_city, 14.5f)
+                s(R.id.w_time, 9.5f)
+                s(R.id.w_style, 11f)
+                s(R.id.w_font, 10f)
+                s(R.id.w_refresh, 10f)
+                s(R.id.w_emoji, 24f)
+                s(R.id.w_temp, 30f)
+                s(R.id.w_desc, 11.5f)
+                s(R.id.w_range, 10f)
+                s(R.id.w_aqi, 10f)
+                hourIds.forEach { s(it, 9.5f) }
+                intArrayOf(
+                    R.id.w_day_1, R.id.w_day_2, R.id.w_day_3, R.id.w_day_4, R.id.w_day_5
+                ).forEach { s(it, 11f) }
+            }
+            WidgetKind.FULL -> {
+                s(R.id.w_city, 14.5f)
+                s(R.id.w_time, 9.5f)
+                s(R.id.w_style, 11f)
+                s(R.id.w_font, 10f)
+                s(R.id.w_refresh, 10f)
+                s(R.id.w_emoji, 24f)
+                s(R.id.w_temp, 30f)
+                s(R.id.w_desc, 11.5f)
+                s(R.id.w_range, 10f)
+                s(R.id.w_aqi, 10f)
+                hourIds.forEach { s(it, 9.5f) }
+                s(R.id.w_rain, 9.5f)
+                intArrayOf(
+                    R.id.w_day_1, R.id.w_day_2, R.id.w_day_3,
+                    R.id.w_day_4, R.id.w_day_5, R.id.w_day_6
+                ).forEach { s(it, 10.5f) }
+            }
+        }
     }
 
     private fun bindClicks(
