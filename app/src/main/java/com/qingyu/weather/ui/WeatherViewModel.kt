@@ -16,8 +16,11 @@ import com.qingyu.weather.work.WeatherRefreshScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -27,8 +30,11 @@ data class WeatherUiState(
     val cities: List<City> = emptyList(),
     val activeCity: City? = null,
     val weather: WeatherData? = null,
+    /** 每个已保存城市的最新/缓存天气，首页左右滑动时直接用于渲染对应城市页。 */
+    val weatherByCity: Map<String, WeatherData> = emptyMap(),
     val loading: Boolean = false,
     val refreshing: Boolean = false,
+    val refreshingAll: Boolean = false,
     val error: String? = null,
     val searchQuery: String = "",
     val searchResults: List<City> = emptyList(),
@@ -54,17 +60,21 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     private val updatePrefs by lazy { app.getSharedPreferences("update_prefs", Context.MODE_PRIVATE) }
     private val _ui = MutableStateFlow(WeatherUiState())
     val uiState: StateFlow<WeatherUiState> = _ui.asStateFlow()
+    private val _openHomeEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val openHomeEvents: SharedFlow<Unit> = _openHomeEvents.asSharedFlow()
     private var searchJob: Job? = null
     private var activeRequestId = 0
 
     init {
         val cities = repo.getCities()
         val active = repo.getActiveCity()
-        val cached = active?.let { repo.getCachedWeather(it) }
+        val cachedByCity = loadCachedMap(cities)
+        val cached = active?.let { cachedByCity[it.id] }
         _ui.value = WeatherUiState(
             cities = cities,
             activeCity = active,
             weather = cached,
+            weatherByCity = cachedByCity,
             loading = active != null && cached == null,
             themeMode = repo.getThemeMode(),
             refreshMinutes = repo.getRefreshMinutes(),
@@ -78,16 +88,24 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private fun loadCachedMap(cities: List<City>): Map<String, WeatherData> =
+        cities.mapNotNull { city ->
+            repo.getCachedWeather(city)?.let { city.id to it }
+        }.toMap()
+
     fun onAppResume() {
         if (_ui.value.refreshing) return
         val cities = repo.getCities()
+        val cityIds = cities.map { it.id }.toSet()
         val active = repo.getActiveCity() ?: cities.firstOrNull()
-        val cached = active?.let { repo.getCachedWeather(it) }
+        val cachedByCity = loadCachedMap(cities)
+        val cached = active?.let { cachedByCity[it.id] }
         _ui.update { state ->
             state.copy(
                 cities = cities,
                 activeCity = active,
                 weather = if (active != null) cached ?: state.weather?.takeIf { it.city.id == active.id } else null,
+                weatherByCity = state.weatherByCity.filterKeys { it in cityIds } + cachedByCity,
                 appFontSize = repo.getAppFontSize(),
                 widgetFontSize = repo.getWidgetFontSize()
             )
@@ -116,16 +134,26 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             try {
                 val data = repo.refreshWeather(city)
-                if (requestId == activeRequestId) {
-                    _ui.update { state ->
-                        if (state.activeCity?.id == city.id) {
-                            state.copy(weather = data, refreshing = false, loading = false)
-                        } else {
-                            state.copy(refreshing = false, loading = false)
-                        }
+                var stillSaved = false
+                _ui.update { state ->
+                    stillSaved = state.cities.any { it.id == city.id }
+                    val nextMap = if (stillSaved) state.weatherByCity + (city.id to data) else state.weatherByCity
+                    if (requestId == activeRequestId && state.activeCity?.id == city.id) {
+                        state.copy(
+                            weather = data,
+                            weatherByCity = nextMap,
+                            refreshing = false,
+                            loading = false
+                        )
+                    } else {
+                        state.copy(weatherByCity = nextMap)
                     }
-                    WidgetUpdater.updateAll(app)
+                }
+                if (stillSaved) {
                     NotificationHelper.notifyIfNeeded(app, data)
+                }
+                if (requestId == activeRequestId && _ui.value.activeCity?.id == city.id) {
+                    WidgetUpdater.updateAll(app)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -144,44 +172,130 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectCity(city: City) {
+        val previous = _ui.value
+        val wasActive = previous.activeCity?.id == city.id
         repo.addCity(city)
         repo.setActiveCityId(city.id)
-        val cached = repo.getCachedWeather(city)
-        _ui.update {
-            it.copy(
+        val cached = repo.getCachedWeather(city) ?: previous.weatherByCity[city.id]
+        if (!wasActive) {
+            // 离开原城市时作废它尚未完成的刷新，避免旧请求把新城市的刷新状态卡住。
+            activeRequestId++
+        }
+        _ui.update { state ->
+            state.copy(
                 cities = repo.getCities(),
                 activeCity = city,
                 weather = cached,
+                weatherByCity = if (cached != null) state.weatherByCity + (city.id to cached) else state.weatherByCity,
                 loading = cached == null,
-                error = null
+                refreshing = if (wasActive) state.refreshing else false,
+                error = if (wasActive) state.error else null
             )
         }
-        refresh()
+        val shouldRefresh = !wasActive || needsRefresh(cached)
+        if (shouldRefresh && !(wasActive && _ui.value.refreshing)) {
+            refresh()
+        }
         WidgetUpdater.updateAll(app)
     }
 
     fun selectCityByIdIfExists(cityId: String) {
         val city = repo.getCity(cityId) ?: return
+        _openHomeEvents.tryEmit(Unit)
         if (city.id == _ui.value.activeCity?.id) return
         selectCity(city)
     }
 
+    /** 调整已保存城市的顺序；首页左右滑动顺序、城市管理列表和组件配置页城市顺序都会同步。 */
+    fun moveCity(cityId: String, delta: Int) {
+        val cities = repo.getCities().toMutableList()
+        val index = cities.indexOfFirst { it.id == cityId }
+        if (index < 0) return
+        val target = index + delta
+        if (target !in cities.indices) return
+        val city = cities.removeAt(index)
+        cities.add(target, city)
+        repo.saveCities(cities)
+        _ui.update { it.copy(cities = cities) }
+    }
+
     fun removeCity(cityId: String) {
+        val previousActiveId = _ui.value.activeCity?.id
         repo.removeCity(cityId)
         val cities = repo.getCities()
         val active = repo.getActiveCity()
-        val cached = active?.let { repo.getCachedWeather(it) }
+        val cachedByCity = _ui.value.weatherByCity - cityId
+        val cached = active?.let { repo.getCachedWeather(it) ?: cachedByCity[it.id] }
+        val activeChanged = previousActiveId != active?.id
+        if (activeChanged) activeRequestId++
         _ui.update {
             it.copy(
                 cities = cities,
                 activeCity = active,
                 weather = cached,
+                weatherByCity = cachedByCity,
                 loading = active != null && cached == null,
-                error = null
+                error = null,
+                refreshing = if (active == null || activeChanged) false else it.refreshing
             )
         }
         WidgetUpdater.updateAll(app)
-        if (active != null) refresh()
+        if (active != null && (activeChanged || needsRefresh(cached))) {
+            refresh()
+        }
+    }
+
+    /**
+     * 刷新全部已保存城市，供城市管理页展示最新实况/温度。
+     * [onlyStale] 为 true 时只补刷新缺少缓存或超过 15 分钟的城市。
+     */
+    fun refreshAllCities(onlyStale: Boolean = false) {
+        if (_ui.value.refreshingAll) return
+        val cities = repo.getCities()
+        if (cities.isEmpty()) return
+        val targets = cities.filter { city ->
+            if (!onlyStale) return@filter true
+            if (city.id == _ui.value.activeCity?.id && _ui.value.refreshing) return@filter false
+            val cached = _ui.value.weatherByCity[city.id] ?: repo.getCachedWeather(city)
+            cached == null || needsRefresh(cached)
+        }
+        if (targets.isEmpty()) return
+        _ui.update { it.copy(refreshingAll = true) }
+        viewModelScope.launch {
+            var anySuccess = false
+            try {
+                for (city in targets) {
+                    try {
+                        val data = repo.refreshWeather(city)
+                        anySuccess = true
+                        _ui.update { state ->
+                            if (state.cities.none { it.id == city.id }) {
+                                state
+                            } else {
+                                val nextMap = state.weatherByCity + (city.id to data)
+                                if (state.activeCity?.id == city.id) {
+                                    state.copy(weather = data, weatherByCity = nextMap, loading = false, error = null)
+                                } else {
+                                    state.copy(weatherByCity = nextMap)
+                                }
+                            }
+                        }
+                        NotificationHelper.notifyIfNeeded(app, data)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (city.id == _ui.value.activeCity?.id && _ui.value.weather == null) {
+                            _ui.update { it.copy(error = "天气更新失败：${friendlyError(e)}") }
+                        }
+                    }
+                }
+                if (anySuccess) {
+                    WidgetUpdater.updateAll(app)
+                }
+            } finally {
+                _ui.update { it.copy(refreshingAll = false) }
+            }
+        }
     }
 
     fun search(query: String) {

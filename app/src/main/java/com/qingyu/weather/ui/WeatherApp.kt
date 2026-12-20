@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qingyu.weather.notify.NotificationHelper
+import kotlinx.coroutines.flow.collect
 
 enum class AppScreen { Home, Cities, Settings, Widgets }
 
@@ -50,6 +51,14 @@ fun WeatherApp(vm: WeatherViewModel) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } catch (_: Exception) {
             }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        // 从桌面组件进入 App（携带城市）时，无论当前停留在哪个子页面都回到首页对应城市。
+        vm.openHomeEvents.collect {
+            widgetsReturn = AppScreen.Home
+            screen = AppScreen.Home
         }
     }
 

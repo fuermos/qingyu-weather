@@ -31,7 +31,10 @@ class WeatherRefreshWorker(
             return refreshForWidget(widgetId)
         }
         val repo = WeatherRepository(applicationContext)
-        val cityIds = repo.getWidgetCityIds()
+        // 多城市：后台同时刷新所有已保存城市（供首页滑动/城市卡片展示）以及组件单独绑定的城市。
+        val cityIds = LinkedHashSet<String>()
+        repo.getCities().forEach { cityIds.add(it.id) }
+        cityIds.addAll(repo.getWidgetCityIds())
         if (cityIds.isEmpty()) return Result.success()
 
         var success = 0

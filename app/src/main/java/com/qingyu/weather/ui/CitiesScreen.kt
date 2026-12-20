@@ -11,6 +11,10 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -34,9 +38,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,21 +54,31 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.qingyu.weather.data.City
-import java.util.Calendar
+import com.qingyu.weather.data.WeatherCodes
+import com.qingyu.weather.data.WeatherData
+import com.qingyu.weather.ui.theme.WeatherPalette
+import java.text.SimpleDateFormat
+import java.time.OffsetDateTime
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun CitiesScreen(
@@ -75,6 +90,15 @@ fun CitiesScreen(
 ) {
     val context = LocalContext.current
     var localError by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<City?>(null) }
+
+    // 进入城市管理时顺手补刷新缺失/过期的城市天气，让卡片上的温度和实况保持新鲜。
+    LaunchedEffect(onboarding, state.cities.size) {
+        if (!onboarding && state.cities.isNotEmpty()) {
+            vm.refreshAllCities(onlyStale = true)
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -149,12 +173,55 @@ fun CitiesScreen(
                             tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
-                    Text(
-                        text = "城市管理",
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "城市管理",
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = if (state.cities.size > 1) {
+                                "${state.cities.size} 个城市 · 首页左右滑动切换"
+                            } else {
+                                "已保存 ${state.cities.size} 个城市"
+                            },
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (state.cities.isNotEmpty()) {
+                        TextButton(
+                            onClick = { vm.refreshAllCities(onlyStale = false) },
+                            enabled = !state.refreshingAll
+                        ) {
+                            if (state.refreshingAll) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text("刷新中", fontSize = 12.sp)
+                            } else {
+                                Icon(
+                                    Icons.Default.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(2.dp))
+                                Text("刷新", fontSize = 12.sp)
+                            }
+                        }
+                        TextButton(onClick = { editing = !editing }) {
+                            Text(
+                                text = if (editing) "完成" else "编辑",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -256,37 +323,64 @@ fun CitiesScreen(
                     }
                 } else {
                     Spacer(Modifier.height(20.dp))
-                    Text(
-                        "已保存城市 · ${state.cities.size}",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        state.cities.forEach { city ->
-                            SavedCityRow(
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "我的城市 · ${state.cities.size}",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (!editing) {
+                            Text(
+                                "长按卡片编辑",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (editing) {
+                        Text(
+                            "编辑模式：用「上移 / 下移」调整首页左右滑动顺序，删除前会再次确认。",
+                            fontSize = 11.5.sp,
+                            lineHeight = 17.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        state.cities.forEachIndexed { index, city ->
+                            SavedCityCard(
                                 city = city,
+                                weather = state.weatherByCity[city.id],
                                 active = city.id == state.activeCity?.id,
+                                editing = editing,
+                                canMoveUp = index > 0,
+                                canMoveDown = index < state.cities.lastIndex,
                                 onSelect = {
                                     if (city.id != state.activeCity?.id) {
                                         vm.selectCity(city)
                                     }
                                     onCityChosen()
                                 },
-                                onDelete = { vm.removeCity(city.id) }
+                                onLongPress = { editing = true },
+                                onMoveUp = { vm.moveCity(city.id, -1) },
+                                onMoveDown = { vm.moveCity(city.id, 1) },
+                                onDelete = { pendingDelete = city }
                             )
                         }
                     }
-                    if (!onboarding) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "提示：点击城市即可切换；每个桌面小组件也可以在组件设置里单独指定城市。",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = 18.sp
-                        )
-                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "首页左右滑动或点顶部圆点即可切换城市；每个桌面小组件也可以在组件设置里单独指定城市。",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 18.sp
+                    )
                 }
             } else {
                 Spacer(Modifier.height(18.dp))
@@ -333,67 +427,287 @@ fun CitiesScreen(
                 }
             }
         }
+
+        pendingDelete?.let { target ->
+            AlertDialog(
+                onDismissRequest = { pendingDelete = null },
+                title = { Text("删除城市") },
+                text = {
+                    Text("确定删除「${target.name}」吗？该城市的本地天气缓存会一并清除；如果桌面组件单独绑定了该城市，需要重新配置。")
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingDelete = null
+                        vm.removeCity(target.id)
+                    }) {
+                        Text("删除", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDelete = null }) { Text("取消") }
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SavedCityCard(
+    city: City,
+    weather: WeatherData?,
+    active: Boolean,
+    editing: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onSelect: () -> Unit,
+    onLongPress: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val shape = RoundedCornerShape(24.dp)
+    val primaryText = if (active) Color.White else MaterialTheme.colorScheme.onSurface
+    val secondaryText = if (active) {
+        Color.White.copy(alpha = 0.86f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val gradient = if (active) {
+        WeatherPalette.heroGradient(
+            weather?.current?.code ?: 0,
+            isNightOf(weather?.current?.pubTime)
+        )
+    } else {
+        listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surface)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.linearGradient(gradient), shape)
+            .then(
+                if (active) Modifier else Modifier.border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    shape
+                )
+            )
+            .then(
+                if (editing) {
+                    Modifier
+                } else {
+                    Modifier.combinedClickable(onClick = onSelect, onLongClick = onLongPress)
+                }
+            )
+            .padding(16.dp)
+    ) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            city.name,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = primaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (active) {
+                            Spacer(Modifier.width(6.dp))
+                            CityBadge("当前", active = true)
+                        }
+                        if (weather?.alerts?.isNotEmpty() == true) {
+                            Spacer(Modifier.width(6.dp))
+                            CityBadge(
+                                "⚠️ ${weather.alerts.size} 条预警",
+                                active = active,
+                                warning = true
+                            )
+                        }
+                    }
+                    if (city.affiliation.isNotBlank()) {
+                        Text(
+                            city.affiliation,
+                            fontSize = 11.5.sp,
+                            color = secondaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (weather != null) {
+                        val current = weather.current
+                        val today = weather.today
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                WeatherCodes.emoji(current.code, isNightOf(current.pubTime)),
+                                fontSize = 20.sp
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                current.text,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = primaryText
+                            )
+                            if (today?.low != null && today.high != null) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "${today.low}°~${today.high}°",
+                                    fontSize = 12.sp,
+                                    color = secondaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(7.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            weather.aqi?.let { aqi ->
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (active) {
+                                        Color.White.copy(alpha = 0.2f)
+                                    } else {
+                                        WeatherPalette.aqiColor(aqi.aqi).copy(alpha = 0.14f)
+                                    },
+                                    contentColor = if (active) Color.White else WeatherPalette.aqiColor(aqi.aqi)
+                                ) {
+                                    Text(
+                                        "AQI ${aqi.aqi} ${aqi.category}",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                "${formatUpdated(weather.updatedAt)} 更新",
+                                fontSize = 10.5.sp,
+                                color = secondaryText
+                            )
+                        }
+                    } else {
+                        Text(
+                            "暂无天气数据，点按切换并加载",
+                            fontSize = 12.sp,
+                            color = secondaryText
+                        )
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        weather?.current?.temp?.let { "${Math.round(it)}°" } ?: "--°",
+                        fontSize = 36.sp,
+                        fontWeight = FontWeight.Light,
+                        color = primaryText,
+                        lineHeight = 38.sp
+                    )
+                    weather?.current?.feelsLike?.let { feels ->
+                        Text(
+                            "体感 ${Math.round(feels)}°",
+                            fontSize = 10.5.sp,
+                            color = secondaryText
+                        )
+                    }
+                }
+            }
+
+            if (editing) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    EditActionChip("↑ 上移", active = active, enabled = canMoveUp, onClick = onMoveUp)
+                    EditActionChip("↓ 下移", active = active, enabled = canMoveDown, onClick = onMoveDown)
+                    Spacer(Modifier.weight(1f))
+                    EditActionChip(
+                        "删除",
+                        active = active,
+                        destructive = true,
+                        enabled = true,
+                        onClick = onDelete
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun SavedCityRow(
-    city: City,
-    active: Boolean,
-    onSelect: () -> Unit,
-    onDelete: () -> Unit
-) {
+private fun CityBadge(text: String, active: Boolean, warning: Boolean = false) {
+    val container = when {
+        warning && active -> Color.White.copy(alpha = 0.22f)
+        warning -> MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
+        active -> Color.White.copy(alpha = 0.22f)
+        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+    }
+    val content = when {
+        warning && active -> Color.White
+        warning -> MaterialTheme.colorScheme.error
+        active -> Color.White
+        else -> MaterialTheme.colorScheme.primary
+    }
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onSelect)
+        shape = RoundedCornerShape(50),
+        color = container,
+        contentColor = content
     ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        city.name,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (active) {
-                        Spacer(Modifier.width(8.dp))
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary,
-                            shape = RoundedCornerShape(50)
-                        ) {
-                            Text(
-                                "当前",
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                fontSize = 10.sp,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-                if (city.affiliation.isNotBlank()) {
-                    Text(
-                        city.affiliation,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
-                }
-            }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = "删除城市",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        Text(
+            text,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun EditActionChip(
+    text: String,
+    active: Boolean,
+    destructive: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val content = when {
+        !enabled && active -> Color.White.copy(alpha = 0.4f)
+        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f)
+        destructive && active -> Color.White
+        destructive -> MaterialTheme.colorScheme.error
+        active -> Color.White
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val container = when {
+        active -> Color.White.copy(alpha = 0.18f)
+        destructive -> MaterialTheme.colorScheme.error.copy(alpha = 0.1f)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(50),
+        color = container,
+        contentColor = content
+    ) {
+        Text(
+            text,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        )
     }
 }
 
@@ -432,6 +746,19 @@ private fun SearchResultRow(city: City, onClick: () -> Unit) {
                 tint = MaterialTheme.colorScheme.primary
             )
         }
+    }
+}
+
+private fun formatUpdated(timestamp: Long): String =
+    SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(timestamp))
+
+private fun isNightOf(pubTime: String?): Boolean {
+    if (pubTime.isNullOrBlank()) return false
+    return try {
+        val hour = OffsetDateTime.parse(pubTime).hour
+        hour >= 19 || hour < 6
+    } catch (_: Exception) {
+        false
     }
 }
 

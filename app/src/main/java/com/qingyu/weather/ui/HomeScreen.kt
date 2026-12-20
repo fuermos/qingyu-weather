@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,10 +42,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingyu.weather.data.AlertItem
+import com.qingyu.weather.data.City
 import com.qingyu.weather.data.DailyItem
 import com.qingyu.weather.data.HourlyItem
 import com.qingyu.weather.data.LifeIndices
@@ -66,6 +73,9 @@ import com.qingyu.weather.data.WalkingAdvisor
 import com.qingyu.weather.data.WeatherCodes
 import com.qingyu.weather.data.WeatherData
 import com.qingyu.weather.ui.theme.WeatherPalette
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -82,15 +92,98 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenWidgets: () -> Unit
 ) {
-    val data = state.weather
-    val city = state.activeCity
+    val cities = state.cities
+    val initialIndex = remember {
+        cities.indexOfFirst { it.id == state.activeCity?.id }.let { if (it >= 0) it else 0 }
+    }
+    val pagerState = rememberPagerState(
+        initialPage = initialIndex,
+        pageCount = { state.cities.size }
+    )
+    val latestCities by rememberUpdatedState(state.cities)
+    val latestActiveId by rememberUpdatedState(state.activeCity?.id)
+    val scope = rememberCoroutineScope()
+
+    // 外部切换当前城市（城市管理、组件入口）时，首页同步翻到对应页面。
+    LaunchedEffect(state.cities.map { it.id }, state.activeCity?.id) {
+        val target = state.cities.indexOfFirst { it.id == state.activeCity?.id }
+        if (target >= 0 && (pagerState.currentPage != target || pagerState.settledPage != target)) {
+            pagerState.scrollToPage(target)
+        }
+    }
+
+    // 左右滑动停稳后切换当前城市；缓存会先展示，过期时自动刷新。
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }
+            .distinctUntilChanged()
+            .drop(1)
+            .collect { page ->
+                val city = latestCities.getOrNull(page) ?: return@collect
+                if (city.id != latestActiveId) {
+                    vm.selectCity(city)
+                }
+            }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        if (data == null || city == null) {
-            LoadingHome(state = state, vm = vm, onOpenCities = onOpenCities, onOpenSettings = onOpenSettings)
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            key = { index -> state.cities.getOrNull(index)?.id ?: index },
+            beyondViewportPageCount = 1
+        ) { page ->
+            val city = latestCities.getOrNull(page)
+            if (city != null) {
+                val data = state.weatherByCity[city.id]
+                    ?: state.weather?.takeIf { it.city.id == city.id }
+                CityWeatherPage(
+                    city = city,
+                    data = data,
+                    pageIndex = page,
+                    pageCount = state.cities.size,
+                    isActive = city.id == state.activeCity?.id,
+                    state = state,
+                    vm = vm,
+                    onOpenCities = onOpenCities,
+                    onOpenSettings = onOpenSettings,
+                    onOpenWidgets = onOpenWidgets,
+                    onJumpToPage = { target ->
+                        scope.launch { pagerState.animateScrollToPage(target) }
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CityWeatherPage(
+    city: City,
+    data: WeatherData?,
+    pageIndex: Int,
+    pageCount: Int,
+    isActive: Boolean,
+    state: WeatherUiState,
+    vm: WeatherViewModel,
+    onOpenCities: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenWidgets: () -> Unit,
+    onJumpToPage: (Int) -> Unit
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (data == null) {
+            LoadingHome(
+                city = city,
+                state = state,
+                isActive = isActive,
+                onOpenCities = onOpenCities,
+                onOpenSettings = onOpenSettings,
+                onRefresh = { if (isActive) vm.refresh() else vm.selectCity(city) }
+            )
         } else {
             Column(
                 modifier = Modifier
@@ -99,16 +192,21 @@ fun HomeScreen(
             ) {
                 HeroSection(
                     data = data,
+                    pageIndex = pageIndex,
+                    pageCount = pageCount,
+                    onJumpToPage = onJumpToPage,
                     onOpenCities = onOpenCities,
-                    onRefresh = vm::refresh,
+                    onRefresh = { if (isActive) vm.refresh() },
                     onOpenSettings = onOpenSettings
                 )
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    if (!state.error.isNullOrBlank()) {
-                        ErrorBanner(state.error, vm::clearError)
+                    if (isActive) {
+                        state.error?.takeIf { it.isNotBlank() }?.let {
+                            ErrorBanner(it, vm::clearError)
+                        }
                     }
                     if (data.alerts.isNotEmpty()) {
                         AlertsCard(data.alerts)
@@ -126,7 +224,7 @@ fun HomeScreen(
                 }
             }
         }
-        if (state.refreshing && data != null) {
+        if (isActive && state.refreshing && data != null) {
             LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -140,12 +238,13 @@ fun HomeScreen(
 
 @Composable
 private fun LoadingHome(
+    city: City?,
     state: WeatherUiState,
-    vm: WeatherViewModel,
+    isActive: Boolean,
     onOpenCities: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onRefresh: () -> Unit
 ) {
-    val city = state.activeCity
     val gradient = WeatherPalette.heroGradient(0, isNightNow())
     Column(
         modifier = Modifier
@@ -180,7 +279,7 @@ private fun LoadingHome(
                 )
                 Text(" ▾", color = Color.White.copy(alpha = 0.9f), fontSize = 16.sp)
             }
-            IconButton(onClick = vm::refresh) {
+            IconButton(onClick = onRefresh) {
                 Icon(Icons.Default.Refresh, contentDescription = "刷新", tint = Color.White)
             }
             IconButton(onClick = onOpenSettings) {
@@ -193,7 +292,7 @@ private fun LoadingHome(
                 .weight(1f),
             contentAlignment = Alignment.Center
         ) {
-            if (!state.error.isNullOrBlank()) {
+            if (isActive && !state.error.isNullOrBlank()) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("😕", fontSize = 40.sp)
                     Text(
@@ -204,7 +303,7 @@ private fun LoadingHome(
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
                     )
                     Button(
-                        onClick = vm::refresh,
+                        onClick = onRefresh,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color.White.copy(alpha = 0.22f),
                             contentColor = Color.White
@@ -229,6 +328,9 @@ private fun LoadingHome(
 @Composable
 private fun HeroSection(
     data: WeatherData,
+    pageIndex: Int,
+    pageCount: Int,
+    onJumpToPage: (Int) -> Unit,
     onOpenCities: () -> Unit,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit
@@ -352,6 +454,40 @@ private fun HeroSection(
                     color = Color.White.copy(alpha = 0.72f),
                     fontSize = 11.sp
                 )
+            }
+
+            if (pageCount > 1) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val compactDots = pageCount > 10
+                    val hitWidth = if (compactDots) 14.dp else 18.dp
+                    for (index in 0 until pageCount) {
+                        val selected = index == pageIndex
+                        Box(
+                            modifier = Modifier
+                                .size(width = hitWidth, height = 18.dp)
+                                .clip(RoundedCornerShape(50))
+                                .clickable { onJumpToPage(index) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(
+                                        width = if (selected) (if (compactDots) 14.dp else 20.dp) else 6.dp,
+                                        height = 6.dp
+                                    )
+                                    .background(
+                                        Color.White.copy(alpha = if (selected) 0.96f else 0.4f),
+                                        RoundedCornerShape(50)
+                                    )
+                            )
+                        }
+                    }
+                }
             }
         }
     }
