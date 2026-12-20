@@ -1192,7 +1192,7 @@ private fun Footer(data: WeatherData) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            "数据来源：小米天气（北京市气象局 / 彩云天气 / 中国环境监测总站）",
+            "数据来源：小米天气（北京市气象局 / 彩云天气 / 中国环境监测总站）· 非官方接口，仅供学习自用",
             fontSize = 10.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center

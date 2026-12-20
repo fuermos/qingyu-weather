@@ -519,7 +519,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "每个组件可单独选择城市、5 套配色（桌面点 ◐ 切换）与 4 款开源字体（桌面点 Aa 切换）；字号在上方「字体大小」统一调整。点城市名（带 ›）或任意天气内容可进入 App；点 ↻ 只在原地刷新天气，不会打开应用。内置字体均为 SIL OFL 1.1 开源授权，可免费商用。",
+                    "每个组件可单独选择城市、5 套配色（桌面点 ◐ 切换）与 4 款开源字体（桌面点 Aa 切换）；字号在上方「字体大小」统一调整。点城市名（带 ›）或任意天气内容可进入 App；点 ↻ 只在原地刷新天气，不会打开应用。内置字体均为 SIL OFL 1.1 开源授权，可按许可免费使用与再分发。",
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -552,7 +552,7 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    "小米天气接口（weatherapi.market.xiaomi.com），聚合北京市气象局、彩云天气与中国环境监测总站数据。实况、15 日预报、逐小时预报、空气质量、分钟级降水与气象预警均来自该源。",
+                    "小米天气接口（weatherapi.market.xiaomi.com），聚合北京市气象局、彩云天气与中国环境监测总站数据。实况、15 日预报、逐小时预报、空气质量、分钟级降水与气象预警均来自该源。本应用与上述机构无关联，接口并非官方开放 API，仅供个人学习与自用，请勿用于商业用途。",
                     fontSize = 13.sp,
                     lineHeight = 20.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

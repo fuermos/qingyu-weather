@@ -6,7 +6,7 @@ import com.qingyu.weather.R
  * 小组件可选的字体方案。
  *
  * 所有内置字体均采用 SIL Open Font License 1.1（OFL-1.1）授权，
- * 允许免费使用、修改与再分发（包括商业用途），不会触发商业字体版权问题。
+ * 按许可可免费使用、修改与再分发（不得单独出售字体本身）。
  * 授权全文见 app/src/main/assets/licenses/ 目录。
  *
  * RemoteViews 不支持在运行时反射调用 setTypeface，因此每种字体都有对应的布局副本
