@@ -134,6 +134,30 @@ data class MinutelyData(
     val maxValue: Double get() = values.maxOrNull() ?: 0.0
 }
 
+data class WeatherFetch(val data: WeatherData, val raw: String)
+
+enum class WeatherSource(
+    val id: String,
+    val label: String,
+    val description: String
+) {
+    OPEN_METEO(
+        "open_meteo",
+        "Open-Meteo（推荐，开放许可）",
+        "无需 API Key，非商业使用免费，天气数据采用 CC BY 4.0 许可；空气质量为 US AQI 参考值，不提供国内气象预警与分钟级降水。"
+    ),
+    XIAOMI(
+        "xiaomi",
+        "小米天气（国内聚合，非官方接口）",
+        "国内城市聚合数据，含气象预警、分钟级降水与国内 AQI；接口并非官方开放 API，仅供个人学习与自用，请勿商用。"
+    );
+
+    companion object {
+        fun fromId(id: String?): WeatherSource =
+            entries.firstOrNull { it.id == id } ?: OPEN_METEO
+    }
+}
+
 data class WeatherData(
     val city: City,
     val current: Current,
@@ -143,7 +167,8 @@ data class WeatherData(
     val alerts: List<AlertItem>,
     val minutely: MinutelyData?,
     val updatedAt: Long,
-    val fetchedAt: Long
+    val fetchedAt: Long,
+    val source: WeatherSource = WeatherSource.XIAOMI
 ) {
     val today: DailyItem? get() = daily.firstOrNull()
 }

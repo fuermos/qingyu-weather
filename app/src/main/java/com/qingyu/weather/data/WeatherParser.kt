@@ -39,7 +39,8 @@ object WeatherParser {
                 alerts = alerts,
                 minutely = minutely,
                 updatedAt = updatedAt,
-                fetchedAt = fetchedAt
+                fetchedAt = fetchedAt,
+                source = WeatherSource.XIAOMI
             )
         } catch (_: Exception) {
             null

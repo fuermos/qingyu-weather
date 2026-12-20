@@ -58,7 +58,7 @@ class WeatherRepository(context: Context) {
 
     // ---------- Cached weather ----------
 
-    fun saveWeather(cityId: String, fetch: XiaomiWeatherApi.WeatherFetch) {
+    fun saveWeather(cityId: String, fetch: WeatherFetch) {
         prefs.edit()
             .putString(rawKey(cityId), fetch.raw)
             .putLong(fetchedKey(cityId), fetch.data.fetchedAt)
@@ -68,7 +68,7 @@ class WeatherRepository(context: Context) {
     fun getCachedWeather(city: City): WeatherData? {
         val raw = prefs.getString(rawKey(city.id), null) ?: return null
         val fetchedAt = prefs.getLong(fetchedKey(city.id), System.currentTimeMillis())
-        return WeatherParser.parse(city, raw, fetchedAt)
+        return WeatherProvider.parseCached(getDataSource(), city, raw, fetchedAt)
     }
 
     fun getCachedWeather(cityId: String): WeatherData? {
@@ -77,7 +77,7 @@ class WeatherRepository(context: Context) {
     }
 
     suspend fun refreshWeather(city: City): WeatherData {
-        val fetch = XiaomiWeatherApi.fetchWeather(city)
+        val fetch = WeatherProvider.fetchWeather(city, getDataSource())
         saveWeather(city.id, fetch)
         return fetch.data
     }
@@ -103,6 +103,13 @@ class WeatherRepository(context: Context) {
     }
 
     // ---------- Settings ----------
+
+    fun getDataSource(): WeatherSource =
+        WeatherSource.fromId(settings.getString(KEY_DATA_SOURCE, WeatherSource.OPEN_METEO.id))
+
+    fun setDataSource(source: WeatherSource) {
+        settings.edit().putString(KEY_DATA_SOURCE, source.id).apply()
+    }
 
     fun getThemeMode(): String = settings.getString(KEY_THEME_MODE, "system") ?: "system"
 
@@ -182,6 +189,7 @@ class WeatherRepository(context: Context) {
         private const val KEY_WIDGET_STYLE_PREFIX = "widget_style_"
         private const val KEY_WIDGET_FONT_PREFIX = "widget_font_"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_DATA_SOURCE = "data_source"
         private const val KEY_REFRESH_MINUTES = "refresh_minutes"
         private const val KEY_NOTIFY_ENABLED = "notify_enabled"
         private const val KEY_APP_FONT_SIZE = "app_font_size"

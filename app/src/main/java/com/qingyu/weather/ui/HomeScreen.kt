@@ -3,6 +3,7 @@ package com.qingyu.weather.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -68,6 +69,7 @@ import com.qingyu.weather.data.City
 import com.qingyu.weather.data.DailyItem
 import com.qingyu.weather.data.HourlyItem
 import com.qingyu.weather.data.LifeIndices
+import com.qingyu.weather.data.WeatherSource
 import com.qingyu.weather.data.MinutelyData
 import com.qingyu.weather.data.WalkingAdvisor
 import com.qingyu.weather.data.WeatherCodes
@@ -1185,6 +1187,7 @@ private fun DetailsCard(data: WeatherData) {
 
 @Composable
 private fun Footer(data: WeatherData) {
+    val uriHandler = LocalUriHandler.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1192,10 +1195,25 @@ private fun Footer(data: WeatherData) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            "数据来源：小米天气（北京市气象局 / 彩云天气 / 中国环境监测总站）· 非官方接口，仅供学习自用",
+            when (data.source) {
+                WeatherSource.OPEN_METEO ->
+                    "天气数据 by Open-Meteo.com（CC BY 4.0，点击访问官网）"
+                WeatherSource.XIAOMI ->
+                    "数据来源：小米天气（北京市气象局 / 彩云天气 / 中国环境监测总站）· 非官方接口，仅供学习自用"
+            },
             fontSize = 10.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            modifier = if (data.source == WeatherSource.OPEN_METEO) {
+                Modifier.clickable {
+                    try {
+                        uriHandler.openUri("https://open-meteo.com/")
+                    } catch (_: Exception) {
+                    }
+                }
+            } else {
+                Modifier
+            }
         )
         Text(
             "预警与预报仅供参考，请以中国气象局及当地气象台发布为准",

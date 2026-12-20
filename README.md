@@ -4,7 +4,7 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.4.1`（versionCode 10）
+- 当前版本：`v1.5.0`（versionCode 11）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
@@ -28,7 +28,7 @@
 | 生活指数 | 穿衣、洗车、运动、紫外线、晾晒、感冒 6 项本地计算指数 |
 | 当前详情 | 体感温度、湿度、风况（风向/风力/风速）、气压、能见度、紫外线、日出、日落 |
 
-其他页面：城市管理（城市天气卡片、搜索、热门城市、当前位置定位、城市切换、编辑排序与删除确认）、设置（应用更新、天气通知、深浅主题、字体大小、刷新间隔、组件说明）。应用字体大小支持「小 / 标准 / 大 / 特大」（90% / 100% / 112% / 125%），在「设置 → 字体大小」即时切换并持久化，与系统字体缩放叠加。
+其他页面：城市管理（城市天气卡片、搜索、热门城市、当前位置定位、城市切换、编辑排序与删除确认）、设置（应用更新、天气数据源、天气通知、深浅主题、字体大小、刷新间隔、组件说明）。应用字体大小支持「小 / 标准 / 大 / 特大」（90% / 100% / 112% / 125%），在「设置 → 字体大小」即时切换并持久化，与系统字体缩放叠加。
 
 ### 多城市切换
 
@@ -61,12 +61,20 @@
 - **刷新不跳 App**：点 **↻**（或 `↻ 刷新`）只通过显式广播交给 WorkManager 在后台刷新组件绑定城市，按钮先变成「…」/「刷新中」；刷新按钮、换肤按钮、字体按钮全部不启动任何 Activity。只有点城市名或天气内容才会打开应用，避免误触跳转。
 - **后台刷新**：`updatePeriodMillis` 30 分钟 + WorkManager（30 分钟 / 1 小时 / 2 小时 / 仅手动），App 刷新、切换城市、开机后同步更新。
 
+### 天气数据源切换（默认 Open-Meteo）
+
+- **默认数据源：Open-Meteo**（`open_meteo`）：无需 API Key，非商业使用免费，天气数据采用 CC BY 4.0 许可并保留 Open-Meteo 署名；提供实况、逐小时、15 日预报、日出日落、风力/湿度/气压/能见度/紫外线与空气质量（US AQI 参考值）。不提供中国气象预警与分钟级降水。
+- **可选数据源：小米天气**（`xiaomi`）：国内聚合源，含气象预警、分钟级降水与国内 AQI；但接口并非官方开放 API，仅供个人学习与自用，请勿商用。
+- **切换方式**：设置 → 天气数据源，选择后当前城市、后台任务与桌面组件会改用新数据源并自动刷新；首页底部会显示当前数据来源与许可说明。
+- **城市搜索与定位**：Open-Meteo 模式使用 Open-Meteo Geocoding 与系统 Geocoder（定位失败时回退为“当前位置”并按经纬度获取天气）；小米天气模式使用其城市搜索与经纬度反查。
+
 ### 预警与降雨通知
 
 - 新出现的气象预警会发高优先级通知（同一条预警去重，不重复打扰）。
 - 未来两小时即将降雨或降雪时发送提醒（带冷却时间，避免重复通知）。
 - 设置页可开关「气象预警与降雨提醒」；Android 13+ 首次添加城市后会请求通知权限，也可在设置里手动授予。
 - 后台刷新间隔会影响提醒及时性，建议在系统电池设置中允许自启动 / 无限制后台。
+- 预警与分钟级降水仅在国内聚合源（小米天气）下提供；使用 Open-Meteo 时不会触发预警/降雨通知。
 
 ### 一键升级（应用内更新）
 
@@ -79,19 +87,20 @@
 
 | 项目 | 说明 |
 | --- | --- |
-| 主数据源 | 小米天气接口 `weatherapi.market.xiaomi.com/wtr-v3/`，聚合北京市气象局、彩云天气、中国环境监测总站（CNEMC） |
-| 天气内容 | 实况、15 日预报、24 小时逐小时、AQI 与污染物、分钟级降水、气象预警 |
-| 城市与定位 | 小米城市搜索、经纬度反查（系统原生 LocationManager，不依赖 Google 服务） |
+| 默认数据源 | Open-Meteo 开放天气接口：`api.open-meteo.com`、`air-quality-api.open-meteo.com`、`geocoding-api.open-meteo.com`；非商业使用免费、无需 Key，需保留 Open-Meteo 署名（CC BY 4.0） |
+| 可选数据源 | 小米天气接口 `weatherapi.market.xiaomi.com/wtr-v3/`，聚合北京市气象局、彩云天气、中国环境监测总站（CNEMC）；非官方开放 API，仅个人学习自用 |
+| 天气内容 | 实况、15 日预报、24 小时逐小时、空气质量、日出日落、风力/湿度/气压/能见度/紫外线；小米天气源额外提供国内 AQI、分钟级降水与气象预警 |
+| 城市与定位 | Open-Meteo Geocoding 或小米城市搜索；定位使用系统原生 LocationManager + Geocoder（不依赖 Google 服务） |
 | 生活指数 / 散步建议 | 根据实况与预报本地计算，不依赖第三方生活指数接口；散步建议时段在本地按逐小时天气、气温、风力、AQI 与日出日落筛选 |
 | 更新检查 | `api.github.com` 的仓库 Releases 接口，APK 从 GitHub Release 下载 |
-| 隐私 | 无广告 SDK、无统计 SDK、无账号；城市、缓存与设置仅保存在本机 SharedPreferences |
+| 隐私 | 无广告 SDK、无统计 SDK、无账号；城市、缓存与设置仅保存在本机 SharedPreferences；获取天气时会将经纬度发送至所选数据源 |
 
-说明：天气接口参数参考公开的社区数据源思路，仅用于个人学习与自用，不内置用户付费 Key，也无需自建服务器。天气数据接口并非官方开放 API，请勿用于商业用途、对外提供气象预报服务或作为防灾减灾决策依据；预警与预报仅供参考，请以中国气象局及当地气象台发布为准。
+说明：Open-Meteo 仅允许非商业使用免费调用，商业使用需向 Open-Meteo 申请商业授权；天气数据按 CC BY 4.0 许可需保留署名。小米天气接口并非官方开放 API，请勿用于商业用途、对外提供气象预报服务或作为防灾减灾决策依据；预警与预报仅供参考，请以中国气象局及当地气象台发布为准。
 
 ## 免责声明
 
-- 本项目为个人学习与自用的开源项目，与小米、彩云天气、中国气象局、中国环境监测总站等机构无关联、无合作、无授权关系。
-- 天气数据来自第三方接口，并非官方开放 API；如需公开运营、上架应用商店或商业使用，请自行取得合法授权并完成相关备案与合规手续。
+- 本项目为个人学习与自用的开源项目，与 Open-Meteo、小米、彩云天气、中国气象局、中国环境监测总站等机构无关联、无合作、无授权关系。
+- Open-Meteo 数据按 CC BY 4.0 许可署名使用，仅限非商业用途；如需商业使用，请自行向 Open-Meteo 取得商业授权。小米天气接口来自第三方非官方接口，如需公开运营、上架应用商店或商业使用，请自行取得合法授权并完成相关备案与合规手续。
 - 本项目不提供公众气象预报或灾害性天气警报发布服务，所有预警、预报与生活指数信息仅供参考，请以中国气象局及当地气象台官方发布为准。
 - 本项目无广告 SDK、无统计 SDK、无账号体系；定位权限仅用于获取当前城市天气，城市、缓存与设置仅保存在本机。
 
@@ -102,9 +111,11 @@ app/src/main/java/com/qingyu/weather
 ├── MainActivity.kt              # 单 Activity 入口
 ├── QingyuApp.kt                 # Application：通知渠道、刷新调度
 ├── data/
-│   ├── Models.kt                # 数据模型 + 天气代码/风级/AQI/UV 工具
-│   ├── XiaomiWeatherApi.kt      # 小米天气接口（搜索/经纬度反查/天气）
-│   ├── WeatherParser.kt         # weather/all JSON 解析
+│   ├── Models.kt                # 数据模型 + 数据源枚举 + 天气代码/风级/AQI/UV 工具
+│   ├── WeatherProvider.kt       # 数据源统一调度（Open-Meteo / 小米天气）
+│   ├── OpenMeteoWeatherApi.kt   # Open-Meteo 开放接口（搜索/定位/天气/空气质量/解析）
+│   ├── XiaomiWeatherApi.kt      # 小米天气接口（国内聚合源，搜索/经纬度反查/天气）
+│   ├── WeatherParser.kt         # 小米天气 weather/all JSON 解析
 │   ├── WeatherRepository.kt     # SharedPreferences 存储、缓存、组件映射与样式/字体/字号、设置
 │   ├── LifeIndices.kt           # 本地生活指数计算
 │   └── WalkingAdvice.kt         # 本地散步建议时段计算（结合日出日落 / 逐小时 / AQI）
@@ -142,12 +153,13 @@ sdk.dir=/path/to/android-sdk
 - Wrapper 默认从腾讯云镜像下载 Gradle 8.14.3；如网络环境不同，可改 `gradle/wrapper/gradle-wrapper.properties`。
 - `settings.gradle.kts` 配置了阿里云 Maven 镜像 + google()/mavenCentral()，国内网络可直接解析依赖。
 - 构建系统为 Windows 且挂载了慢速网络盘时，可加 `--no-watch-fs` 关闭 Gradle 文件系统监听。
-- 发布到 GitHub Release 的 APK 命名示例：`qingyu-weather-v1.4.1.apk`。
+- 发布到 GitHub Release 的 APK 命名示例：`qingyu-weather-v1.5.0.apk`。
 - 说明：为保证字体授权链路清晰，三款开源字体直接内置官方原版文件（未做裁剪或改名），因此 APK 体积会比 v1.2.0 大约增加 15 MB。
 
 ## 协议与第三方依赖
 
 - 本项目代码采用 **MIT License**，可自由使用、修改与分发，请保留版权与许可声明。
+- **天气数据许可**：Open-Meteo 数据采用 CC BY 4.0 许可，使用时需保留“Weather data by Open-Meteo.com”署名，免费 API 仅限非商业用途；商业使用需向 Open-Meteo 购买商业授权。本项目不转授任何天气数据权利。
 - 本项目**没有复制 Breezy Weather 源码**。Breezy Weather 采用 LGPL-3.0；如果后续直接移植它的代码，需要遵守 LGPL-3.0 并开源相应修改。当前仅参考其公开的数据源接口参数与思路，不构成派生作品。
 - 主要依赖协议：AndroidX / Jetpack Compose / WorkManager / OkHttp / Kotlin 均为 Apache License 2.0；系统 Emoji 由设备字体渲染。
 - **内置字体协议（均为 SIL OFL 1.1，可免费商用）**：

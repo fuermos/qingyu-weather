@@ -6,8 +6,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.qingyu.weather.data.City
 import com.qingyu.weather.data.WeatherData
+import com.qingyu.weather.data.WeatherProvider
 import com.qingyu.weather.data.WeatherRepository
-import com.qingyu.weather.data.XiaomiWeatherApi
+import com.qingyu.weather.data.WeatherSource
 import com.qingyu.weather.notify.NotificationHelper
 import com.qingyu.weather.update.UpdateChecker
 import com.qingyu.weather.update.UpdateInfo
@@ -40,6 +41,7 @@ data class WeatherUiState(
     val searchResults: List<City> = emptyList(),
     val searching: Boolean = false,
     val locating: Boolean = false,
+    val dataSource: WeatherSource = WeatherSource.OPEN_METEO,
     val themeMode: String = "system",
     val refreshMinutes: Int = 60,
     val notifyEnabled: Boolean = true,
@@ -76,6 +78,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             weather = cached,
             weatherByCity = cachedByCity,
             loading = active != null && cached == null,
+            dataSource = repo.getDataSource(),
             themeMode = repo.getThemeMode(),
             refreshMinutes = repo.getRefreshMinutes(),
             notifyEnabled = repo.getNotifyEnabled(),
@@ -106,6 +109,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 activeCity = active,
                 weather = if (active != null) cached ?: state.weather?.takeIf { it.city.id == active.id } else null,
                 weatherByCity = state.weatherByCity.filterKeys { it in cityIds } + cachedByCity,
+                dataSource = repo.getDataSource(),
                 appFontSize = repo.getAppFontSize(),
                 widgetFontSize = repo.getWidgetFontSize()
             )
@@ -254,8 +258,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         val cities = repo.getCities()
         if (cities.isEmpty()) return
         val targets = cities.filter { city ->
-            if (!onlyStale) return@filter true
             if (city.id == _ui.value.activeCity?.id && _ui.value.refreshing) return@filter false
+            if (!onlyStale) return@filter true
             val cached = _ui.value.weatherByCity[city.id] ?: repo.getCachedWeather(city)
             cached == null || needsRefresh(cached)
         }
@@ -305,11 +309,12 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             _ui.update { it.copy(searchResults = emptyList(), searching = false) }
             return
         }
+        val source = _ui.value.dataSource
         searchJob = viewModelScope.launch {
             try {
                 delay(320)
-                val results = XiaomiWeatherApi.searchCity(query)
-                if (_ui.value.searchQuery == query) {
+                val results = WeatherProvider.searchCity(query, source)
+                if (_ui.value.searchQuery == query && _ui.value.dataSource == source) {
                     _ui.update { it.copy(searchResults = results, searching = false) }
                 }
             } catch (e: CancellationException) {
@@ -333,7 +338,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         _ui.update { it.copy(locating = true, error = null) }
         viewModelScope.launch {
             try {
-                val city = XiaomiWeatherApi.geoCity(lat, lon)
+                val city = WeatherProvider.geoCity(app, lat, lon, _ui.value.dataSource)
                 _ui.update { it.copy(locating = false) }
                 if (city != null) {
                     selectCity(city)
@@ -347,6 +352,34 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                     it.copy(locating = false, error = "定位失败：${friendlyError(e)}")
                 }
             }
+        }
+    }
+
+    fun setDataSource(source: WeatherSource) {
+        if (_ui.value.dataSource == source) return
+        repo.setDataSource(source)
+        activeRequestId++
+        val cities = repo.getCities()
+        val active = repo.getActiveCity()
+        val cachedByCity = loadCachedMap(cities)
+        val cached = active?.let { cachedByCity[it.id] }
+        _ui.update {
+            it.copy(
+                dataSource = source,
+                cities = cities,
+                activeCity = active,
+                weather = cached,
+                weatherByCity = cachedByCity,
+                loading = active != null && cached == null,
+                refreshing = false,
+                error = null,
+                searchResults = emptyList()
+            )
+        }
+        WidgetUpdater.updateAll(app)
+        if (active != null) {
+            refresh()
+            if (cities.size > 1) refreshAllCities(onlyStale = false)
         }
     }
 

@@ -77,12 +77,18 @@ object XiaomiWeatherApi {
     }
 
     suspend fun fetchWeather(city: City): WeatherFetch = withContext(Dispatchers.IO) {
+        // 从 Open-Meteo 添加的城市没有 weathercn locationKey，切回小米源时先按经纬度反查。
+        val target = if (city.locationKey.startsWith("weathercn:")) {
+            city
+        } else {
+            geoCity(city.lat, city.lon)?.copy(id = city.id, name = city.name) ?: city
+        }
         val url = BASE.toHttpUrl().newBuilder()
             .addPathSegments("weather/all")
-            .addQueryParameter("latitude", city.lat.toString())
-            .addQueryParameter("longitude", city.lon.toString())
+            .addQueryParameter("latitude", target.lat.toString())
+            .addQueryParameter("longitude", target.lon.toString())
             .addQueryParameter("isLocated", "false")
-            .addQueryParameter("locationKey", city.locationKey)
+            .addQueryParameter("locationKey", target.locationKey)
             .addQueryParameter("days", "15")
             .addQueryParameter("appKey", APP_KEY)
             .addQueryParameter("sign", SIGN)
@@ -90,12 +96,10 @@ object XiaomiWeatherApi {
             .addQueryParameter("locale", LOCALE)
             .build()
         val text = get(url.toString())
-        val parsed = WeatherParser.parse(city, text)
+        val parsed = WeatherParser.parse(target, text)
             ?: throw IOException("天气接口返回异常")
         WeatherFetch(parsed, text)
     }
-
-    data class WeatherFetch(val data: WeatherData, val raw: String)
 
     private fun parseCity(o: JSONObject): City? {
         if (o.optInt("status", 1) != 0) return null

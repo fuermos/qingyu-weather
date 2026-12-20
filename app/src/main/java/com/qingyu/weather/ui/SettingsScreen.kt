@@ -56,6 +56,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.qingyu.weather.BuildConfig
+import com.qingyu.weather.data.WeatherSource
 import com.qingyu.weather.notify.NotificationHelper
 import com.qingyu.weather.ui.theme.AppFontSize
 import com.qingyu.weather.update.ApkInstaller
@@ -277,6 +278,74 @@ fun SettingsScreen(
                     lineHeight = 16.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        SectionLabel("天气数据源")
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                WeatherSource.entries.forEach { source ->
+                    val selected = state.dataSource == source
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { vm.setDataSource(source) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = { vm.setDataSource(source) }
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 4.dp)
+                        ) {
+                            Text(
+                                source.label,
+                                fontSize = 15.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                source.description,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+                    }
+                    if (source != WeatherSource.entries.last()) {
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "切换后当前城市、后台任务与桌面组件会改用新数据源。Open-Meteo 不提供国内气象预警与分钟级降水，预警和降雨提醒仅在小米天气数据源下生效。",
+                    fontSize = 11.5.sp,
+                    lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (state.dataSource == WeatherSource.OPEN_METEO) {
+                    TextButton(
+                        onClick = {
+                            try {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/"))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            } catch (_: Exception) {
+                            }
+                        }
+                    ) { Text("访问 Open-Meteo 官网（数据署名）") }
+                }
             }
         }
 
@@ -552,7 +621,31 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    "小米天气接口（weatherapi.market.xiaomi.com），聚合北京市气象局、彩云天气与中国环境监测总站数据。实况、15 日预报、逐小时预报、空气质量、分钟级降水与气象预警均来自该源。本应用与上述机构无关联，接口并非官方开放 API，仅供个人学习与自用，请勿用于商业用途。",
+                    when (state.dataSource) {
+                        WeatherSource.OPEN_METEO ->
+                            "Open-Meteo 开放天气接口（api.open-meteo.com / air-quality-api.open-meteo.com / geocoding-api.open-meteo.com），天气数据来自 ECMWF、GFS、ICON 等数值预报模式，空气质量为 US AQI 参考值。非商业使用免费、无需 API Key，按 CC BY 4.0 许可需保留 Open-Meteo 署名；商业使用需另行取得授权。本应用与 Open-Meteo 无关联。"
+                        WeatherSource.XIAOMI ->
+                            "小米天气接口（weatherapi.market.xiaomi.com），聚合北京市气象局、彩云天气与中国环境监测总站数据。实况、15 日预报、逐小时预报、空气质量、分钟级降水与气象预警均来自该源。本应用与上述机构无关联，接口并非官方开放 API，仅供个人学习与自用，请勿用于商业用途。"
+                    },
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "数据说明",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    when (state.dataSource) {
+                        WeatherSource.OPEN_METEO ->
+                            "Open-Meteo 不提供中国气象预警与分钟级降水，因此该数据源下预警卡片为空、不会推送预警或降雨通知；如需这些内容可切换到国内聚合源并自行确认使用边界。"
+                        WeatherSource.XIAOMI ->
+                            "该接口包含气象预警与分钟级降水，但接口并非官方开放 API；请遵守数据提供方条款，不要高频抓取或用于商业用途。"
+                    },
                     fontSize = 13.sp,
                     lineHeight = 20.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
