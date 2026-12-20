@@ -262,21 +262,43 @@ object WidgetUpdater {
         rv: RemoteViews,
         cityId: String?
     ) {
-        // 只有点城市名才打开应用；组件其它区域不再绑定打开应用的跳转，
-        // 这样点刷新 / 换肤 / 换字体时绝不会误触跳进 App。
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             if (cityId != null) putExtra(MainActivity.EXTRA_CITY_ID, cityId)
         }
-        rv.setOnClickPendingIntent(
-            R.id.w_city,
-            PendingIntent.getActivity(
-                context,
-                requestCode(widgetId, SLOT_OPEN),
-                openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
+        // 进入 App 的入口：城市名带「›」提示，同时把天气内容区域也做成可点击入口，
+// 这样点温度 / 天气 / 预报都能进入应用；顶部「◐ / Aa / ↻」按钮仍各自独立，绝不触发跳转。
+        val openPending = PendingIntent.getActivity(
+            context,
+            requestCode(widgetId, SLOT_OPEN),
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        fun openOn(vararg ids: Int) {
+            ids.forEach { rv.setOnClickPendingIntent(it, openPending) }
+        }
+        openOn(R.id.w_city, R.id.w_emoji, R.id.w_temp, R.id.w_desc)
+        when (kind) {
+            WidgetKind.MINI -> Unit
+            WidgetKind.COMPACT -> openOn(R.id.w_aqi, R.id.w_time)
+            WidgetKind.SMALL -> openOn(R.id.w_range, R.id.w_day_1, R.id.w_day_2)
+            WidgetKind.LARGE -> openOn(
+                R.id.w_time, R.id.w_range, R.id.w_aqi,
+                R.id.w_hour_1, R.id.w_hour_2, R.id.w_hour_3, R.id.w_hour_4,
+                R.id.w_day_1, R.id.w_day_2, R.id.w_day_3
+            )
+            WidgetKind.FORECAST -> openOn(
+                R.id.w_time, R.id.w_range, R.id.w_aqi,
+                R.id.w_hour_1, R.id.w_hour_2, R.id.w_hour_3, R.id.w_hour_4,
+                R.id.w_day_1, R.id.w_day_2, R.id.w_day_3, R.id.w_day_4, R.id.w_day_5
+            )
+            WidgetKind.FULL -> openOn(
+                R.id.w_time, R.id.w_range, R.id.w_aqi, R.id.w_rain,
+                R.id.w_hour_1, R.id.w_hour_2, R.id.w_hour_3, R.id.w_hour_4,
+                R.id.w_day_1, R.id.w_day_2, R.id.w_day_3,
+                R.id.w_day_4, R.id.w_day_5, R.id.w_day_6
+            )
+        }
 
         // 刷新、换肤、换字体全部走显式广播，只更新桌面组件，绝不启动 Activity。
         rv.setOnClickPendingIntent(
@@ -329,19 +351,19 @@ object WidgetUpdater {
             WidgetKind.MINI -> {
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
-                rv.setTextViewText(R.id.w_city, "晴屿天气")
+                rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
                 rv.setTextViewText(R.id.w_desc, "点按打开应用")
             }
             WidgetKind.COMPACT -> {
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
-                rv.setTextViewText(R.id.w_city, "晴屿天气")
+                rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
                 rv.setTextViewText(R.id.w_desc, "打开应用添加城市")
                 rv.setTextViewText(R.id.w_aqi, "")
                 rv.setTextViewText(R.id.w_time, "")
             }
             WidgetKind.SMALL -> {
-                rv.setTextViewText(R.id.w_city, "晴屿天气")
+                rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
                 rv.setTextViewText(R.id.w_desc, "打开应用添加城市")
@@ -350,7 +372,7 @@ object WidgetUpdater {
                 rv.setTextViewText(R.id.w_day_2, "")
             }
             WidgetKind.LARGE -> {
-                rv.setTextViewText(R.id.w_city, "晴屿天气")
+                rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
                 rv.setTextViewText(R.id.w_time, "")
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
@@ -363,7 +385,7 @@ object WidgetUpdater {
                 rv.setTextViewText(R.id.w_day_3, "")
             }
             WidgetKind.FORECAST -> {
-                rv.setTextViewText(R.id.w_city, "晴屿天气")
+                rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
                 rv.setTextViewText(R.id.w_time, "")
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
@@ -378,7 +400,7 @@ object WidgetUpdater {
                 rv.setTextViewText(R.id.w_day_5, "")
             }
             WidgetKind.FULL -> {
-                rv.setTextViewText(R.id.w_city, "晴屿天气")
+                rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
                 rv.setTextViewText(R.id.w_time, "")
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
@@ -402,6 +424,8 @@ object WidgetUpdater {
         val today = data.today
         val emoji = WeatherCodes.emoji(current.code, isNight(current.pubTime))
         val temp = tempText(current.temp)
+        // 「›」是可见的进入 App 入口提示；城市与天气内容区域都可点击进入应用。
+        val cityTitle = "${data.city.name} ›"
         val desc = buildString {
             append(current.text)
             current.feelsLike?.let { append(" · 体感 ${tempText(it)}") }
@@ -425,19 +449,19 @@ object WidgetUpdater {
             WidgetKind.MINI -> {
                 rv.setTextViewText(R.id.w_emoji, emoji)
                 rv.setTextViewText(R.id.w_temp, temp)
-                rv.setTextViewText(R.id.w_city, data.city.name)
+                rv.setTextViewText(R.id.w_city, cityTitle)
                 rv.setTextViewText(R.id.w_desc, current.text)
             }
             WidgetKind.COMPACT -> {
                 rv.setTextViewText(R.id.w_emoji, emoji)
                 rv.setTextViewText(R.id.w_temp, temp)
-                rv.setTextViewText(R.id.w_city, data.city.name)
+                rv.setTextViewText(R.id.w_city, cityTitle)
                 rv.setTextViewText(R.id.w_desc, compactDesc(data))
                 rv.setTextViewText(R.id.w_aqi, aqiShort)
                 rv.setTextViewText(R.id.w_time, clockText)
             }
             WidgetKind.SMALL -> {
-                rv.setTextViewText(R.id.w_city, data.city.name)
+                rv.setTextViewText(R.id.w_city, cityTitle)
                 rv.setTextViewText(R.id.w_emoji, emoji)
                 rv.setTextViewText(R.id.w_temp, temp)
                 rv.setTextViewText(R.id.w_desc, current.text)
@@ -446,7 +470,7 @@ object WidgetUpdater {
                 rv.setTextViewText(R.id.w_day_2, compactDayLine(data.daily.getOrNull(2)))
             }
             WidgetKind.LARGE -> {
-                rv.setTextViewText(R.id.w_city, data.city.name)
+                rv.setTextViewText(R.id.w_city, cityTitle)
                 rv.setTextViewText(R.id.w_time, timeText)
                 rv.setTextViewText(R.id.w_emoji, emoji)
                 rv.setTextViewText(R.id.w_temp, temp)
@@ -459,7 +483,7 @@ object WidgetUpdater {
                 rv.setTextViewText(R.id.w_day_3, compactDayLine(data.daily.getOrNull(2)))
             }
             WidgetKind.FORECAST -> {
-                rv.setTextViewText(R.id.w_city, data.city.name)
+                rv.setTextViewText(R.id.w_city, cityTitle)
                 rv.setTextViewText(R.id.w_time, timeText)
                 rv.setTextViewText(R.id.w_emoji, emoji)
                 rv.setTextViewText(R.id.w_temp, temp)
@@ -475,7 +499,7 @@ object WidgetUpdater {
                 }
             }
             WidgetKind.FULL -> {
-                rv.setTextViewText(R.id.w_city, data.city.name)
+                rv.setTextViewText(R.id.w_city, cityTitle)
                 rv.setTextViewText(R.id.w_time, timeText)
                 rv.setTextViewText(R.id.w_emoji, emoji)
                 rv.setTextViewText(R.id.w_temp, temp)

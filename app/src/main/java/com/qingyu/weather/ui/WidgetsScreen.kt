@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -150,7 +151,7 @@ fun WidgetsScreen(
             )
         }
         Text(
-            "点一下直接放到桌面；5 套配色、4 款开源字体、4 档字号，每个组件可单独设置配色与字体。桌面上的 ◐ 换风格、Aa 换字体、↻ 刷新天气，都不会打开应用。",
+            "点一下直接放到桌面；5 套配色、4 款开源字体、4 档字号，每个组件可单独设置配色与字体。点组件上的城市名（带 ›）或天气内容进入应用；桌面上的 ◐ 换风格、Aa 换字体、↻ 刷新天气，都不会打开应用。",
             fontSize = 13.sp,
             lineHeight = 19.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -286,7 +287,7 @@ fun WidgetsScreen(
                 Text(
                     "1. 长按桌面空白处，点「小组件」或「卡片」\n" +
                         "2. 找到「晴屿天气」，选择 2×1 / 4×1 / 2×2 / 4×2 / 4×3 / 4×4\n" +
-                        "3. 添加后可选择城市、配色与字体；面板顶部可选择字号（全局同步），桌面上的 ◐ / Aa / ↻ 可随时切换风格、字体和刷新天气\n\n" +
+                        "3. 添加后可选择城市、配色与字体；面板顶部可选择字号（全局同步），桌面上的 ◐ / Aa / ↻ 可随时切换风格、字体和刷新天气；点城市名（带 ›）或天气内容进入应用\n\n" +
                         "字体均为 SIL OFL 1.1 开源授权，可免费商用；一键添加是否生效取决于手机桌面启动器。",
                     fontSize = 12.sp,
                     lineHeight = 19.sp,
@@ -481,7 +482,7 @@ private fun MiniPreview() {
         Text("12°", color = c.title, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(5.dp))
         Column(Modifier.weight(1f)) {
-            Text("长沙市", color = c.title, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text("长沙市 ›", color = c.title, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("晴", color = c.desc, fontSize = 9.5.sp, maxLines = 1)
         }
         PreviewIconButton("◐", c, 9)
@@ -502,7 +503,7 @@ private fun CompactPreview() {
         Text("12°", color = c.title, fontSize = 27.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text("长沙市", color = c.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text("长沙市 ›", color = c.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("晴 · 明天 5°/11°", color = c.secondary, fontSize = 10.sp, maxLines = 1)
         }
         Column(horizontalAlignment = Alignment.End) {
@@ -520,12 +521,13 @@ private fun SmallPreview() {
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "长沙市",
+                "长沙市 ›",
                 color = c.title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             WidgetHeaderButtons(c, compact = true)
         }
@@ -596,12 +598,13 @@ private fun LargePreview() {
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "长沙市",
+                "长沙市 ›",
                 color = c.title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text("10:30 更新", color = c.muted, fontSize = 8.5.sp, maxLines = 1)
             Spacer(Modifier.width(3.dp))
@@ -650,12 +653,13 @@ private fun ForecastPreview() {
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "长沙市",
+                "长沙市 ›",
                 color = c.title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text("10:30 更新", color = c.muted, fontSize = 8.5.sp, maxLines = 1)
             Spacer(Modifier.width(3.dp))
@@ -705,12 +709,13 @@ private fun FullPreview() {
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "长沙市",
+                "长沙市 ›",
                 color = c.title,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text("10:30 更新", color = c.muted, fontSize = 8.5.sp, maxLines = 1)
             Spacer(Modifier.width(3.dp))

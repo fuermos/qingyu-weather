@@ -45,7 +45,7 @@
             android:fontFamily="sans-serif-medium"
             android:includeFontPadding="false"
             android:maxLines="1"
-            android:text="长沙市"
+            android:text="长沙市 ›"
             android:textColor="#FFFFFFFF"
             android:textSize="13.5sp" />
 

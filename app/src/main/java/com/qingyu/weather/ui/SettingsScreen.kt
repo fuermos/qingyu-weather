@@ -519,7 +519,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "每个组件可单独选择城市、5 套配色（桌面点 ◐ 切换）与 4 款开源字体（桌面点 Aa 切换）；字号在上方「字体大小」统一调整；点 ↻ 只在原地刷新天气，不会打开应用。内置字体均为 SIL OFL 1.1 开源授权，可免费商用。",
+                    "每个组件可单独选择城市、5 套配色（桌面点 ◐ 切换）与 4 款开源字体（桌面点 Aa 切换）；字号在上方「字体大小」统一调整。点城市名（带 ›）或任意天气内容可进入 App；点 ↻ 只在原地刷新天气，不会打开应用。内置字体均为 SIL OFL 1.1 开源授权，可免费商用。",
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
