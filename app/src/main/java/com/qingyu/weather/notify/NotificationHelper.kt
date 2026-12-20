@@ -1,0 +1,216 @@
+package com.qingyu.weather.notify
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.qingyu.weather.MainActivity
+import com.qingyu.weather.R
+import com.qingyu.weather.data.AlertItem
+import com.qingyu.weather.data.MinutelyData
+import com.qingyu.weather.data.WeatherData
+import com.qingyu.weather.data.WeatherRepository
+
+/**
+ * 气象预警与短临降雨/降雪通知。
+ * 通知内容来自本次刷新的天气数据；相同预警不会重复提醒，降雨提醒最短间隔 30 分钟。
+ */
+object NotificationHelper {
+    private const val CHANNEL_ALERTS = "weather_alerts"
+    private const val CHANNEL_RAIN = "weather_rain"
+
+    private const val STATE_PREFS = "notify_state"
+    private const val KEY_ALERTS = "notified_alerts"
+    private const val KEY_RAIN_AT = "last_rain_at"
+    private const val KEY_RAIN_DESC = "last_rain_desc"
+
+    private const val SETTINGS_PREFS = "app_settings"
+    private const val KEY_PERM_ASKED = "notify_perm_asked"
+
+    private const val ALERT_ID_BASE = 1000
+    private const val RAIN_ID = 2001
+    private const val RAIN_COOLDOWN_MS = 3 * 60 * 60 * 1000L
+    private const val RAIN_DIFF_COOLDOWN_MS = 30 * 60 * 1000L
+
+    fun ensureChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val alertChannel = NotificationChannel(
+            CHANNEL_ALERTS,
+            "气象预警",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "暴雨、暴雪、道路结冰、大风等气象预警"
+        }
+        val rainChannel = NotificationChannel(
+            CHANNEL_RAIN,
+            "降雨降雪提醒",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "未来两小时即将降雨或降雪时提醒"
+        }
+        manager.createNotificationChannel(alertChannel)
+        manager.createNotificationChannel(rainChannel)
+    }
+
+    fun hasPermission(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun shouldAskPermission(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        if (!WeatherRepository(context).getNotifyEnabled()) return false
+        if (hasPermission(context)) return false
+        return !context.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_PERM_ASKED, false)
+    }
+
+    fun markPermissionAsked(context: Context) {
+        context.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PERM_ASKED, true)
+            .apply()
+    }
+
+    /** 每次天气刷新成功后调用：有新预警或即将降雨时发通知，并做去重。 */
+    fun notifyIfNeeded(context: Context, data: WeatherData) {
+        val repo = WeatherRepository(context)
+        if (!repo.getNotifyEnabled()) return
+        if (!hasPermission(context)) return
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+
+        try {
+            ensureChannels(context)
+        } catch (_: Exception) {
+            return
+        }
+
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val state = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+
+        // 气象预警
+        val notifiedAlerts = state.getStringSet(KEY_ALERTS, emptySet())
+            ?.toMutableSet() ?: mutableSetOf()
+        val newAlerts = data.alerts.filter { alertKey(it) !in notifiedAlerts }
+        if (newAlerts.isNotEmpty()) {
+            newAlerts.forEach { alert ->
+                val id = ALERT_ID_BASE + (alertKey(alert).hashCode() and 0x3FF)
+                try {
+                    manager.notify(id, buildAlertNotification(context, data, alert))
+                } catch (_: Exception) {
+                }
+                notifiedAlerts.add(alertKey(alert))
+            }
+            val pruned = notifiedAlerts.toList().takeLast(80).toSet()
+            state.edit().putStringSet(KEY_ALERTS, pruned).apply()
+        }
+
+        // 短临降雨 / 降雪
+        val minutely = data.minutely
+        if (minutely != null && shouldNotifyRain(minutely)) {
+            val desc = minutely.description.ifBlank { minutely.shortDescription }
+            val now = System.currentTimeMillis()
+            val lastAt = state.getLong(KEY_RAIN_AT, 0L)
+            val lastDesc = state.getString(KEY_RAIN_DESC, null)
+            val sameEvent = desc == lastDesc
+            val canNotify = if (sameEvent) now - lastAt >= RAIN_COOLDOWN_MS
+            else now - lastAt >= RAIN_DIFF_COOLDOWN_MS
+            if (canNotify) {
+                try {
+                    manager.notify(RAIN_ID, buildRainNotification(context, data, desc))
+                    state.edit()
+                        .putLong(KEY_RAIN_AT, now)
+                        .putString(KEY_RAIN_DESC, desc)
+                        .apply()
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private fun alertKey(alert: AlertItem): String =
+        "${alert.title}|${alert.level}|${alert.pubTime}"
+
+    private fun shouldNotifyRain(m: MinutelyData): Boolean {
+        val desc = m.description.ifBlank { m.shortDescription }.trim()
+        if (desc.isEmpty()) return false
+        if (desc.contains("不会") || desc.contains("没有") || desc.contains("无需") || desc.contains("无降水")) {
+            return false
+        }
+        val mentionsRainOrSnow = desc.contains("雨") || desc.contains("雪")
+        if (!mentionsRainOrSnow) return false
+        val saysSoon = desc.contains("开始") || desc.contains("即将") || desc.contains("转")
+        val peakSoon = m.values.drop(2).take(90).maxOrNull() ?: 0.0
+        return saysSoon || peakSoon >= 0.1
+    }
+
+    private fun contentIntent(context: Context, cityId: String, requestCode: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_CITY_ID, cityId)
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun buildAlertNotification(
+        context: Context,
+        data: WeatherData,
+        alert: AlertItem
+    ): android.app.Notification {
+        val title = buildString {
+            append("⚠️ ")
+            append(data.city.name)
+            append(" ")
+            append(alert.title)
+            if (alert.level.isNotBlank()) append("（${alert.level}预警）")
+        }
+        val detail = alert.detail.ifBlank { "请关注当地气象台发布的最新预警信息，注意出行安全。" }
+        val requestCode = 5000 + (alertKey(alert).hashCode() and 0x3FF)
+        return NotificationCompat.Builder(context, CHANNEL_ALERTS)
+            .setSmallIcon(R.drawable.ic_stat_weather)
+            .setContentTitle(title)
+            .setContentText(detail)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent(context, data.city.id, requestCode))
+            .build()
+    }
+
+    private fun buildRainNotification(
+        context: Context,
+        data: WeatherData,
+        desc: String
+    ): android.app.Notification {
+        val isSnow = desc.contains("雪") && !desc.contains("雨")
+        val title = if (isSnow) "❄️ ${data.city.name} 降雪提醒" else "☔ ${data.city.name} 降雨提醒"
+        return NotificationCompat.Builder(context, CHANNEL_RAIN)
+            .setSmallIcon(R.drawable.ic_stat_weather)
+            .setContentTitle(title)
+            .setContentText(desc)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(desc))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent(context, data.city.id, 6001))
+            .build()
+    }
+}

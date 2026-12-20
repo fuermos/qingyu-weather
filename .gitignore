@@ -1,0 +1,29 @@
+# Gradle
+.gradle/
+build/
+app/build/
+.kotlin/
+build-log.txt
+
+# Local config & secrets
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+captures/
+.externalNativeBuild/
+.cxx/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local artifacts (releases are published on GitHub Releases)
+*.apk
+*.aab

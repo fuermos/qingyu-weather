@@ -1,0 +1,161 @@
+package com.qingyu.weather.data
+
+import android.content.Context
+
+class WeatherRepository(context: Context) {
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("weather_store", Context.MODE_PRIVATE)
+    private val settings = appContext.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+
+    // ---------- Cities ----------
+
+    fun getCities(): List<City> = City.listFromJson(prefs.getString(KEY_CITIES, "[]"))
+
+    fun saveCities(cities: List<City>) {
+        prefs.edit().putString(KEY_CITIES, City.listToJson(cities)).apply()
+    }
+
+    fun addCity(city: City): List<City> {
+        val current = getCities().toMutableList()
+        val index = current.indexOfFirst { it.id == city.id }
+        if (index >= 0) {
+            current[index] = city
+        } else {
+            current.add(city)
+        }
+        saveCities(current)
+        return current
+    }
+
+    fun removeCity(cityId: String): List<City> {
+        val current = getCities().filterNot { it.id == cityId }
+        saveCities(current)
+        if (getActiveCityId() == cityId) {
+            setActiveCityId(current.firstOrNull()?.id)
+        }
+        prefs.edit()
+            .remove(rawKey(cityId))
+            .remove(fetchedKey(cityId))
+            .apply()
+        return current
+    }
+
+    fun getActiveCityId(): String? = prefs.getString(KEY_ACTIVE_CITY, null)
+
+    fun setActiveCityId(cityId: String?) {
+        prefs.edit().apply {
+            if (cityId == null) remove(KEY_ACTIVE_CITY) else putString(KEY_ACTIVE_CITY, cityId)
+        }.apply()
+    }
+
+    fun getActiveCity(): City? {
+        val cities = getCities()
+        val id = getActiveCityId()
+        return cities.firstOrNull { it.id == id } ?: cities.firstOrNull()
+    }
+
+    fun getCity(cityId: String): City? = getCities().firstOrNull { it.id == cityId }
+
+    // ---------- Cached weather ----------
+
+    fun saveWeather(cityId: String, fetch: XiaomiWeatherApi.WeatherFetch) {
+        prefs.edit()
+            .putString(rawKey(cityId), fetch.raw)
+            .putLong(fetchedKey(cityId), fetch.data.fetchedAt)
+            .apply()
+    }
+
+    fun getCachedWeather(city: City): WeatherData? {
+        val raw = prefs.getString(rawKey(city.id), null) ?: return null
+        val fetchedAt = prefs.getLong(fetchedKey(city.id), System.currentTimeMillis())
+        return WeatherParser.parse(city, raw, fetchedAt)
+    }
+
+    fun getCachedWeather(cityId: String): WeatherData? {
+        val city = getCity(cityId) ?: return null
+        return getCachedWeather(city)
+    }
+
+    suspend fun refreshWeather(city: City): WeatherData {
+        val fetch = XiaomiWeatherApi.fetchWeather(city)
+        saveWeather(city.id, fetch)
+        return fetch.data
+    }
+
+    // ---------- Widgets ----------
+
+    fun getWidgetCityId(widgetId: Int): String? = prefs.getString(widgetKey(widgetId), null)
+
+    fun setWidgetCityId(widgetId: Int, cityId: String) {
+        prefs.edit().putString(widgetKey(widgetId), cityId).apply()
+    }
+
+    fun removeWidget(widgetId: Int) {
+        prefs.edit().remove(widgetKey(widgetId)).apply()
+    }
+
+    fun getWidgetCityIds(): Set<String> {
+        val mapped = prefs.all.mapNotNull { (key, value) ->
+            if (key.startsWith(KEY_WIDGET_PREFIX) && value is String && value.isNotBlank()) value else null
+        }.toSet()
+        val active = getActiveCityId()
+        return if (active != null) mapped + active else mapped
+    }
+
+    // ---------- Settings ----------
+
+    fun getThemeMode(): String = settings.getString(KEY_THEME_MODE, "system") ?: "system"
+
+    fun setThemeMode(mode: String) {
+        settings.edit().putString(KEY_THEME_MODE, mode).apply()
+    }
+
+    /** Minutes between background refreshes; 0 means manual only. */
+    fun getRefreshMinutes(): Int = settings.getInt(KEY_REFRESH_MINUTES, 60)
+
+    fun setRefreshMinutes(minutes: Int) {
+        settings.edit().putInt(KEY_REFRESH_MINUTES, minutes).apply()
+    }
+
+    fun getNotifyEnabled(): Boolean = settings.getBoolean(KEY_NOTIFY_ENABLED, true)
+
+    fun setNotifyEnabled(enabled: Boolean) {
+        settings.edit().putBoolean(KEY_NOTIFY_ENABLED, enabled).apply()
+    }
+
+    // ---------- Widget style ----------
+
+    /** 组件样式："dark"（深色玻璃，默认）或 "light"（浅色卡片）。 */
+    fun getWidgetStyle(widgetId: Int): String =
+        prefs.getString(styleKey(widgetId), STYLE_DARK) ?: STYLE_DARK
+
+    fun setWidgetStyle(widgetId: Int, style: String) {
+        prefs.edit().putString(styleKey(widgetId), style).apply()
+    }
+
+    fun removeWidgetStyle(widgetId: Int) {
+        prefs.edit().remove(styleKey(widgetId)).apply()
+    }
+
+    // ---------- Keys ----------
+
+    private fun rawKey(cityId: String) = "raw_$cityId"
+
+    private fun fetchedKey(cityId: String) = "fetched_$cityId"
+
+    private fun widgetKey(widgetId: Int) = "$KEY_WIDGET_PREFIX$widgetId"
+
+    private fun styleKey(widgetId: Int) = "$KEY_WIDGET_STYLE_PREFIX$widgetId"
+
+    companion object {
+        private const val KEY_CITIES = "cities"
+        private const val KEY_ACTIVE_CITY = "active_city_id"
+        private const val KEY_WIDGET_PREFIX = "widget_city_"
+        private const val KEY_WIDGET_STYLE_PREFIX = "widget_style_"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_REFRESH_MINUTES = "refresh_minutes"
+        private const val KEY_NOTIFY_ENABLED = "notify_enabled"
+        const val STYLE_DARK = "dark"
+        const val STYLE_LIGHT = "light"
+    }
+}

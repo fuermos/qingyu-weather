@@ -1,0 +1,540 @@
+package com.qingyu.weather.ui
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.qingyu.weather.BuildConfig
+import com.qingyu.weather.notify.NotificationHelper
+import com.qingyu.weather.update.ApkInstaller
+import com.qingyu.weather.update.UpdateChecker
+import java.io.File
+
+@Composable
+fun SettingsScreen(
+    state: WeatherUiState,
+    vm: WeatherViewModel,
+    onBack: () -> Unit,
+    onOpenWidgets: () -> Unit
+) {
+    val context = LocalContext.current
+    var hasNotificationPermission by remember {
+        mutableStateOf(NotificationHelper.hasPermission(context))
+    }
+    var canInstallPackages by remember { mutableStateOf(ApkInstaller.canInstall(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotificationPermission = NotificationHelper.hasPermission(context)
+                canInstallPackages = ApkInstaller.canInstall(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(Unit) {
+        if (!state.updateChecked && !state.updateChecking) {
+            vm.checkForUpdates(silent = true)
+        }
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotificationPermission = NotificationHelper.hasPermission(context)
+        if (granted) vm.onNotificationPermissionGranted()
+    }
+    val launchInstall = {
+        val path = state.updateApkPath
+        if (path == null) {
+            Toast.makeText(context, "还没有下载安装包", Toast.LENGTH_SHORT).show()
+        } else if (!ApkInstaller.canInstall(context)) {
+            canInstallPackages = false
+            Toast.makeText(context, "请先允许「安装未知应用」，返回后再点立即安装", Toast.LENGTH_LONG).show()
+            ApkInstaller.openInstallPermissionSettings(context)
+        } else {
+            val ok = ApkInstaller.install(context, File(path))
+            if (!ok) {
+                Toast.makeText(context, "无法启动系统安装器，请到 GitHub Release 手动下载", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)
+            .padding(top = 6.dp, bottom = 28.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "返回",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            Text(
+                "设置",
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        SectionLabel("应用更新")
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "当前版本 v${BuildConfig.VERSION_NAME}",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            when {
+                                state.updateChecking -> "正在检查 GitHub Release…"
+                                state.updateInfo != null -> "发现新版本 v${state.updateInfo.version}"
+                                state.updateChecked && state.updateError.isNullOrBlank() -> "已是最新版本"
+                                else -> "通过 GitHub Releases 检查更新"
+                            },
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                    if (state.updateChecking) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    } else {
+                        TextButton(
+                            onClick = { vm.checkForUpdates(false) },
+                            enabled = !state.updateDownloading
+                        ) { Text("检查更新") }
+                    }
+                }
+
+                state.updateInfo?.let { info ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "新版本 v${info.version}",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (info.notes.isNotBlank()) {
+                        Text(
+                            info.notes.trim().take(400),
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    when {
+                        state.updateDownloading -> {
+                            LinearProgressIndicator(
+                                progress = { state.updateProgress / 100f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                "正在下载安装包 ${state.updateProgress}%",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
+                        state.updateApkPath != null -> {
+                            if (!canInstallPackages) {
+                                Text(
+                                    "需要允许「安装未知应用」才能完成升级。",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(bottom = 8.dp)
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (!canInstallPackages) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            canInstallPackages = ApkInstaller.canInstall(context)
+                                            ApkInstaller.openInstallPermissionSettings(context)
+                                        },
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) { Text("去允许") }
+                                }
+                                Button(
+                                    onClick = launchInstall,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) { Text("立即安装 v${info.version}") }
+                            }
+                        }
+                        info.apkUrl != null -> {
+                            Button(
+                                onClick = vm::downloadUpdate,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp)
+                            ) { Text("一键升级到 v${info.version}") }
+                        }
+                        else -> {
+                            Button(
+                                onClick = {
+                                    try {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(info.pageUrl))
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    } catch (_: Exception) {
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp)
+                            ) { Text("打开发布页下载") }
+                        }
+                    }
+                }
+
+                state.updateError?.let { err ->
+                    Text(
+                        err,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "更新来源：GitHub Release（${UpdateChecker.GITHUB_OWNER}/${UpdateChecker.GITHUB_REPO}）。无法访问 GitHub 时可稍后重试或到仓库手动下载。",
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        SectionLabel("外观")
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(vertical = 6.dp)) {
+                listOf(
+                    "system" to "跟随系统",
+                    "light" to "浅色",
+                    "dark" to "深色"
+                ).forEach { (value, label) ->
+                    ChoiceRow(
+                        label = label,
+                        selected = state.themeMode == value,
+                        onClick = { vm.setThemeMode(value) }
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        SectionLabel("自动更新")
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(vertical = 6.dp)) {
+                listOf(
+                    30 to "每 30 分钟",
+                    60 to "每 1 小时",
+                    120 to "每 2 小时",
+                    0 to "仅手动更新"
+                ).forEach { (value, label) ->
+                    ChoiceRow(
+                        label = label,
+                        selected = state.refreshMinutes == value,
+                        onClick = { vm.setRefreshMinutes(value) }
+                    )
+                }
+            }
+        }
+        Text(
+            "后台更新由系统统一调度，部分国产系统需要在电池设置中将晴屿天气设为「无限制」并允许自启动，桌面小组件才能按时刷新。",
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+        )
+
+        Spacer(Modifier.height(10.dp))
+        SectionLabel("通知提醒")
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "气象预警与降雨提醒",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "新预警、即将下雨或下雪时提醒一次",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                    Switch(
+                        checked = state.notifyEnabled,
+                        onCheckedChange = { checked ->
+                            if (checked) {
+                                vm.setNotifyEnabled(true)
+                                if (!hasNotificationPermission &&
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                                ) {
+                                    try {
+                                        notificationPermissionLauncher.launch(
+                                            Manifest.permission.POST_NOTIFICATIONS
+                                        )
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                            } else {
+                                vm.setNotifyEnabled(false)
+                            }
+                        }
+                    )
+                }
+                if (state.notifyEnabled &&
+                    !hasNotificationPermission &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "通知权限尚未开启，系统不会展示提醒。",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            try {
+                                notificationPermissionLauncher.launch(
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                )
+                            } catch (_: Exception) {
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text("授予通知权限") }
+                }
+                if (state.notifyEnabled && hasNotificationPermission) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "相同预警不会重复通知；降雨提醒带冷却时间，后台刷新间隔会影响提醒及时性。",
+                        fontSize = 11.5.sp,
+                        lineHeight = 17.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        SectionLabel("桌面小组件")
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    "长按桌面空白处 → 小组件 → 晴屿天气",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(6.dp))
+                listOf(
+                    "2×1 迷你条：图标、温度、城市与 AQI",
+                    "4×1 紧凑条：城市、温度、天气与 AQI 一行看完",
+                    "2×2 当前天气：大号温度 + 天气图标",
+                    "4×2 综合天气：实况 + 逐小时 + 短临降水提醒",
+                    "4×3 多日预报：实况 + 逐小时 + 未来 4 天",
+                    "4×4 大号多日：实况 + 逐小时 + 未来 6 天"
+                ).forEach { line ->
+                    Text(
+                        "•  $line",
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "每个组件添加时可单独选择城市和深色 / 浅色样式。",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = onOpenWidgets,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("一键添加桌面小组件")
+                }
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        SectionLabel("数据与说明")
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    "天气数据来源",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    "小米天气接口（weatherapi.market.xiaomi.com），聚合北京市气象局、彩云天气与中国环境监测总站数据。实况、15 日预报、逐小时预报、空气质量、分钟级降水与气象预警均来自该源。",
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "生活指数",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    "穿衣、洗车、运动、晾晒、感冒等指数由本应用根据实况与预报数据本地计算，仅供参考。",
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "预警信息请以中国气象局及当地气象台官方发布为准。",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "晴屿天气 v${BuildConfig.VERSION_NAME} · 自用开源项目",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+    )
+}
+
+@Composable
+private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(
+            label,
+            fontSize = 15.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 4.dp)
+        )
+    }
+}

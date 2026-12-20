@@ -1,0 +1,126 @@
+# 晴屿天气（Qingyu Weather）
+
+自用、无广告、国内数据源的 Android 天气应用。参考 Breezy Weather 的 China 数据源思路，从零编写的原创工程（未复制或 fork Breezy 代码）。
+
+- GitHub：<https://github.com/fuermos/qingyu-weather>
+- 包名：`com.qingyu.weather`
+- 当前版本：`v1.1.0`（versionCode 3）
+- 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
+- 系统要求：Android 8.0（API 26）及以上，targetSdk 35
+- 开源协议：[MIT License](LICENSE)
+
+---
+
+## 功能
+
+### 首页模块
+
+| 模块 | 展示内容 |
+| --- | --- |
+| 动态天气头图 | 城市切换入口、当前温度、天气现象、体感温度、今日高低温、AQI 胶囊、日期/更新时间；渐变随天气现象与昼夜变化 |
+| 气象预警 | 按等级配色（蓝/黄/橙/红），展示预警标题、等级与详情，最多显示 3 条 |
+| 一键添加组件入口 | 首页醒目入口，进入桌面组件面板 |
+| 逐小时预报 | 横向滑动 24 小时：时间、天气图标、温度（首格为“现在”） |
+| 近两小时降水 | 短临降水文案 + 有降水时绘制 120 分钟柱状图 |
+| 15 日预报 | 默认展示 7 天，可展开全部；星期/日期、天气图标与文字、温度区间条、降水概率 |
+| 空气质量 | AQI 色块与等级、首要污染物、建议文案、6 项污染物网格 |
+| 生活指数 | 穿衣、洗车、运动、紫外线、晾晒、感冒 6 项本地计算指数 |
+| 当前详情 | 体感温度、湿度、风况（风向/风力/风速）、气压、能见度、紫外线、日出、日落 |
+
+其他页面：城市管理（搜索、热门城市、当前位置定位、城市切换/删除）、设置（应用更新、天气通知、深浅主题、刷新间隔、组件说明）。
+
+### 桌面小组件（6 种尺寸 + 深色/浅色）
+
+| 组件 | 尺寸 | 展示内容 |
+| --- | --- | --- |
+| 迷你条 | 2×1 | 天气图标、温度、城市、天气文字、AQI |
+| 紧凑条 | 4×1 | 图标、温度、城市、天气与高低温、AQI、更新时间 |
+| 当前天气 | 2×2 | 大号温度与图标、天气文字、高低温、AQI |
+| 综合天气 | 4×2 | 实况 + 未来 3 小时 + 短临降水提醒 |
+| 多日预报 | 4×3 | 实况 + 未来 4 小时 + 未来 4 天 |
+| 大号多日 | 4×4 | 实况 + 未来 4 小时 + 短临降水 + 未来 6 天 |
+
+- **一键添加到桌面**：首页「一键添加桌面小组件」或 设置 → 桌面小组件 → 一键添加，进入组件面板点「一键添加到桌面」即可调起系统固定请求（`requestPinAppWidget`）；若桌面启动器不支持，会显示手动添加指引。
+- **深色玻璃 / 浅色卡片**：每个组件独立保存样式，在添加或重新配置组件时选择；面板顶部可切换预览样式。
+- **独立城市**：每个组件可绑定不同城市，点击组件打开 App 并切换到对应城市。
+- **刷新**：组件 `updatePeriodMillis` 30 分钟 + WorkManager 后台刷新（30 分钟 / 1 小时 / 2 小时 / 仅手动），App 刷新、切换城市、开机后同步更新。
+
+### 预警与降雨通知
+
+- 新出现的气象预警会发高优先级通知（同一条预警去重，不重复打扰）。
+- 未来两小时即将降雨或降雪时发送提醒（带冷却时间，避免重复通知）。
+- 设置页可开关「气象预警与降雨提醒」；Android 13+ 首次添加城市后会请求通知权限，也可在设置里手动授予。
+- 后台刷新间隔会影响提醒及时性，建议在系统电池设置中允许自启动 / 无限制后台。
+
+### 一键升级（应用内更新）
+
+- 设置 → 应用更新会自动检查 GitHub Releases（每天首次打开 App 静默检查一次，也可手动点「检查更新」）。
+- 发现新版本后点击「一键升级」，应用自动下载 APK 并调起系统安装器；首次需要允许「安装未知应用」。
+- Release 包与本地 Debug 包使用同一调试签名（仅用于个人侧载自用）。**注意**：v1.0.0 尚未内置更新器，需要手动安装一次 v1.1.0；之后的新版本即可在应用内一键升级。
+- 无法访问 GitHub 时更新检查会静默失败，不影响天气功能；可前往 Releases 页面手动下载。
+
+## 数据源与隐私
+
+| 项目 | 说明 |
+| --- | --- |
+| 主数据源 | 小米天气接口 `weatherapi.market.xiaomi.com/wtr-v3/`，聚合北京市气象局、彩云天气、中国环境监测总站（CNEMC） |
+| 天气内容 | 实况、15 日预报、24 小时逐小时、AQI 与污染物、分钟级降水、气象预警 |
+| 城市与定位 | 小米城市搜索、经纬度反查（系统原生 LocationManager，不依赖 Google 服务） |
+| 生活指数 | 根据实况与预报本地计算，不依赖第三方生活指数接口 |
+| 更新检查 | `api.github.com` 的仓库 Releases 接口，APK 从 GitHub Release 下载 |
+| 隐私 | 无广告 SDK、无统计 SDK、无账号；城市、缓存与设置仅保存在本机 SharedPreferences |
+
+说明：天气接口参数与 Breezy Weather 的 China 数据源保持一致，仅用于个人学习与自用，不内置用户付费 Key，也无需自建服务器。天气数据接口并非官方开放 API，请勿用于商业用途；预警与预报仅供参考，请以中国气象局及当地气象台发布为准。
+
+## 工程结构
+
+```
+app/src/main/java/com/qingyu/weather
+├── MainActivity.kt              # 单 Activity 入口
+├── QingyuApp.kt                 # Application：通知渠道、刷新调度
+├── data/
+│   ├── Models.kt                # 数据模型 + 天气代码/风级/AQI/UV 工具
+│   ├── XiaomiWeatherApi.kt      # 小米天气接口（搜索/经纬度反查/天气）
+│   ├── WeatherParser.kt         # weather/all JSON 解析
+│   ├── WeatherRepository.kt     # SharedPreferences 存储、缓存、组件映射与样式、设置
+│   └── LifeIndices.kt           # 本地生活指数计算
+├── ui/
+│   ├── WeatherApp.kt            # 页面路由 + 通知权限引导
+│   ├── WeatherViewModel.kt      # 状态、刷新、通知与更新编排
+│   ├── HomeScreen.kt            # 首页
+│   ├── CitiesScreen.kt          # 城市管理/首次引导
+│   ├── SettingsScreen.kt        # 设置（更新、通知、外观、刷新、组件说明）
+│   ├── WidgetsScreen.kt         # 桌面组件面板（预览 + 一键添加）
+│   └── theme/Theme.kt           # 主题与天气配色
+├── widget/                      # 6 个 Provider、RemoteViews 组装、配置页、一键固定
+├── notify/NotificationHelper.kt # 预警与降雨通知、去重、权限工具
+├── update/                      # GitHub Release 检查、APK 下载与安装
+└── work/WeatherRefresh.kt       # WorkManager 定时刷新、开机广播
+```
+
+## 本地构建
+
+需要 JDK 17、Android SDK Platform 35 与 Build-Tools 35.0.0。创建 `local.properties`（不要提交到 git）：
+
+```properties
+sdk.dir=/path/to/android-sdk
+```
+
+构建命令：
+
+```bash
+./gradlew assembleDebug
+./gradlew assembleRelease
+```
+
+- Wrapper 默认从腾讯云镜像下载 Gradle 8.14.3；如网络环境不同，可改 `gradle/wrapper/gradle-wrapper.properties`。
+- `settings.gradle.kts` 配置了阿里云 Maven 镜像 + google()/mavenCentral()，国内网络可直接解析依赖。
+- 构建系统为 Windows 且挂载了慢速网络盘时，可加 `--no-watch-fs` 关闭 Gradle 文件系统监听。
+- 发布到 GitHub Release 的 APK 命名示例：`qingyu-weather-v1.1.0.apk`。
+
+## 协议与第三方依赖
+
+- 本项目代码采用 **MIT License**，可自由使用、修改与分发，请保留版权与许可声明。
+- 本项目**没有复制 Breezy Weather 源码**。Breezy Weather 采用 LGPL-3.0；如果后续直接移植它的代码，需要遵守 LGPL-3.0 并开源相应修改。当前仅参考其公开的数据源接口参数与思路，不构成派生作品。
+- 主要依赖协议：AndroidX / Jetpack Compose / WorkManager / OkHttp / Kotlin 均为 Apache License 2.0；系统 Emoji 由设备字体渲染。
+- 天气数据与预警信息版权归原数据提供方所有，本项目仅作个人学习与自用展示，不提供任何数据授权或商业使用许可。

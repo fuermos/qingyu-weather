@@ -1,0 +1,1001 @@
+package com.qingyu.weather.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.qingyu.weather.data.AlertItem
+import com.qingyu.weather.data.DailyItem
+import com.qingyu.weather.data.HourlyItem
+import com.qingyu.weather.data.LifeIndices
+import com.qingyu.weather.data.MinutelyData
+import com.qingyu.weather.data.WeatherCodes
+import com.qingyu.weather.data.WeatherData
+import com.qingyu.weather.ui.theme.WeatherPalette
+import java.text.SimpleDateFormat
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.OffsetDateTime
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun HomeScreen(
+    state: WeatherUiState,
+    vm: WeatherViewModel,
+    onOpenCities: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenWidgets: () -> Unit
+) {
+    val data = state.weather
+    val city = state.activeCity
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        if (data == null || city == null) {
+            LoadingHome(state = state, vm = vm, onOpenCities = onOpenCities, onOpenSettings = onOpenSettings)
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                HeroSection(
+                    data = data,
+                    onOpenCities = onOpenCities,
+                    onRefresh = vm::refresh,
+                    onOpenSettings = onOpenSettings
+                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    if (!state.error.isNullOrBlank()) {
+                        ErrorBanner(state.error, vm::clearError)
+                    }
+                    if (data.alerts.isNotEmpty()) {
+                        AlertsCard(data.alerts)
+                    }
+                    WidgetShortcutCard(onClick = onOpenWidgets)
+                    HourlyCard(data)
+                    data.minutely?.let { MinutelyCard(it) }
+                    DailyCard(data)
+                    data.aqi?.let { AirQualityCard(it) }
+                    LifeIndicesCard(data)
+                    DetailsCard(data)
+                    Footer(data)
+                    Spacer(Modifier.navigationBarsPadding())
+                }
+            }
+        }
+        if (state.refreshing && data != null) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter),
+                color = Color.White,
+                trackColor = Color.White.copy(alpha = 0.18f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun LoadingHome(
+    state: WeatherUiState,
+    vm: WeatherViewModel,
+    onOpenCities: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val city = state.activeCity
+    val gradient = WeatherPalette.heroGradient(0, isNightNow())
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(gradient))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 18.dp)
+            .padding(top = 6.dp, bottom = 24.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(onClick = onOpenCities)
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Default.LocationOn,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    city?.name ?: "晴屿天气",
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(" ▾", color = Color.White.copy(alpha = 0.9f), fontSize = 16.sp)
+            }
+            IconButton(onClick = vm::refresh) {
+                Icon(Icons.Default.Refresh, contentDescription = "刷新", tint = Color.White)
+            }
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Default.Settings, contentDescription = "设置", tint = Color.White)
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!state.error.isNullOrBlank()) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("😕", fontSize = 40.sp)
+                    Text(
+                        state.error ?: "",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                    )
+                    Button(
+                        onClick = vm::refresh,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White.copy(alpha = 0.22f),
+                            contentColor = Color.White
+                        )
+                    ) { Text("重新加载") }
+                }
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp)
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "正在获取${city?.name ?: ""}的天气…",
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 14.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroSection(
+    data: WeatherData,
+    onOpenCities: () -> Unit,
+    onRefresh: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val current = data.current
+    val today = data.today
+    val isNight = remember(current.pubTime) { isNightOf(current.pubTime) }
+    val gradient = WeatherPalette.heroGradient(current.code, isNight)
+    val emoji = WeatherCodes.emoji(current.code, isNight)
+    val now = LocalDate.now()
+    val updateText = remember(data.updatedAt) {
+        SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(data.updatedAt))
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(gradient),
+                RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp)
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(horizontal = 18.dp)
+                .padding(top = 6.dp, bottom = 22.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .clickable(onClick = onOpenCities)
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.LocationOn,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        data.city.name,
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(" ▾", color = Color.White.copy(alpha = 0.9f), fontSize = 16.sp)
+                }
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Default.Refresh, contentDescription = "刷新", tint = Color.White)
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Default.Settings, contentDescription = "设置", tint = Color.White)
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "${tempInt(current.temp)}°",
+                        color = Color.White,
+                        fontSize = 88.sp,
+                        fontWeight = FontWeight.ExtraLight,
+                        lineHeight = 92.sp
+                    )
+                    Text(
+                        text = buildString {
+                            append(current.text)
+                            current.feelsLike?.let { append(" · 体感 ${tempInt(it)}°") }
+                        },
+                        color = Color.White.copy(alpha = 0.95f),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(emoji, fontSize = 52.sp, lineHeight = 56.sp)
+                    Spacer(Modifier.height(2.dp))
+                    if (today?.high != null && today.low != null) {
+                        Text(
+                            "最高 ${today.high}°  最低 ${today.low}°",
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 12.sp
+                        )
+                    }
+                    data.aqi?.let { aqi ->
+                        Spacer(Modifier.height(6.dp))
+                        Surface(
+                            color = Color.White.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                "AQI ${aqi.aqi} ${aqi.category}",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${now.monthValue}月${now.dayOfMonth}日 ${weekdayCn(now.dayOfWeek)}",
+                    color = Color.White.copy(alpha = 0.82f),
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "$updateText 更新",
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 11.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WidgetShortcutCard(onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("📌", fontSize = 20.sp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "一键添加桌面小组件",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Text(
+                    "6 款样式可选，支持深浅色，点一下直接放到桌面",
+                    fontSize = 11.5.sp,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                    modifier = Modifier.padding(top = 1.dp)
+                )
+            }
+            Text(
+                "去添加 ›",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+    }
+}
+
+@Composable
+private fun ErrorBanner(message: String, onDismiss: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "⚠️ $message",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onDismiss) { Text("知道了") }
+        }
+    }
+}
+
+@Composable
+private fun AlertsCard(alerts: List<AlertItem>) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        alerts.take(3).forEach { alert ->
+            val color = WeatherPalette.alertColor(alert.level)
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = color.copy(alpha = 0.12f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Text("⚠️", fontSize = 20.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                alert.title,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (alert.level.isNotBlank()) {
+                                Surface(
+                                    color = color,
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        "${alert.level}预警",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                        if (alert.detail.isNotBlank()) {
+                            Text(
+                                alert.detail,
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 5.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class HourCell(
+    val time: String,
+    val code: Int,
+    val temp: Int?,
+    val isNight: Boolean
+)
+
+@Composable
+private fun HourlyCard(data: WeatherData) {
+    val current = data.current
+    val cells = remember(data) {
+        val list = ArrayList<HourCell>(24)
+        list.add(
+            HourCell(
+                time = "现在",
+                code = current.code,
+                temp = current.temp?.let { Math.round(it).toInt() },
+                isNight = isNightOf(current.pubTime)
+            )
+        )
+        data.hourly.take(23).forEach { item: HourlyItem ->
+            list.add(
+                HourCell(
+                    time = item.hourLabel,
+                    code = item.code,
+                    temp = item.temp,
+                    isNight = isNightAtHour(item.hourLabel)
+                )
+            )
+        }
+        list
+    }
+    WeatherCard {
+        SectionHeader("逐小时预报", "未来 24 小时")
+        Spacer(Modifier.height(10.dp))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            itemsIndexed(cells) { index, cell ->
+                Column(
+                    modifier = Modifier.width(54.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        if (index == 0) "现在" else cell.time,
+                        fontSize = 12.sp,
+                        color = if (index == 0) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(WeatherCodes.emoji(cell.code, cell.isNight), fontSize = 22.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "${cell.temp ?: "--"}°",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MinutelyCard(minutely: MinutelyData) {
+    WeatherCard {
+        SectionHeader("近两小时降水", "分钟级降水预报")
+        Spacer(Modifier.height(8.dp))
+        Text(
+            minutely.description.ifBlank { minutely.shortDescription },
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        if (minutely.maxValue > 0.001 && minutely.values.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            val barColor = Color(0xFF3E97E8)
+            val values = minutely.values
+            val maxValue = minutely.maxValue
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+            ) {
+                val n = values.size
+                val barSlot = size.width / n
+                val barWidth = (barSlot * 0.72f).coerceAtLeast(1.5f)
+                values.forEachIndexed { i, v ->
+                    val h = (v / maxValue * size.height).toFloat()
+                    if (h > 1f) {
+                        drawRoundRect(
+                            color = barColor,
+                            topLeft = Offset(i * barSlot, size.height - h),
+                            size = Size(barWidth, h),
+                            cornerRadius = CornerRadius(barWidth * 0.35f)
+                        )
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth()) {
+                Text("现在", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.weight(1f))
+                Text("60 分钟", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.weight(1f))
+                Text("120 分钟", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyCard(data: WeatherData) {
+    val daily = data.daily
+    if (daily.isEmpty()) return
+    var expanded by remember { mutableStateOf(false) }
+    val shown = if (expanded) daily else daily.take(7)
+    val minTemp = daily.mapNotNull { it.low }.minOrNull() ?: 0
+    val maxTemp = daily.mapNotNull { it.high }.maxOrNull() ?: (minTemp + 1)
+    val span = (maxTemp - minTemp).coerceAtLeast(1)
+
+    WeatherCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SectionHeader("15 日预报", "最高 / 最低温度趋势", modifier = Modifier.weight(1f))
+            if (daily.size > 7) {
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(if (expanded) "收起" else "展开全部")
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            shown.forEach { day ->
+                DailyRow(day, minTemp, span)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyRow(day: DailyItem, minTemp: Int, span: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.width(46.dp)) {
+            Text(
+                day.weekdayLabel,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                day.dateLabel,
+                fontSize = 10.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Row(
+            modifier = Modifier.width(86.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(WeatherCodes.emoji(day.codeDay), fontSize = 17.sp)
+            Spacer(Modifier.width(4.dp))
+            Text(
+                day.textDay,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        val low = day.low ?: minTemp
+        val high = day.high ?: (low + 1)
+        val startFrac = ((low - minTemp).toFloat() / span).coerceIn(0f, 1f)
+        val widthFrac = ((high - low).toFloat() / span).coerceAtLeast(0.08f).coerceAtMost(1f - startFrac)
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .height(8.dp)
+                .padding(horizontal = 4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        MaterialTheme.colorScheme.surfaceVariant,
+                        RoundedCornerShape(50)
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = maxWidth * startFrac)
+                    .width(maxWidth * widthFrac)
+                    .height(6.dp)
+                    .background(
+                        Brush.horizontalGradient(WeatherPalette.tempBarGradient()),
+                        RoundedCornerShape(50)
+                    )
+            )
+        }
+        Column(
+            modifier = Modifier
+                .width(76.dp)
+                .padding(start = 6.dp),
+            horizontalAlignment = Alignment.End
+        ) {
+            Text(
+                "${day.low ?: "--"}° / ${day.high ?: "--"}°",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if ((day.precipProb ?: 0) >= 10) {
+                Text(
+                    "💧 ${day.precipProb}%",
+                    fontSize = 10.sp,
+                    color = Color(0xFF3E97E8)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AirQualityCard(aqi: com.qingyu.weather.data.AirQualityData) {
+    val color = WeatherPalette.aqiColor(aqi.aqi)
+    WeatherCard {
+        SectionHeader("空气质量", "实时空气质量")
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(68.dp)
+                    .background(color, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "${aqi.aqi}",
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text("AQI", color = Color.White.copy(alpha = 0.9f), fontSize = 9.sp)
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    aqi.category,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = color
+                )
+                Text(
+                    "首要污染物：${aqi.primary}",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+                if (aqi.suggest.isNotBlank()) {
+                    Text(
+                        aqi.suggest,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 3.dp)
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        val pollutants = listOf(
+            "PM2.5" to (aqi.pm25?.toString() ?: "--"),
+            "PM10" to (aqi.pm10?.toString() ?: "--"),
+            "O₃" to (aqi.o3?.toString() ?: "--"),
+            "NO₂" to (aqi.no2?.toString() ?: "--"),
+            "SO₂" to (aqi.so2?.toString() ?: "--"),
+            "CO" to (aqi.co?.let { formatCo(it) } ?: "--")
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            pollutants.chunked(3).forEach { rowItems ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowItems.forEach { (label, value) ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    value,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    label,
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Text(
+            "单位：µg/m³（CO 为 mg/m³）",
+            fontSize = 10.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun LifeIndicesCard(data: WeatherData) {
+    val indices = remember(data) { LifeIndices.compute(data) }
+    if (indices.isEmpty()) return
+    WeatherCard {
+        SectionHeader("生活指数", "根据实况与预报本地计算")
+        Spacer(Modifier.height(12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            indices.chunked(2).forEach { rowItems ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowItems.forEach { index ->
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(index.emoji, fontSize = 17.sp)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        index.title,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    index.level,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                                Text(
+                                    index.advice,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (rowItems.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailsCard(data: WeatherData) {
+    val current = data.current
+    val today = data.today
+    val items = listOf(
+        "体感温度" to current.feelsLike?.let { "${tempInt(it)}°" }.orEmpty().ifBlank { "—" },
+        "相对湿度" to current.humidity?.let { "$it%" }.orEmpty().ifBlank { "—" },
+        "风况" to buildString {
+            append(current.windDirText)
+            if (current.windSpeedKmh != null) {
+                append(" ${current.windLevel}级 · ${Math.round(current.windSpeedKmh)} km/h")
+            }
+        },
+        "气压" to current.pressure?.let { "$it hPa" }.orEmpty().ifBlank { "—" },
+        "能见度" to current.visibilityKm?.let { "${trimNumber(it)} km" }.orEmpty().ifBlank { "—" },
+        "紫外线" to current.uvIndex?.let { "$it · ${WeatherCodes.uvLevel(it)}" }.orEmpty().ifBlank { "—" },
+        "日出" to (today?.sunrise ?: "--:--"),
+        "日落" to (today?.sunset ?: "--:--")
+    )
+    WeatherCard {
+        SectionHeader("当前详情", "实况与天文信息")
+        Spacer(Modifier.height(12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            items.chunked(2).forEach { rowItems ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    rowItems.forEach { (label, value) ->
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                label,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                value,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+                    }
+                    if (rowItems.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Footer(data: WeatherData) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp, bottom = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            "数据来源：小米天气（北京市气象局 / 彩云天气 / 中国环境监测总站）",
+            fontSize = 10.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            "预警与预报仅供参考，请以中国气象局及当地气象台发布为准",
+            fontSize = 10.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun WeatherCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), content = content)
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            title,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                subtitle,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+private fun tempInt(value: Double?): String = value?.let { Math.round(it).toString() } ?: "--"
+
+private fun trimNumber(value: Double): String {
+    return if (value % 1.0 == 0.0) value.toInt().toString() else String.format(Locale.CHINA, "%.1f", value)
+}
+
+private fun formatCo(value: Double): String {
+    return if (value % 1.0 == 0.0) value.toInt().toString() else String.format(Locale.CHINA, "%.1f", value)
+}
+
+private fun weekdayCn(day: DayOfWeek): String = when (day) {
+    DayOfWeek.MONDAY -> "周一"
+    DayOfWeek.TUESDAY -> "周二"
+    DayOfWeek.WEDNESDAY -> "周三"
+    DayOfWeek.THURSDAY -> "周四"
+    DayOfWeek.FRIDAY -> "周五"
+    DayOfWeek.SATURDAY -> "周六"
+    DayOfWeek.SUNDAY -> "周日"
+}
+
+private fun isNightNow(): Boolean {
+    val h = LocalTime.now().hour
+    return h >= 19 || h < 6
+}
+
+private fun isNightOf(pubTime: String?): Boolean {
+    if (pubTime.isNullOrBlank()) return isNightNow()
+    return try {
+        val h = OffsetDateTime.parse(pubTime).hour
+        h >= 19 || h < 6
+    } catch (_: Exception) {
+        isNightNow()
+    }
+}
+
+private fun isNightAtHour(hourLabel: String): Boolean {
+    val h = hourLabel.removeSuffix("时").toIntOrNull() ?: return false
+    return h >= 19 || h < 6
+}
