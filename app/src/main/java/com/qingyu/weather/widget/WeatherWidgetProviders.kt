@@ -15,9 +15,14 @@ abstract class BaseWeatherWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         appWidgetIds.forEach { widgetId ->
-            appWidgetManager.updateAppWidget(widgetId, WidgetUpdater.buildRemoteViews(context, widgetId, kind))
+            runCatching {
+                appWidgetManager.updateAppWidget(
+                    widgetId,
+                    WidgetUpdater.safeBuildRemoteViews(context, widgetId, kind)
+                )
+            }
         }
-        WeatherRefreshScheduler.enqueueImmediate(context)
+        runCatching { WeatherRefreshScheduler.enqueueImmediate(context) }
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -30,7 +35,7 @@ abstract class BaseWeatherWidgetProvider : AppWidgetProvider() {
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        WeatherRefreshScheduler.enqueueImmediate(context)
+        runCatching { WeatherRefreshScheduler.enqueueImmediate(context) }
     }
 }
 

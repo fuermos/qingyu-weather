@@ -57,14 +57,51 @@ object WidgetUpdater {
         WidgetKind.entries.forEach { kind ->
             val ids = manager.getAppWidgetIds(ComponentName(context, providerClass(kind)))
             ids.forEach { id ->
-                manager.updateAppWidget(id, buildRemoteViews(context, id, kind))
+                runCatching {
+                    manager.updateAppWidget(id, safeBuildRemoteViews(context, id, kind))
+                }
             }
         }
     }
 
     fun updateWidget(context: Context, widgetId: Int) {
-        val kind = kindOf(context, widgetId) ?: return
-        AppWidgetManager.getInstance(context).updateAppWidget(widgetId, buildRemoteViews(context, widgetId, kind))
+        val kind = kindOf(context, widgetId)
+        if (kind == null) {
+            // 桌面尚未把组件信息暴露给应用时（部分系统在配置页完成瞬间如此），退回全量刷新。
+            updateAll(context)
+            return
+        }
+        runCatching {
+            AppWidgetManager.getInstance(context)
+                .updateAppWidget(widgetId, safeBuildRemoteViews(context, widgetId, kind))
+        }
+    }
+
+    /**
+     * 构建 RemoteViews 并捕获所有异常，保证单个组件出错时退回最简单的兜底布局，
+     * 而不是让桌面显示「无法加载小组件」。
+     */
+    fun safeBuildRemoteViews(context: Context, widgetId: Int, kind: WidgetKind): RemoteViews {
+        return try {
+            buildRemoteViews(context, widgetId, kind)
+        } catch (_: Throwable) {
+            fallbackRemoteViews(context, widgetId)
+        }
+    }
+
+    private fun fallbackRemoteViews(context: Context, widgetId: Int): RemoteViews {
+        val rv = RemoteViews(context.packageName, R.layout.widget_fallback)
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pending = PendingIntent.getActivity(
+            context,
+            1000 + widgetId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        rv.setOnClickPendingIntent(R.id.w_root, pending)
+        return rv
     }
 
     fun buildRemoteViews(context: Context, widgetId: Int, kind: WidgetKind): RemoteViews {

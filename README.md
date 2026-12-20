@@ -4,7 +4,7 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.1.0`（versionCode 3）
+- 当前版本：`v1.1.1`（versionCode 4）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
@@ -116,7 +116,7 @@ sdk.dir=/path/to/android-sdk
 - Wrapper 默认从腾讯云镜像下载 Gradle 8.14.3；如网络环境不同，可改 `gradle/wrapper/gradle-wrapper.properties`。
 - `settings.gradle.kts` 配置了阿里云 Maven 镜像 + google()/mavenCentral()，国内网络可直接解析依赖。
 - 构建系统为 Windows 且挂载了慢速网络盘时，可加 `--no-watch-fs` 关闭 Gradle 文件系统监听。
-- 发布到 GitHub Release 的 APK 命名示例：`qingyu-weather-v1.1.0.apk`。
+- 发布到 GitHub Release 的 APK 命名示例：`qingyu-weather-v1.1.1.apk`。
 
 ## 协议与第三方依赖
 

@@ -165,7 +165,7 @@
         android:textColor="#FFFFD166"
         android:textSize="10sp" />
 
-    <View
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="3dp"
