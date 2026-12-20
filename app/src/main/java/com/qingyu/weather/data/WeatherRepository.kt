@@ -123,9 +123,9 @@ class WeatherRepository(context: Context) {
         settings.edit().putBoolean(KEY_NOTIFY_ENABLED, enabled).apply()
     }
 
-    // ---------- Widget style ----------
+    // ---------- Widget style & font ----------
 
-    /** 组件样式："dark"（深色玻璃，默认）或 "light"（浅色卡片）。 */
+    /** 组件配色风格 id，见 [com.qingyu.weather.widget.WidgetStyle]。 */
     fun getWidgetStyle(widgetId: Int): String =
         prefs.getString(styleKey(widgetId), STYLE_DARK) ?: STYLE_DARK
 
@@ -135,6 +135,18 @@ class WeatherRepository(context: Context) {
 
     fun removeWidgetStyle(widgetId: Int) {
         prefs.edit().remove(styleKey(widgetId)).apply()
+    }
+
+    /** 组件字体 id，见 [com.qingyu.weather.widget.WidgetFont]。 */
+    fun getWidgetFont(widgetId: Int): String =
+        prefs.getString(fontKey(widgetId), FONT_SYSTEM) ?: FONT_SYSTEM
+
+    fun setWidgetFont(widgetId: Int, font: String) {
+        prefs.edit().putString(fontKey(widgetId), font).apply()
+    }
+
+    fun removeWidgetFont(widgetId: Int) {
+        prefs.edit().remove(fontKey(widgetId)).apply()
     }
 
     // ---------- Keys ----------
@@ -147,15 +159,19 @@ class WeatherRepository(context: Context) {
 
     private fun styleKey(widgetId: Int) = "$KEY_WIDGET_STYLE_PREFIX$widgetId"
 
+    private fun fontKey(widgetId: Int) = "$KEY_WIDGET_FONT_PREFIX$widgetId"
+
     companion object {
         private const val KEY_CITIES = "cities"
         private const val KEY_ACTIVE_CITY = "active_city_id"
         private const val KEY_WIDGET_PREFIX = "widget_city_"
         private const val KEY_WIDGET_STYLE_PREFIX = "widget_style_"
+        private const val KEY_WIDGET_FONT_PREFIX = "widget_font_"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_REFRESH_MINUTES = "refresh_minutes"
         private const val KEY_NOTIFY_ENABLED = "notify_enabled"
         const val STYLE_DARK = "dark"
         const val STYLE_LIGHT = "light"
+        const val FONT_SYSTEM = "system"
     }
 }

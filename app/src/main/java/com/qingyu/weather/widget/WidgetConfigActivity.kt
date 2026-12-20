@@ -10,7 +10,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -39,10 +42,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingyu.weather.MainActivity
+import com.qingyu.weather.R
 import com.qingyu.weather.data.WeatherRepository
 
 class WidgetConfigActivity : ComponentActivity() {
@@ -67,9 +74,10 @@ class WidgetConfigActivity : ComponentActivity() {
                     setResult(RESULT_CANCELED)
                     finish()
                 },
-                onConfirm = { cityId, style ->
+                onConfirm = { cityId, styleId, fontId ->
                     repo.setWidgetCityId(widgetId, cityId)
-                    repo.setWidgetStyle(widgetId, style)
+                    repo.setWidgetStyle(widgetId, styleId)
+                    repo.setWidgetFont(widgetId, fontId)
                     WidgetUpdater.updateWidget(applicationContext, widgetId)
                     setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
                     finish()
@@ -89,16 +97,23 @@ private fun WidgetConfigScreen(
     repo: WeatherRepository,
     widgetId: Int,
     onCancel: () -> Unit,
-    onConfirm: (String, String) -> Unit,
+    onConfirm: (String, String, String) -> Unit,
     onOpenApp: () -> Unit
 ) {
     BackHandler(onBack = onCancel)
     val cities = remember(widgetId) { repo.getCities() }
     var selectedId by remember(widgetId) {
-        mutableStateOf(repo.getActiveCityId() ?: cities.firstOrNull()?.id)
+        mutableStateOf(
+            repo.getWidgetCityId(widgetId)?.takeIf { id -> cities.any { it.id == id } }
+                ?: repo.getActiveCityId()
+                ?: cities.firstOrNull()?.id
+        )
     }
     var selectedStyle by remember(widgetId) {
-        mutableStateOf(repo.getWidgetStyle(widgetId))
+        mutableStateOf(WidgetStyle.fromId(repo.getWidgetStyle(widgetId)).id)
+    }
+    var selectedFont by remember(widgetId) {
+        mutableStateOf(WidgetFont.fromId(repo.getWidgetFont(widgetId)).id)
     }
 
     MaterialTheme {
@@ -108,40 +123,82 @@ private fun WidgetConfigScreen(
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
                 Text(
-                    text = "选择小组件城市",
+                    text = "配置桌面小组件",
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF10233F)
                 )
                 Text(
-                    text = "显示城市与外观样式，之后也可以在桌面长按组件重新配置。",
-                    fontSize = 13.sp,
+                    text = "选择显示城市、配色风格和字体；之后也可以在桌面上点 ◐ / Aa 直接切换，或长按组件重新配置。",
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
                     color = Color(0xFF6B7A90),
-                    modifier = Modifier.padding(top = 6.dp, bottom = 14.dp)
+                    modifier = Modifier.padding(top = 5.dp, bottom = 10.dp)
                 )
 
+                Text(
+                    "配色风格",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF10233F),
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    StyleOption(
-                        title = "深色玻璃",
-                        selected = selectedStyle != "light",
-                        modifier = Modifier.weight(1f),
-                        onClick = { selectedStyle = "dark" }
-                    )
-                    StyleOption(
-                        title = "浅色卡片",
-                        selected = selectedStyle == "light",
-                        modifier = Modifier.weight(1f),
-                        onClick = { selectedStyle = "light" },
-                        light = true
-                    )
+                    WidgetStyle.entries.forEach { style ->
+                        StyleOption(
+                            style = style,
+                            selected = selectedStyle == style.id,
+                            onClick = { selectedStyle = style.id }
+                        )
+                    }
                 }
-                Spacer(Modifier.height(14.dp))
+
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "小组件字体（免费开源 · SIL OFL 1.1）",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF10233F),
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WidgetFont.entries.forEach { font ->
+                        FontOption(
+                            font = font,
+                            selected = selectedFont == font.id,
+                            onClick = { selectedFont = font.id }
+                        )
+                    }
+                }
+                Text(
+                    "内置字体均为 SIL Open Font License 1.1 授权，可免费商用：Noto Sans SC（思源黑体）、LXGW WenKai Lite（霞鹜文楷）、JetBrains Mono（等宽极客）。授权文本随应用附带。",
+                    fontSize = 10.5.sp,
+                    lineHeight = 15.sp,
+                    color = Color(0xFF7D8CA1),
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "显示城市",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF10233F),
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
 
                 if (cities.isEmpty()) {
                     Column(
@@ -161,7 +218,7 @@ private fun WidgetConfigScreen(
                 } else {
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(cities, key = { it.id }) { city ->
                             val selected = city.id == selectedId
@@ -174,25 +231,25 @@ private fun WidgetConfigScreen(
                                     .clickable { selectedId = city.id }
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     RadioButton(
                                         selected = selected,
                                         onClick = { selectedId = city.id }
                                     )
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(4.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             city.name,
-                                            fontSize = 16.sp,
+                                            fontSize = 15.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = Color(0xFF10233F)
                                         )
                                         if (city.affiliation.isNotBlank()) {
                                             Text(
                                                 city.affiliation,
-                                                fontSize = 12.sp,
+                                                fontSize = 11.5.sp,
                                                 color = Color(0xFF6B7A90)
                                             )
                                         }
@@ -204,13 +261,13 @@ private fun WidgetConfigScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 14.dp),
+                            .padding(top = 10.dp),
                         horizontalArrangement = Arrangement.End
                     ) {
                         OutlinedButton(onClick = onCancel) { Text("取消") }
                         Spacer(Modifier.width(12.dp))
                         Button(
-                            onClick = { selectedId?.let { onConfirm(it, selectedStyle) } },
+                            onClick = { selectedId?.let { onConfirm(it, selectedStyle, selectedFont) } },
                             enabled = selectedId != null
                         ) { Text("完成") }
                     }
@@ -222,41 +279,86 @@ private fun WidgetConfigScreen(
 
 @Composable
 private fun StyleOption(
-    title: String,
+    style: WidgetStyle,
     selected: Boolean,
-    modifier: Modifier = Modifier,
-    light: Boolean = false,
     onClick: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = Color.Transparent,
-        border = if (selected) BorderStroke(2.dp, Color(0xFF1E6FD9)) else null,
-        modifier = modifier.clickable(onClick = onClick)
+        color = Color.White,
+        border = if (selected) BorderStroke(2.dp, Color(0xFF1E6FD9)) else BorderStroke(1.dp, Color(0x14000000)),
+        modifier = Modifier
+            .width(96.dp)
+            .clickable(onClick = onClick)
     ) {
-        Column(
-            modifier = Modifier
-                .background(
-                    if (light) {
-                        Brush.linearGradient(listOf(Color(0xFFFBFDFF), Color(0xFFE7F1FC)))
-                    } else {
-                        Brush.linearGradient(listOf(Color(0xFF162B4D), Color(0xFF2B5F8A)))
-                    }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(parseHex(style.gradientStart), parseHex(style.gradientEnd))
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "12° 晴",
+                    color = parseHex(style.title),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
                 )
-                .padding(vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+            }
             Text(
-                title,
-                color = if (light) Color(0xFF10233F) else Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                if (selected) "已选择" else "点按选择",
-                color = if (light) Color(0x9966809E) else Color(0x99FFFFFF),
-                fontSize = 10.sp
+                style.label,
+                color = Color(0xFF10233F),
+                fontSize = 11.5.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(vertical = 5.dp)
             )
         }
     }
 }
+
+@Composable
+private fun FontOption(
+    font: WidgetFont,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) Color(0xFFE8F2FF) else Color.White,
+        border = if (selected) BorderStroke(2.dp, Color(0xFF1E6FD9)) else BorderStroke(1.dp, Color(0x14000000)),
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                "晴 12° Aa",
+                color = Color(0xFF10233F),
+                fontSize = 15.sp,
+                fontFamily = previewFontFamily(font)
+            )
+            Text(
+                font.label,
+                color = Color(0xFF5B6B82),
+                fontSize = 10.5.sp,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+    }
+}
+
+internal fun previewFontFamily(font: WidgetFont): FontFamily = when (font) {
+    WidgetFont.SYSTEM -> FontFamily.Default
+    WidgetFont.NOTO -> FontFamily(Font(R.font.noto_sans_sc_medium))
+    WidgetFont.WENKAI -> FontFamily(Font(R.font.lxgwwenkai_lite_regular))
+    WidgetFont.MONO -> FontFamily(Font(R.font.jetbrains_mono_medium))
+}
+
+private fun parseHex(hex: String): Color = Color(android.graphics.Color.parseColor(hex))

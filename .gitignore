@@ -27,3 +27,7 @@ Thumbs.db
 # Local artifacts (releases are published on GitHub Releases)
 *.apk
 *.aab
+
+# Local font download cache (source fonts are already copied to res/font)
+font-src/
+build-*.log

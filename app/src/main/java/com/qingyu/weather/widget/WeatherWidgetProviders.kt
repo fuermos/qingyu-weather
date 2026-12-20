@@ -30,6 +30,7 @@ abstract class BaseWeatherWidgetProvider : AppWidgetProvider() {
         appWidgetIds.forEach {
             repo.removeWidget(it)
             repo.removeWidgetStyle(it)
+            repo.removeWidgetFont(it)
         }
     }
 

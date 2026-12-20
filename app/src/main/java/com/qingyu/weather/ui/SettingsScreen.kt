@@ -424,12 +424,12 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 listOf(
-                    "2×1 迷你条：图标、温度、城市与 AQI",
-                    "4×1 紧凑条：城市、温度、天气与 AQI 一行看完",
-                    "2×2 当前天气：大号温度 + 天气图标",
-                    "4×2 综合天气：实况 + 逐小时 + 短临降水提醒",
-                    "4×3 多日预报：实况 + 逐小时 + 未来 4 天",
-                    "4×4 大号多日：实况 + 逐小时 + 未来 6 天"
+                    "2×1 迷你条：图标、温度、城市，带换肤与刷新",
+                    "4×1 紧凑条：城市、温度、明天天气、AQI，带换肤 / 字体 / 刷新",
+                    "2×2 当前天气：当前天气 + 未来 2 天与 AQI",
+                    "4×2 综合天气：实况 + 逐小时 + 未来 3 天",
+                    "4×3 多日预报：实况 + 逐小时 + 未来 5 天",
+                    "4×4 大号多日：实况 + 逐小时 + 短临降水 + 未来 6 天"
                 ).forEach { line ->
                     Text(
                         "•  $line",
@@ -440,8 +440,9 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "每个组件添加时可单独选择城市和深色 / 浅色样式。",
+                    "每个组件可单独选择城市、5 套配色（桌面点 ◐ 切换）与 4 款开源字体（桌面点 Aa 切换）；点 ↻ 只在原地刷新天气，不会打开应用。内置字体均为 SIL OFL 1.1 开源授权，可免费商用。",
                     fontSize = 12.sp,
+                    lineHeight = 18.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(12.dp))

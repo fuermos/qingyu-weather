@@ -6,10 +6,10 @@
     android:background="@drawable/widget_bg"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingLeft="12dp"
-    android:paddingTop="6dp"
-    android:paddingRight="5dp"
-    android:paddingBottom="6dp">
+    android:paddingLeft="10dp"
+    android:paddingTop="5dp"
+    android:paddingRight="4dp"
+    android:paddingBottom="5dp">
 
     <TextView
         android:id="@+id/w_emoji"
@@ -22,8 +22,9 @@
         android:id="@+id/w_temp"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
+        android:layout_marginStart="3dp"
         android:fontFamily="sans-serif-medium"
+        android:includeFontPadding="false"
         android:text="12°"
         android:textColor="#FFFFFFFF"
         android:textSize="23sp"
@@ -32,7 +33,7 @@
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="7dp"
+        android:layout_marginStart="5dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -42,6 +43,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:text="长沙市"
             android:textColor="#FFFFFFFF"
@@ -51,7 +53,9 @@
             android:id="@+id/w_desc"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:text="晴"
             android:textColor="#CCFFFFFF"
@@ -59,13 +63,34 @@
     </LinearLayout>
 
     <TextView
+        android:id="@+id/w_style"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_marginStart="2dp"
+        android:background="@drawable/widget_btn_dark"
+        android:clickable="true"
+        android:contentDescription="切换颜色风格"
+        android:focusable="true"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:text="◐"
+        android:textColor="#CCFFFFFF"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
+    <TextView
         android:id="@+id/w_refresh"
         android:layout_width="28dp"
-        android:layout_height="28dp"
+        android:layout_height="26dp"
+        android:layout_marginStart="1dp"
+        android:background="@drawable/widget_btn_dark"
+        android:clickable="true"
+        android:contentDescription="刷新天气"
+        android:focusable="true"
         android:gravity="center"
         android:includeFontPadding="false"
         android:text="↻"
         android:textColor="#CCFFFFFF"
-        android:textSize="17sp"
+        android:textSize="16sp"
         android:textStyle="bold" />
 </LinearLayout>

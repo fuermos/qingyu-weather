@@ -29,8 +29,15 @@ enum class WidgetKind(val layoutId: Int) {
 }
 
 object WidgetUpdater {
-    private const val REQUEST_OPEN_BASE = 1000
-    private const val REQUEST_REFRESH_BASE = 2000
+    // PendingIntent requestCode 使用 widgetId * 16 + 槽位，避免不同组件的请求码互相覆盖。
+    private const val SLOT_OPEN = 1
+    private const val SLOT_REFRESH = 2
+    private const val SLOT_STYLE = 3
+    private const val SLOT_FONT = 4
+
+    private val hourIds = intArrayOf(
+        R.id.w_hour_1, R.id.w_hour_2, R.id.w_hour_3, R.id.w_hour_4
+    )
 
     fun providerClass(kind: WidgetKind): Class<out AppWidgetProvider> = when (kind) {
         WidgetKind.MINI -> WidgetMiniProvider::class.java
@@ -82,11 +89,16 @@ object WidgetUpdater {
         }
     }
 
-    /** 点击组件上的刷新按钮后，先把刷新图标改成省略号，给出即时反馈。 */
+    /** 点击组件上的刷新按钮后，先把刷新按钮改成进行中文案，给出即时反馈（不会打开应用）。 */
     fun markRefreshing(context: Context, widgetId: Int) {
         val kind = kindOf(context, widgetId) ?: return
         val rv = try {
-            buildRemoteViews(context, widgetId, kind).also { it.setTextViewText(R.id.w_refresh, "…") }
+            buildRemoteViews(context, widgetId, kind).also {
+                it.setTextViewText(
+                    R.id.w_refresh,
+                    if (kind == WidgetKind.MINI || kind == WidgetKind.SMALL) "…" else "刷新中"
+                )
+            }
         } catch (_: Throwable) {
             null
         }
@@ -114,13 +126,15 @@ object WidgetUpdater {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
-        val pending = PendingIntent.getActivity(
-            context,
-            REQUEST_OPEN_BASE + widgetId,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        rv.setOnClickPendingIntent(
+            R.id.w_root,
+            PendingIntent.getActivity(
+                context,
+                requestCode(widgetId, SLOT_OPEN),
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
         )
-        rv.setOnClickPendingIntent(R.id.w_root, pending)
         return rv
     }
 
@@ -129,40 +143,89 @@ object WidgetUpdater {
         val widgetCityId = repo.getWidgetCityId(widgetId)
         val city = (widgetCityId?.let { repo.getCity(it) } ?: repo.getActiveCity())
         val data = city?.let { repo.getCachedWeather(it) }
-        val style = repo.getWidgetStyle(widgetId)
-        val rv = RemoteViews(context.packageName, kind.layoutId)
+        val style = WidgetStyle.fromId(repo.getWidgetStyle(widgetId))
+        val font = WidgetFont.fromId(repo.getWidgetFont(widgetId))
+
+        // 字体通过布局副本实现：RemoteViews 不允许运行时反射调用 setTypeface。
+        val rv = RemoteViews(context.packageName, font.layoutId(kind))
         if (city == null || data == null) {
             bindPlaceholder(rv, kind)
         } else {
             bindData(rv, kind, data)
         }
         applyStyle(rv, kind, style)
+        bindClicks(context, widgetId, kind, rv, city?.id)
+        return rv
+    }
 
-        val intent = Intent(context, MainActivity::class.java).apply {
+    private fun bindClicks(
+        context: Context,
+        widgetId: Int,
+        kind: WidgetKind,
+        rv: RemoteViews,
+        cityId: String?
+    ) {
+        // 只有点城市名才打开应用；组件其它区域不再绑定打开应用的跳转，
+        // 这样点刷新 / 换肤 / 换字体时绝不会误触跳进 App。
+        val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            if (city != null) putExtra(MainActivity.EXTRA_CITY_ID, city.id)
+            if (cityId != null) putExtra(MainActivity.EXTRA_CITY_ID, cityId)
         }
-        val pending = PendingIntent.getActivity(
+        rv.setOnClickPendingIntent(
+            R.id.w_city,
+            PendingIntent.getActivity(
+                context,
+                requestCode(widgetId, SLOT_OPEN),
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        )
+
+        // 刷新、换肤、换字体全部走显式广播，只更新桌面组件，绝不启动 Activity。
+        rv.setOnClickPendingIntent(
+            R.id.w_refresh,
+            broadcastPending(
+                context, widgetId, SLOT_REFRESH,
+                WidgetRefreshReceiver.ACTION_REFRESH_WIDGET
+            )
+        )
+        rv.setOnClickPendingIntent(
+            R.id.w_style,
+            broadcastPending(
+                context, widgetId, SLOT_STYLE,
+                WidgetRefreshReceiver.ACTION_CYCLE_STYLE
+            )
+        )
+        if (kind != WidgetKind.MINI) {
+            rv.setOnClickPendingIntent(
+                R.id.w_font,
+                broadcastPending(
+                    context, widgetId, SLOT_FONT,
+                    WidgetRefreshReceiver.ACTION_CYCLE_FONT
+                )
+            )
+        }
+    }
+
+    private fun broadcastPending(
+        context: Context,
+        widgetId: Int,
+        slot: Int,
+        action: String
+    ): PendingIntent {
+        val intent = Intent(context, WidgetRefreshReceiver::class.java).apply {
+            this.action = action
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+        }
+        return PendingIntent.getBroadcast(
             context,
-            REQUEST_OPEN_BASE + widgetId,
+            requestCode(widgetId, slot),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        rv.setOnClickPendingIntent(R.id.w_root, pending)
-
-        val refreshIntent = Intent(context, WidgetRefreshReceiver::class.java).apply {
-            action = WidgetRefreshReceiver.ACTION_REFRESH_WIDGET
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-        }
-        val refreshPending = PendingIntent.getBroadcast(
-            context,
-            REQUEST_REFRESH_BASE + widgetId,
-            refreshIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        rv.setOnClickPendingIntent(R.id.w_refresh, refreshPending)
-        return rv
     }
+
+    private fun requestCode(widgetId: Int, slot: Int): Int = widgetId * 16 + slot
 
     private fun bindPlaceholder(rv: RemoteViews, kind: WidgetKind) {
         when (kind) {
@@ -171,21 +234,17 @@ object WidgetUpdater {
                 rv.setTextViewText(R.id.w_temp, "--°")
                 rv.setTextViewText(R.id.w_city, "晴屿天气")
                 rv.setTextViewText(R.id.w_desc, "点按打开应用")
-                rv.setTextViewText(R.id.w_refresh, "↻")
             }
             WidgetKind.COMPACT -> {
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
                 rv.setTextViewText(R.id.w_city, "晴屿天气")
-                rv.setTextViewText(R.id.w_desc, "点击打开应用添加城市")
+                rv.setTextViewText(R.id.w_desc, "打开应用添加城市")
                 rv.setTextViewText(R.id.w_aqi, "")
                 rv.setTextViewText(R.id.w_time, "")
-                rv.setTextViewText(R.id.w_refresh, "↻")
             }
             WidgetKind.SMALL -> {
                 rv.setTextViewText(R.id.w_city, "晴屿天气")
-                rv.setTextViewText(R.id.w_aqi, "")
-                rv.setTextViewText(R.id.w_refresh, "↻")
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
                 rv.setTextViewText(R.id.w_desc, "打开应用添加城市")
@@ -196,26 +255,25 @@ object WidgetUpdater {
             WidgetKind.LARGE -> {
                 rv.setTextViewText(R.id.w_city, "晴屿天气")
                 rv.setTextViewText(R.id.w_time, "")
-                rv.setTextViewText(R.id.w_refresh, "↻")
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
                 rv.setTextViewText(R.id.w_desc, "打开应用添加城市后显示天气")
                 rv.setTextViewText(R.id.w_range, "")
                 rv.setTextViewText(R.id.w_aqi, "")
+                hourIds.forEach { rv.setTextViewText(it, "--") }
                 rv.setTextViewText(R.id.w_day_1, "")
                 rv.setTextViewText(R.id.w_day_2, "")
                 rv.setTextViewText(R.id.w_day_3, "")
-                rv.setTextViewText(R.id.w_rain, "点击打开晴屿天气")
             }
             WidgetKind.FORECAST -> {
                 rv.setTextViewText(R.id.w_city, "晴屿天气")
                 rv.setTextViewText(R.id.w_time, "")
-                rv.setTextViewText(R.id.w_refresh, "↻")
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
                 rv.setTextViewText(R.id.w_desc, "打开应用添加城市后显示天气")
                 rv.setTextViewText(R.id.w_range, "")
                 rv.setTextViewText(R.id.w_aqi, "")
+                hourIds.forEach { rv.setTextViewText(it, "--") }
                 rv.setTextViewText(R.id.w_day_1, "")
                 rv.setTextViewText(R.id.w_day_2, "")
                 rv.setTextViewText(R.id.w_day_3, "")
@@ -225,16 +283,12 @@ object WidgetUpdater {
             WidgetKind.FULL -> {
                 rv.setTextViewText(R.id.w_city, "晴屿天气")
                 rv.setTextViewText(R.id.w_time, "")
-                rv.setTextViewText(R.id.w_refresh, "↻")
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
                 rv.setTextViewText(R.id.w_desc, "打开应用添加城市后显示天气")
                 rv.setTextViewText(R.id.w_range, "")
                 rv.setTextViewText(R.id.w_aqi, "")
-                rv.setTextViewText(R.id.w_hour_1, "--")
-                rv.setTextViewText(R.id.w_hour_2, "--")
-                rv.setTextViewText(R.id.w_hour_3, "--")
-                rv.setTextViewText(R.id.w_hour_4, "--")
+                hourIds.forEach { rv.setTextViewText(it, "--") }
                 rv.setTextViewText(R.id.w_rain, "点击打开晴屿天气")
                 rv.setTextViewText(R.id.w_day_1, "")
                 rv.setTextViewText(R.id.w_day_2, "")
@@ -259,11 +313,13 @@ object WidgetUpdater {
             "最高 ${today.high}° · 最低 ${today.low}°"
         } else ""
         val rangeShort = if (today?.high != null && today.low != null) {
-            "${today.low}° / ${today.high}°"
+            "${today.low}°/${today.high}°"
         } else ""
         val aqiText = data.aqi?.let { "AQI ${it.aqi} ${it.category}" } ?: ""
         val aqiShort = data.aqi?.let { "AQI ${it.aqi}" } ?: ""
-        val timeText = SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(data.updatedAt)) + " 更新"
+        val smallMeta = listOf(rangeShort, aqiShort).filter { it.isNotBlank() }.joinToString(" · ")
+        val clockText = SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(data.updatedAt))
+        val timeText = "$clockText 更新"
         val rainText = data.minutely?.let { m ->
             m.shortDescription.ifBlank { m.description }
         }.orEmpty().ifBlank { "暂无短临降水提醒" }
@@ -280,16 +336,15 @@ object WidgetUpdater {
                 rv.setTextViewText(R.id.w_temp, temp)
                 rv.setTextViewText(R.id.w_city, data.city.name)
                 rv.setTextViewText(R.id.w_desc, compactDesc(data))
-                rv.setTextViewText(R.id.w_aqi, aqiText)
-                rv.setTextViewText(R.id.w_time, timeText)
+                rv.setTextViewText(R.id.w_aqi, aqiShort)
+                rv.setTextViewText(R.id.w_time, clockText)
             }
             WidgetKind.SMALL -> {
                 rv.setTextViewText(R.id.w_city, data.city.name)
-                rv.setTextViewText(R.id.w_aqi, aqiShort)
                 rv.setTextViewText(R.id.w_emoji, emoji)
                 rv.setTextViewText(R.id.w_temp, temp)
                 rv.setTextViewText(R.id.w_desc, current.text)
-                rv.setTextViewText(R.id.w_range, rangeShort)
+                rv.setTextViewText(R.id.w_range, smallMeta)
                 rv.setTextViewText(R.id.w_day_1, compactDayLine(data.daily.getOrNull(1)))
                 rv.setTextViewText(R.id.w_day_2, compactDayLine(data.daily.getOrNull(2)))
             }
@@ -301,10 +356,10 @@ object WidgetUpdater {
                 rv.setTextViewText(R.id.w_desc, desc)
                 rv.setTextViewText(R.id.w_range, rangeLong)
                 rv.setTextViewText(R.id.w_aqi, aqiText)
+                bindHours(rv, data)
                 rv.setTextViewText(R.id.w_day_1, compactDayLine(data.daily.getOrNull(0)))
                 rv.setTextViewText(R.id.w_day_2, compactDayLine(data.daily.getOrNull(1)))
                 rv.setTextViewText(R.id.w_day_3, compactDayLine(data.daily.getOrNull(2)))
-                rv.setTextViewText(R.id.w_rain, "☔ $rainText")
             }
             WidgetKind.FORECAST -> {
                 rv.setTextViewText(R.id.w_city, data.city.name)
@@ -314,6 +369,7 @@ object WidgetUpdater {
                 rv.setTextViewText(R.id.w_desc, desc)
                 rv.setTextViewText(R.id.w_range, rangeLong)
                 rv.setTextViewText(R.id.w_aqi, aqiText)
+                bindHours(rv, data)
                 val dayViews = intArrayOf(
                     R.id.w_day_1, R.id.w_day_2, R.id.w_day_3, R.id.w_day_4, R.id.w_day_5
                 )
@@ -329,16 +385,8 @@ object WidgetUpdater {
                 rv.setTextViewText(R.id.w_desc, desc)
                 rv.setTextViewText(R.id.w_range, rangeLong)
                 rv.setTextViewText(R.id.w_aqi, aqiText)
-
-                val hourViews = intArrayOf(R.id.w_hour_1, R.id.w_hour_2, R.id.w_hour_3, R.id.w_hour_4)
-                val cells = data.hourly.take(4).map { item ->
-                    "${item.hourLabel} ${WeatherCodes.emoji(item.code, isNightAt(item.hourLabel))}\n${tempText(item.temp?.toDouble())}"
-                }
-                for (i in hourViews.indices) {
-                    rv.setTextViewText(hourViews[i], cells.getOrElse(i) { "--" })
-                }
+                bindHours(rv, data)
                 rv.setTextViewText(R.id.w_rain, "☔ $rainText")
-
                 val dayViews = intArrayOf(
                     R.id.w_day_1, R.id.w_day_2, R.id.w_day_3,
                     R.id.w_day_4, R.id.w_day_5, R.id.w_day_6
@@ -347,6 +395,17 @@ object WidgetUpdater {
                     rv.setTextViewText(dayViews[i], dayLine(data.daily.getOrNull(i)))
                 }
             }
+        }
+    }
+
+    /** 逐小时天气：LARGE 4×2、FORECAST 4×3、FULL 4×4 都保留 4 个逐小时格子。 */
+    private fun bindHours(rv: RemoteViews, data: WeatherData) {
+        val cells = data.hourly.take(4).map { item ->
+            val icon = WeatherCodes.emoji(item.code, isNightAt(item.hourLabel))
+            "${item.hourLabel} $icon\n${tempText(item.temp?.toDouble())}"
+        }
+        for (i in hourIds.indices) {
+            rv.setTextViewText(hourIds[i], cells.getOrElse(i) { "--" })
         }
     }
 
@@ -374,28 +433,31 @@ object WidgetUpdater {
         return "${d.weekdayLabel}  $icon ${d.textDay}  $range"
     }
 
-    private fun applyStyle(rv: RemoteViews, kind: WidgetKind, style: String) {
-        val light = style == WeatherRepository.STYLE_LIGHT
-        rv.setInt(
-            R.id.w_root,
-            "setBackgroundResource",
-            if (light) R.drawable.widget_bg_light else R.drawable.widget_bg
-        )
-        val title = c(if (light) "#10233F" else "#FFFFFF")
-        val desc = c(if (light) "#E610233F" else "#F2FFFFFF")
-        val secondary = c(if (light) "#CC1F3350" else "#CCFFFFFF")
-        val muted = c(if (light) "#9966809E" else "#99FFFFFF")
-        val aqi = c(if (light) "#B36B00" else "#FFD166")
-        val rain = c(if (light) "#B45309" else "#FFD166")
-        val hour = c(if (light) "#E61F3350" else "#E6FFFFFF")
-        val day = c(if (light) "#F21F3350" else "#F2FFFFFF")
-        val refresh = c(if (light) "#CC1F3350" else "#CCFFFFFF")
+    private fun applyStyle(rv: RemoteViews, kind: WidgetKind, style: WidgetStyle) {
+        val title = c(style.title)
+        val desc = c(style.desc)
+        val secondary = c(style.secondary)
+        val muted = c(style.muted)
+        val aqi = c(style.aqi)
+        val rain = c(style.rain)
+        val hour = c(style.hour)
+        val day = c(style.day)
+        val refresh = c(style.refresh)
+
+        rv.setInt(R.id.w_root, "setBackgroundResource", style.bgRes)
 
         // 所有尺寸共有的控件
         rv.setTextColor(R.id.w_city, title)
         rv.setTextColor(R.id.w_temp, title)
         rv.setTextColor(R.id.w_desc, desc)
         rv.setTextColor(R.id.w_refresh, refresh)
+        rv.setTextColor(R.id.w_style, secondary)
+        rv.setInt(R.id.w_refresh, "setBackgroundResource", style.buttonBgRes)
+        rv.setInt(R.id.w_style, "setBackgroundResource", style.buttonBgRes)
+        if (kind != WidgetKind.MINI) {
+            rv.setTextColor(R.id.w_font, secondary)
+            rv.setInt(R.id.w_font, "setBackgroundResource", style.buttonBgRes)
+        }
 
         when (kind) {
             WidgetKind.MINI -> Unit
@@ -404,40 +466,41 @@ object WidgetUpdater {
                 rv.setTextColor(R.id.w_time, muted)
             }
             WidgetKind.SMALL -> {
-                rv.setTextColor(R.id.w_aqi, aqi)
                 rv.setTextColor(R.id.w_range, secondary)
                 rv.setTextColor(R.id.w_day_1, day)
                 rv.setTextColor(R.id.w_day_2, day)
+                rv.setInt(R.id.w_divider_1, "setBackgroundResource", style.dividerBgRes)
             }
             WidgetKind.LARGE -> {
                 rv.setTextColor(R.id.w_time, muted)
                 rv.setTextColor(R.id.w_aqi, aqi)
                 rv.setTextColor(R.id.w_range, secondary)
-                rv.setTextColor(R.id.w_rain, rain)
-                rv.setTextColor(R.id.w_day_1, day)
-                rv.setTextColor(R.id.w_day_2, day)
-                rv.setTextColor(R.id.w_day_3, day)
+                hourIds.forEach { rv.setTextColor(it, hour) }
+                intArrayOf(R.id.w_day_1, R.id.w_day_2, R.id.w_day_3)
+                    .forEach { rv.setTextColor(it, day) }
+                rv.setInt(R.id.w_divider_1, "setBackgroundResource", style.dividerBgRes)
             }
             WidgetKind.FORECAST -> {
                 rv.setTextColor(R.id.w_time, muted)
                 rv.setTextColor(R.id.w_aqi, aqi)
                 rv.setTextColor(R.id.w_range, secondary)
+                hourIds.forEach { rv.setTextColor(it, hour) }
                 intArrayOf(
                     R.id.w_day_1, R.id.w_day_2, R.id.w_day_3, R.id.w_day_4, R.id.w_day_5
                 ).forEach { rv.setTextColor(it, day) }
+                rv.setInt(R.id.w_divider_1, "setBackgroundResource", style.dividerBgRes)
             }
             WidgetKind.FULL -> {
                 rv.setTextColor(R.id.w_time, muted)
                 rv.setTextColor(R.id.w_aqi, aqi)
                 rv.setTextColor(R.id.w_range, secondary)
                 rv.setTextColor(R.id.w_rain, rain)
-                intArrayOf(R.id.w_hour_1, R.id.w_hour_2, R.id.w_hour_3, R.id.w_hour_4).forEach {
-                    rv.setTextColor(it, hour)
-                }
+                hourIds.forEach { rv.setTextColor(it, hour) }
                 intArrayOf(
                     R.id.w_day_1, R.id.w_day_2, R.id.w_day_3,
                     R.id.w_day_4, R.id.w_day_5, R.id.w_day_6
                 ).forEach { rv.setTextColor(it, day) }
+                rv.setInt(R.id.w_divider_1, "setBackgroundResource", style.dividerBgRes)
             }
         }
     }

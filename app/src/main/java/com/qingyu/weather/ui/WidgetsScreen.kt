@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,12 +44,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.LocalTextStyle
+import com.qingyu.weather.widget.WidgetFont
 import com.qingyu.weather.widget.WidgetKind
 import com.qingyu.weather.widget.WidgetPinHelper
+import com.qingyu.weather.widget.WidgetStyle
+import com.qingyu.weather.widget.previewFontFamily
 
 private data class WidgetSpec(
     val kind: WidgetKind,
@@ -58,12 +64,12 @@ private data class WidgetSpec(
 )
 
 private val widgetSpecs = listOf(
-    WidgetSpec(WidgetKind.MINI, "迷你条", "2×1", "图标、温度与城市，带一键刷新按钮"),
-    WidgetSpec(WidgetKind.COMPACT, "紧凑条", "4×1", "城市、温度、明天天气与 AQI，一行看完"),
-    WidgetSpec(WidgetKind.SMALL, "当前天气", "2×2", "当前天气 + 未来 2 天，适合桌面角落"),
-    WidgetSpec(WidgetKind.LARGE, "综合天气", "4×2", "实况 + 未来 3 天 + 短临降水提醒"),
-    WidgetSpec(WidgetKind.FORECAST, "多日预报", "4×3", "实况 + 未来 5 天多日预报"),
-    WidgetSpec(WidgetKind.FULL, "大号多日", "4×4", "实况 + 逐小时 + 未来 6 天完整概览")
+    WidgetSpec(WidgetKind.MINI, "迷你条", "2×1", "图标、温度与城市，带换肤 ◐ 与刷新按钮"),
+    WidgetSpec(WidgetKind.COMPACT, "紧凑条", "4×1", "城市、温度、明天天气与 AQI，带换肤 / 字体 / 刷新按钮"),
+    WidgetSpec(WidgetKind.SMALL, "当前天气", "2×2", "当前天气 + 未来 2 天，桌面角落也清爽"),
+    WidgetSpec(WidgetKind.LARGE, "综合天气", "4×2", "实况 + 逐小时 + 未来 3 天，带换肤 / 字体 / 刷新"),
+    WidgetSpec(WidgetKind.FORECAST, "多日预报", "4×3", "实况 + 逐小时 + 未来 5 天多日预报"),
+    WidgetSpec(WidgetKind.FULL, "大号多日", "4×4", "实况 + 逐小时 + 短临降水 + 未来 6 天")
 )
 
 private const val MANUAL_GUIDE =
@@ -76,39 +82,36 @@ private data class PreviewColors(
     val muted: Color,
     val aqi: Color,
     val rain: Color,
-    val hour: Color
+    val hour: Color,
+    val day: Color,
+    val buttonBg: Color
 )
 
-private val LocalPreviewLight = staticCompositionLocalOf { false }
+private val LocalPreviewStyle = staticCompositionLocalOf { WidgetStyle.DARK }
+private val LocalPreviewFont = staticCompositionLocalOf { WidgetFont.SYSTEM }
 
-private fun previewColors(light: Boolean): PreviewColors =
-    if (light) {
-        PreviewColors(
-            title = Color(0xFF10233F),
-            desc = Color(0xE610233F),
-            secondary = Color(0xCC1F3350),
-            muted = Color(0x9966809E),
-            aqi = Color(0xFFB36B00),
-            rain = Color(0xFFB45309),
-            hour = Color(0xE61F3350)
-        )
-    } else {
-        PreviewColors(
-            title = Color(0xFFFFFFFF),
-            desc = Color(0xF2FFFFFF),
-            secondary = Color(0xCCFFFFFF),
-            muted = Color(0x99FFFFFF),
-            aqi = Color(0xFFFFD166),
-            rain = Color(0xFFFFD166),
-            hour = Color(0xE6FFFFFF)
-        )
-    }
+private fun parseHexColor(hex: String): Color = Color(android.graphics.Color.parseColor(hex))
+
+private fun previewColors(style: WidgetStyle): PreviewColors = PreviewColors(
+    title = parseHexColor(style.title),
+    desc = parseHexColor(style.desc),
+    secondary = parseHexColor(style.secondary),
+    muted = parseHexColor(style.muted),
+    aqi = parseHexColor(style.aqi),
+    rain = parseHexColor(style.rain),
+    hour = parseHexColor(style.hour),
+    day = parseHexColor(style.day),
+    buttonBg = if (style.darkBackground) Color.White.copy(alpha = 0.16f) else Color(0xFF10233F).copy(alpha = 0.09f)
+)
 
 @Composable
 fun WidgetsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var hint by remember { mutableStateOf<String?>(null) }
-    var lightPreview by remember { mutableStateOf(false) }
+    var selectedStyleId by remember { mutableStateOf(WidgetStyle.DARK.id) }
+    var selectedFontId by remember { mutableStateOf(WidgetFont.SYSTEM.id) }
+    val selectedStyle = WidgetStyle.fromId(selectedStyleId)
+    val selectedFont = WidgetFont.fromId(selectedFontId)
     val supported = remember { WidgetPinHelper.isSupported(context) }
 
     Column(
@@ -139,29 +142,55 @@ fun WidgetsScreen(onBack: () -> Unit) {
             )
         }
         Text(
-            "点一下直接放到桌面；每个组件添加时可单独选城市和深色/浅色样式。",
+            "点一下直接放到桌面；5 套配色、4 款开源字体，每个组件可单独设置。桌面上的 ◐ 换风格、Aa 换字体、↻ 刷新天气，都不会打开应用。",
             fontSize = 13.sp,
+            lineHeight = 19.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 10.dp)
         )
 
+        Text(
+            "预览配色",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+        )
         Row(
-            modifier = Modifier.padding(start = 4.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(start = 2.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("预览样式", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(8.dp))
-            StyleChip(
-                text = "深色玻璃",
-                selected = !lightPreview,
-                onClick = { lightPreview = false }
-            )
-            Spacer(Modifier.width(6.dp))
-            StyleChip(
-                text = "浅色卡片",
-                selected = lightPreview,
-                onClick = { lightPreview = true }
-            )
+            WidgetStyle.entries.forEach { style ->
+                StyleChip(
+                    text = style.label,
+                    selected = selectedStyleId == style.id,
+                    onClick = { selectedStyleId = style.id }
+                )
+            }
+        }
+
+        Text(
+            "预览字体",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(start = 2.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            WidgetFont.entries.forEach { font ->
+                StyleChip(
+                    text = font.label,
+                    selected = selectedFontId == font.id,
+                    onClick = { selectedFontId = font.id }
+                )
+            }
         }
 
         if (!supported || hint != null) {
@@ -186,7 +215,8 @@ fun WidgetsScreen(onBack: () -> Unit) {
             widgetSpecs.forEach { spec ->
                 WidgetSpecCard(
                     spec = spec,
-                    light = lightPreview,
+                    style = selectedStyle,
+                    font = selectedFont,
                     onAdd = {
                         val ok = WidgetPinHelper.requestPin(context, spec.kind)
                         if (ok) {
@@ -225,8 +255,8 @@ fun WidgetsScreen(onBack: () -> Unit) {
                 Text(
                     "1. 长按桌面空白处，点「小组件」或「卡片」\n" +
                         "2. 找到「晴屿天气」，选择 2×1 / 4×1 / 2×2 / 4×2 / 4×3 / 4×4\n" +
-                        "3. 添加到桌面后即可选择城市与深色/浅色样式\n\n" +
-                        "一键添加是否生效取决于手机桌面启动器；部分国产桌面会忽略系统请求，此时按上面步骤手动添加即可。",
+                        "3. 添加后可选择城市、配色与字体；桌面上的 ◐ / Aa / ↻ 可随时切换风格、字体和刷新天气\n\n" +
+                        "字体均为 SIL OFL 1.1 开源授权，可免费商用；一键添加是否生效取决于手机桌面启动器。",
                     fontSize = 12.sp,
                     lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -256,7 +286,12 @@ private fun StyleChip(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun WidgetSpecCard(spec: WidgetSpec, light: Boolean, onAdd: () -> Unit) {
+private fun WidgetSpecCard(
+    spec: WidgetSpec,
+    style: WidgetStyle,
+    font: WidgetFont,
+    onAdd: () -> Unit
+) {
     Surface(
         shape = RoundedCornerShape(26.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -264,7 +299,7 @@ private fun WidgetSpecCard(spec: WidgetSpec, light: Boolean, onAdd: () -> Unit) 
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
-            WidgetPreview(spec.kind, light)
+            WidgetPreview(spec.kind, style, font)
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -309,93 +344,138 @@ private fun WidgetSpecCard(spec: WidgetSpec, light: Boolean, onAdd: () -> Unit) 
 }
 
 @Composable
-private fun WidgetPreview(kind: WidgetKind, light: Boolean) {
+private fun WidgetPreview(kind: WidgetKind, style: WidgetStyle, font: WidgetFont) {
     when (kind) {
-        WidgetKind.MINI -> WidgetSurface(Modifier.height(52.dp), light) { MiniPreview() }
-        WidgetKind.COMPACT -> WidgetSurface(Modifier.height(78.dp), light) { CompactPreview() }
+        WidgetKind.MINI -> WidgetSurface(Modifier.height(54.dp), style, font) { MiniPreview() }
+        WidgetKind.COMPACT -> WidgetSurface(Modifier.height(82.dp), style, font) { CompactPreview() }
         WidgetKind.SMALL -> Box(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            WidgetSurface(Modifier.width(172.dp).height(164.dp), light) { SmallPreview() }
+            WidgetSurface(Modifier.width(176.dp).height(172.dp), style, font) { SmallPreview() }
         }
-        WidgetKind.LARGE -> WidgetSurface(Modifier.height(132.dp), light) { LargePreview() }
-        WidgetKind.FORECAST -> WidgetSurface(Modifier.height(228.dp), light) { ForecastPreview() }
-        WidgetKind.FULL -> WidgetSurface(Modifier.height(232.dp), light) { FullPreview() }
+        WidgetKind.LARGE -> WidgetSurface(Modifier.height(148.dp), style, font) { LargePreview() }
+        WidgetKind.FORECAST -> WidgetSurface(Modifier.height(246.dp), style, font) { ForecastPreview() }
+        WidgetKind.FULL -> WidgetSurface(Modifier.height(260.dp), style, font) { FullPreview() }
     }
 }
 
 @Composable
 private fun WidgetSurface(
     modifier: Modifier = Modifier,
-    light: Boolean,
+    style: WidgetStyle,
+    font: WidgetFont,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(24.dp)
-    val background = if (light) {
-        Brush.linearGradient(listOf(Color(0xFFFBFDFF), Color(0xFFE7F1FC)))
-    } else {
-        Brush.linearGradient(listOf(Color(0xF2162B4D), Color(0xF22B5F8A)))
-    }
-    CompositionLocalProvider(LocalPreviewLight provides light) {
+    val background = Brush.linearGradient(
+        listOf(parseHexColor(style.gradientStart), parseHexColor(style.gradientEnd))
+    )
+    val borderColor = if (style.darkBackground) Color.Transparent
+    else parseHexColor(style.title).copy(alpha = 0.14f)
+    val baseTextStyle = LocalTextStyle.current
+    val family = remember(font) { previewFontFamily(font) }
+    CompositionLocalProvider(
+        LocalPreviewStyle provides style,
+        LocalPreviewFont provides font,
+        LocalTextStyle provides baseTextStyle.copy(fontFamily = family)
+    ) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
                 .clip(shape)
                 .background(background)
-                .border(1.dp, if (light) Color(0x332B5F8A) else Color.Transparent, shape)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .border(1.dp, borderColor, shape)
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             content = content
         )
     }
 }
 
 @Composable
+private fun PreviewIconButton(text: String, c: PreviewColors, fontSize: Int = 10) {
+    Box(
+        modifier = Modifier
+            .size(22.dp)
+            .background(c.buttonBg, RoundedCornerShape(8.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = c.secondary, fontSize = fontSize.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun PreviewTextButton(text: String, c: PreviewColors) {
+    Box(
+        modifier = Modifier
+            .height(22.dp)
+            .background(c.buttonBg, RoundedCornerShape(8.dp))
+            .padding(horizontal = 5.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = c.secondary, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun WidgetHeaderButtons(c: PreviewColors, withFont: Boolean = true, compact: Boolean = false) {
+    PreviewIconButton("◐", c, if (compact) 9 else 10)
+    if (withFont) {
+        Spacer(Modifier.width(2.dp))
+        PreviewIconButton("Aa", c, if (compact) 8 else 9)
+    }
+    Spacer(Modifier.width(2.dp))
+    PreviewTextButton("↻ 刷新", c)
+}
+
+@Composable
 private fun MiniPreview() {
-    val c = previewColors(LocalPreviewLight.current)
+    val c = previewColors(LocalPreviewStyle.current)
     Row(
         modifier = Modifier.fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("☀️", fontSize = 19.sp)
-        Spacer(Modifier.width(4.dp))
-        Text("12°", color = c.title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(7.dp))
+        Text("☀️", fontSize = 18.sp)
+        Spacer(Modifier.width(3.dp))
+        Text("12°", color = c.title, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(5.dp))
         Column(Modifier.weight(1f)) {
-            Text("长沙市", color = c.title, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
-            Text("晴", color = c.desc, fontSize = 9.5.sp)
+            Text("长沙市", color = c.title, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text("晴", color = c.desc, fontSize = 9.5.sp, maxLines = 1)
         }
-        Text("↻", color = c.secondary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        PreviewIconButton("◐", c, 9)
+        Spacer(Modifier.width(2.dp))
+        PreviewIconButton("↻", c, 13)
     }
 }
 
 @Composable
 private fun CompactPreview() {
-    val c = previewColors(LocalPreviewLight.current)
+    val c = previewColors(LocalPreviewStyle.current)
     Row(
         modifier = Modifier.fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("☀️", fontSize = 23.sp)
-        Spacer(Modifier.width(6.dp))
-        Text("12°", color = c.title, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(10.dp))
+        Text("☀️", fontSize = 21.sp)
+        Spacer(Modifier.width(5.dp))
+        Text("12°", color = c.title, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text("长沙市", color = c.title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text("晴 · 明天 5°/11°", color = c.secondary, fontSize = 10.sp)
+            Text("长沙市", color = c.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text("晴 · 明天 5°/11°", color = c.secondary, fontSize = 10.sp, maxLines = 1)
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text("AQI 49 优", color = c.aqi, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-            Text("10:30 更新", color = c.muted, fontSize = 9.sp)
+            Text("AQI 49", color = c.aqi, fontSize = 9.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text("10:30", color = c.muted, fontSize = 8.5.sp, maxLines = 1)
         }
         Spacer(Modifier.width(4.dp))
-        Text("↻", color = c.secondary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        WidgetHeaderButtons(c, compact = true)
     }
 }
 
 @Composable
 private fun SmallPreview() {
-    val c = previewColors(LocalPreviewLight.current)
+    val c = previewColors(LocalPreviewStyle.current)
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -403,21 +483,20 @@ private fun SmallPreview() {
                 color = c.title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                maxLines = 1
             )
-            Text("AQI 49", color = c.aqi, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.width(3.dp))
-            Text("↻", color = c.secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            WidgetHeaderButtons(c, compact = true)
         }
         Spacer(Modifier.height(3.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("☀️", fontSize = 24.sp)
+            Text("☀️", fontSize = 23.sp)
             Spacer(Modifier.width(4.dp))
-            Text("12°", color = c.title, fontSize = 33.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(5.dp))
+            Text("12°", color = c.title, fontSize = 31.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(6.dp))
             Column(Modifier.weight(1f)) {
-                Text("晴", color = c.desc, fontSize = 11.sp)
-                Text("5° / 12°", color = c.secondary, fontSize = 9.5.sp)
+                Text("晴", color = c.desc, fontSize = 11.sp, maxLines = 1)
+                Text("5°/12° · AQI 49", color = c.secondary, fontSize = 9.sp, maxLines = 1)
             }
         }
         Spacer(Modifier.weight(1f))
@@ -429,60 +508,91 @@ private fun SmallPreview() {
                 .background(c.title.copy(alpha = 0.16f))
         )
         Row(Modifier.fillMaxWidth()) {
-            Text("明天 ☀️ 5°/11°", color = c.secondary, fontSize = 8.5.sp, modifier = Modifier.weight(1f))
+            Text("明天 ☀️ 5°/11°", color = c.day, fontSize = 8.5.sp, modifier = Modifier.weight(1f), maxLines = 1)
             Text(
                 "后天 ⛅ 6°/13°",
-                color = c.secondary,
+                color = c.day,
                 fontSize = 8.5.sp,
                 textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                maxLines = 1
             )
         }
     }
 }
 
 @Composable
+private fun HourCells(c: PreviewColors) {
+    Row(Modifier.fillMaxWidth()) {
+        listOf("11时 ☀️\n14°", "12时 ☀️\n15°", "13时 ⛅\n14°", "14时 ⛅\n13°").forEach { text ->
+            Text(
+                text,
+                color = c.hour,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f),
+                maxLines = 2
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreviewDivider(c: PreviewColors, top: Int = 4, bottom: Int = 2) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = top.dp, bottom = bottom.dp)
+            .height(1.dp)
+            .background(c.title.copy(alpha = 0.16f))
+    )
+}
+
+@Composable
 private fun LargePreview() {
-    val c = previewColors(LocalPreviewLight.current)
+    val c = previewColors(LocalPreviewStyle.current)
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "长沙市 · 岳麓",
+                "长沙市",
                 color = c.title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                maxLines = 1
             )
-            Text("10:30 更新", color = c.muted, fontSize = 9.5.sp)
+            Text("10:30 更新", color = c.muted, fontSize = 8.5.sp, maxLines = 1)
             Spacer(Modifier.width(3.dp))
-            Text("↻", color = c.secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            WidgetHeaderButtons(c, compact = true)
         }
         Row(
-            modifier = Modifier.padding(top = 2.dp),
+            modifier = Modifier.padding(top = 1.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("☀️", fontSize = 23.sp)
-            Spacer(Modifier.width(5.dp))
-            Text("12°", color = c.title, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(9.dp))
+            Text("☀️", fontSize = 21.sp)
+            Spacer(Modifier.width(4.dp))
+            Text("12°", color = c.title, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(7.dp))
             Column(Modifier.weight(1f)) {
-                Text("晴 · 体感 9°", color = c.desc, fontSize = 10.5.sp)
-                Text("最高 14° · 最低 4°", color = c.secondary, fontSize = 9.5.sp)
+                Text("晴 · 体感 9°", color = c.desc, fontSize = 10.sp, maxLines = 1)
+                Text("最高 14° · 最低 4°", color = c.secondary, fontSize = 9.sp, maxLines = 1)
             }
-            Text("AQI 49 优", color = c.aqi, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+            Text("AQI 49 优", color = c.aqi, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
-        Box(
+        Spacer(Modifier.height(4.dp))
+        HourCells(c)
+        PreviewDivider(c, top = 4, bottom = 0)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 3.dp)
-                .height(1.dp)
-                .background(c.title.copy(alpha = 0.16f))
-        )
-        Row(Modifier.fillMaxWidth()) {
+                .weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             listOf("今天 ☀️ 5°/12°", "明天 ☀️ 6°/13°", "后天 ⛅ 7°/14°").forEach { text ->
                 Text(
                     text,
-                    color = c.secondary,
+                    color = c.day,
                     fontSize = 8.5.sp,
                     maxLines = 1,
                     textAlign = TextAlign.Center,
@@ -490,52 +600,43 @@ private fun LargePreview() {
                 )
             }
         }
-        Text(
-            "☔ 未来两小时不会下雨，放心出门",
-            color = c.rain,
-            fontSize = 9.sp,
-            modifier = Modifier.padding(top = 4.dp)
-        )
     }
 }
 
 @Composable
 private fun ForecastPreview() {
-    val c = previewColors(LocalPreviewLight.current)
+    val c = previewColors(LocalPreviewStyle.current)
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "长沙市 · 岳麓",
+                "长沙市",
                 color = c.title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                maxLines = 1
             )
-            Text("10:30 更新", color = c.muted, fontSize = 9.5.sp)
+            Text("10:30 更新", color = c.muted, fontSize = 8.5.sp, maxLines = 1)
             Spacer(Modifier.width(3.dp))
-            Text("↻", color = c.secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            WidgetHeaderButtons(c, compact = true)
         }
         Row(
-            modifier = Modifier.padding(top = 2.dp),
+            modifier = Modifier.padding(top = 1.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("☀️", fontSize = 21.sp)
+            Text("☀️", fontSize = 20.sp)
             Spacer(Modifier.width(4.dp))
             Text("12°", color = c.title, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(7.dp))
             Column(Modifier.weight(1f)) {
-                Text("晴 · 体感 9°", color = c.desc, fontSize = 10.sp)
-                Text("最高 14° · 最低 4°", color = c.secondary, fontSize = 9.sp)
+                Text("晴 · 体感 9°", color = c.desc, fontSize = 10.sp, maxLines = 1)
+                Text("最高 14° · 最低 4°", color = c.secondary, fontSize = 9.sp, maxLines = 1)
             }
-            Text("AQI 49", color = c.aqi, fontSize = 9.5.sp, fontWeight = FontWeight.Medium)
+            Text("AQI 49 优", color = c.aqi, fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 5.dp, bottom = 2.dp)
-                .height(1.dp)
-                .background(c.title.copy(alpha = 0.16f))
-        )
+        Spacer(Modifier.height(3.dp))
+        HourCells(c)
+        PreviewDivider(c, top = 4, bottom = 1)
         listOf(
             Triple("今天", "☀️ 晴", "5° / 12°"),
             Triple("明天", "☀️ 晴", "6° / 13°"),
@@ -546,12 +647,12 @@ private fun ForecastPreview() {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp),
+                    .weight(1f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(day, color = c.title, fontSize = 9.5.sp, modifier = Modifier.width(34.dp))
-                Text(weather, color = c.desc, fontSize = 9.5.sp, modifier = Modifier.weight(1f))
-                Text(range, color = c.title, fontSize = 9.5.sp)
+                Text(day, color = c.title, fontSize = 9.5.sp, modifier = Modifier.width(34.dp), maxLines = 1)
+                Text(weather, color = c.desc, fontSize = 9.5.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                Text(range, color = c.day, fontSize = 9.5.sp, maxLines = 1)
             }
         }
     }
@@ -559,7 +660,7 @@ private fun ForecastPreview() {
 
 @Composable
 private fun FullPreview() {
-    val c = previewColors(LocalPreviewLight.current)
+    val c = previewColors(LocalPreviewStyle.current)
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -567,52 +668,37 @@ private fun FullPreview() {
                 color = c.title,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                maxLines = 1
             )
-            Text("10:30 更新", color = c.muted, fontSize = 9.sp)
+            Text("10:30 更新", color = c.muted, fontSize = 8.5.sp, maxLines = 1)
             Spacer(Modifier.width(3.dp))
-            Text("↻", color = c.secondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            WidgetHeaderButtons(c, compact = true)
         }
         Row(
             modifier = Modifier.padding(top = 1.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("☀️", fontSize = 20.sp)
+            Text("☀️", fontSize = 19.sp)
             Spacer(Modifier.width(4.dp))
-            Text("12°", color = c.title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(7.dp))
+            Text("12°", color = c.title, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(6.dp))
             Column(Modifier.weight(1f)) {
-                Text("晴 · 体感 9°", color = c.desc, fontSize = 9.5.sp)
-                Text("最高 14° · 最低 4°", color = c.secondary, fontSize = 8.5.sp)
+                Text("晴 · 体感 9°", color = c.desc, fontSize = 9.5.sp, maxLines = 1)
+                Text("最高 14° · 最低 4°", color = c.secondary, fontSize = 8.5.sp, maxLines = 1)
             }
-            Text("AQI 49 优", color = c.aqi, fontSize = 9.sp, fontWeight = FontWeight.Medium)
+            Text("AQI 49 优", color = c.aqi, fontSize = 8.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
-        Spacer(Modifier.height(3.dp))
-        Row(Modifier.fillMaxWidth()) {
-            listOf("现在 ☀️\n12°", "14时 ☀️\n14°", "15时 ⛅\n13°", "16时 ⛅\n12°").forEach { text ->
-                Text(
-                    text,
-                    color = c.hour,
-                    fontSize = 8.5.sp,
-                    lineHeight = 11.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
+        Spacer(Modifier.height(2.dp))
+        HourCells(c)
         Text(
             "☔ 未来两小时不会下雨，放心出门",
             color = c.rain,
             fontSize = 8.5.sp,
-            modifier = Modifier.padding(top = 3.dp)
+            maxLines = 1,
+            modifier = Modifier.padding(top = 2.dp)
         )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 3.dp, bottom = 1.dp)
-                .height(1.dp)
-                .background(c.title.copy(alpha = 0.16f))
-        )
+        PreviewDivider(c, top = 3, bottom = 1)
         listOf(
             Triple("今天", "☀️ 晴", "5° / 12°"),
             Triple("明天", "☀️ 晴", "6° / 13°"),
@@ -624,12 +710,12 @@ private fun FullPreview() {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 3.5.dp),
+                    .weight(1f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(day, color = c.title, fontSize = 8.5.sp, modifier = Modifier.width(30.dp))
-                Text(weather, color = c.desc, fontSize = 8.5.sp, modifier = Modifier.weight(1f))
-                Text(range, color = c.title, fontSize = 8.5.sp)
+                Text(day, color = c.title, fontSize = 8.5.sp, modifier = Modifier.width(30.dp), maxLines = 1)
+                Text(weather, color = c.desc, fontSize = 8.5.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                Text(range, color = c.day, fontSize = 8.5.sp, maxLines = 1)
             }
         }
     }

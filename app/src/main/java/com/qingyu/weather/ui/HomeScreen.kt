@@ -62,6 +62,7 @@ import com.qingyu.weather.data.DailyItem
 import com.qingyu.weather.data.HourlyItem
 import com.qingyu.weather.data.LifeIndices
 import com.qingyu.weather.data.MinutelyData
+import com.qingyu.weather.data.WalkingAdvisor
 import com.qingyu.weather.data.WeatherCodes
 import com.qingyu.weather.data.WeatherData
 import com.qingyu.weather.ui.theme.WeatherPalette
@@ -115,6 +116,7 @@ fun HomeScreen(
                     WidgetShortcutCard(onClick = onOpenWidgets)
                     HourlyCard(data)
                     data.minutely?.let { MinutelyCard(it) }
+                    WalkingCard(data)
                     DailyCard(data)
                     data.aqi?.let { AirQualityCard(it) }
                     LifeIndicesCard(data)
@@ -849,6 +851,147 @@ private fun LifeIndicesCard(data: WeatherData) {
                         Spacer(Modifier.weight(1f))
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WalkingCard(data: WeatherData) {
+    val plan = remember(data) { WalkingAdvisor.compute(data) }
+    val primary = MaterialTheme.colorScheme.primary
+    WeatherCard {
+        SectionHeader("散步建议", "结合逐小时天气、气温、风力与空气质量")
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .background(primary.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("🚶", fontSize = 22.sp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    plan.headline,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    plan.tip,
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
+            }
+        }
+        if (plan.windows.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                plan.windows.forEach { window ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = primary.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    window.dayLabel,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(9.dp))
+                            Text(
+                                "${window.start}–${window.end}",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                window.reason,
+                                fontSize = 10.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SunTimeTile("🌅", "日出", plan.sunrise, "清晨第一缕阳光", Modifier.weight(1f))
+            SunTimeTile("🌇", "日落", plan.sunset, "黄昏散步好时光", Modifier.weight(1f))
+        }
+        if (plan.daylight.isNotBlank()) {
+            Text(
+                "今日${plan.daylight}，日落前 1 小时光线柔和，适合散步与拍照。",
+                fontSize = 10.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SunTimeTile(
+    emoji: String,
+    label: String,
+    time: String,
+    hint: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(emoji, fontSize = 20.sp)
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text(label, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    time,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    hint,
+                    fontSize = 9.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
             }
         }
     }
