@@ -103,26 +103,6 @@ object WidgetUpdater {
         }
     }
 
-    /** 点击组件上的刷新按钮后，先把刷新按钮改成进行中文案，给出即时反馈（不会打开应用）。 */
-    fun markRefreshing(context: Context, widgetId: Int) {
-        val kind = kindOf(context, widgetId) ?: return
-        val rv = try {
-            buildRemoteViews(context, widgetId, kind).also {
-                it.setTextViewText(
-                    R.id.w_refresh,
-                    if (kind == WidgetKind.MINI || kind == WidgetKind.SMALL) "…" else "刷新中"
-                )
-            }
-        } catch (_: Throwable) {
-            null
-        }
-        if (rv != null) {
-            runCatching {
-                AppWidgetManager.getInstance(context).updateAppWidget(widgetId, rv)
-            }
-        }
-    }
-
     /** 刷新失败时把刷新按钮改成「重试 / !」，让用户知道刚才的点击没有成功。 */
     fun markRefreshFailed(context: Context, widgetId: Int) {
         val kind = kindOf(context, widgetId) ?: return

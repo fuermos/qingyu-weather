@@ -14,6 +14,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -74,6 +75,9 @@ class WeatherRefreshWorker(
             NotificationHelper.notifyIfNeeded(applicationContext, data)
             WidgetUpdater.updateAll(applicationContext)
             Result.success()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // 多次点击会以 REPLACE 取消旧任务，不能把取消误报成刷新失败。
+            throw e
         } catch (_: Exception) {
             // 给桌面按钮和用户一个明确的失败反馈：保留旧缓存，按钮变为「重试 / !」。
             WidgetUpdater.markRefreshFailed(applicationContext, widgetId)
@@ -127,10 +131,11 @@ object WeatherRefreshScheduler {
             .enqueueUniqueWork(IMMEDIATE_WORK, ExistingWorkPolicy.KEEP, request)
     }
 
-    /** 桌面组件点击刷新：不设网络约束，立刻执行；失败时保留缓存并在组件上显示重试提示。 */
+    /** 桌面组件点击刷新：不设网络约束，加急执行；失败时保留缓存并在组件上显示重试提示。 */
     fun enqueueWidgetRefresh(context: Context, widgetId: Int) {
         val request = OneTimeWorkRequestBuilder<WeatherRefreshWorker>()
             .setInputData(workDataOf(WeatherRefreshWorker.KEY_WIDGET_ID to widgetId))
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             "qingyu_weather_widget_refresh_$widgetId",

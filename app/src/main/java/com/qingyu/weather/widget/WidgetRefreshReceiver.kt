@@ -38,14 +38,18 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
             Toast.makeText(context, "当前无网络，已保留上次天气", Toast.LENGTH_SHORT).show()
             return
         }
-        WidgetUpdater.markRefreshing(context, widgetId)
+        // 不把「刷新中」写入桌面 RemoteViews：部分系统/启动器会延迟或丢弃后台任务，
+        // 一旦 WorkManager 未及时执行，按钮就会长期停在「刷新中」。改为 Toast 反馈，
+        // 刷新成功或失败后再更新组件内容/重试按钮。
         val ok = runCatching {
             WeatherRefreshScheduler.enqueueWidgetRefresh(context, widgetId)
         }.isSuccess
         if (ok) {
+            // 重新按缓存绘制一次，把上一次失败留下的「重试 / !」恢复为正常刷新图标，
+            // 之后由 Worker 成功/失败结果再更新组件。
+            WidgetUpdater.updateWidget(context, widgetId)
             Toast.makeText(context, "正在刷新天气…", Toast.LENGTH_SHORT).show()
         } else {
-            WidgetUpdater.updateWidget(context, widgetId)
             Toast.makeText(context, "刷新失败，请稍后再试", Toast.LENGTH_SHORT).show()
         }
     }
