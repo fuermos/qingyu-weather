@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,11 +60,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.qingyu.weather.data.AlertItem
 import com.qingyu.weather.data.City
 import com.qingyu.weather.data.DailyItem
@@ -75,15 +80,16 @@ import com.qingyu.weather.data.WalkingAdvisor
 import com.qingyu.weather.data.WeatherCodes
 import com.qingyu.weather.data.WeatherData
 import com.qingyu.weather.ui.theme.WeatherPalette
+import com.qingyu.weather.widget.WidgetUpdater
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
 import java.time.DayOfWeek
-import java.time.LocalDate
+import java.time.Instant
 import java.time.LocalTime
 import java.time.OffsetDateTime
-import java.util.Date
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -105,6 +111,18 @@ fun HomeScreen(
     val latestCities by rememberUpdatedState(state.cities)
     val latestActiveId by rememberUpdatedState(state.activeCity?.id)
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasAnyWidget by remember { mutableStateOf(WidgetUpdater.hasAnyWidget(context)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasAnyWidget = WidgetUpdater.hasAnyWidget(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // 外部切换当前城市（城市管理、组件入口）时，首页同步翻到对应页面。
     LaunchedEffect(state.cities.map { it.id }, state.activeCity?.id) {
@@ -148,6 +166,7 @@ fun HomeScreen(
                     pageIndex = page,
                     pageCount = state.cities.size,
                     isActive = city.id == state.activeCity?.id,
+                    hasAnyWidget = hasAnyWidget,
                     state = state,
                     vm = vm,
                     onOpenCities = onOpenCities,
@@ -169,6 +188,7 @@ private fun CityWeatherPage(
     pageIndex: Int,
     pageCount: Int,
     isActive: Boolean,
+    hasAnyWidget: Boolean,
     state: WeatherUiState,
     vm: WeatherViewModel,
     onOpenCities: () -> Unit,
@@ -213,11 +233,11 @@ private fun CityWeatherPage(
                     if (data.alerts.isNotEmpty()) {
                         AlertsCard(data.alerts)
                     }
-                    WidgetShortcutCard(onClick = onOpenWidgets)
+                    WidgetShortcutCard(hasAnyWidget = hasAnyWidget, onClick = onOpenWidgets)
                     HourlyCard(data)
                     data.minutely?.let { MinutelyCard(it) }
-                    WalkingCard(data)
                     DailyCard(data)
+                    WalkingCard(data)
                     data.aqi?.let { AirQualityCard(it) }
                     LifeIndicesCard(data)
                     DetailsCard(data)
@@ -342,9 +362,23 @@ private fun HeroSection(
     val isNight = remember(current.pubTime) { isNightOf(current.pubTime) }
     val gradient = WeatherPalette.heroGradient(current.code, isNight)
     val emoji = WeatherCodes.emoji(current.code, isNight)
-    val now = LocalDate.now()
-    val updateText = remember(data.updatedAt) {
-        SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(data.updatedAt))
+    val zoneOffset = remember(data.utcOffsetSeconds) { ZoneOffset.ofTotalSeconds(data.utcOffsetSeconds) }
+    val localNow = Instant.now().atOffset(zoneOffset)
+    val localDate = localNow.toLocalDate()
+    val updateText = remember(data.updatedAt, data.utcOffsetSeconds) {
+        Instant.ofEpochMilli(data.updatedAt).atOffset(zoneOffset)
+            .format(DateTimeFormatter.ofPattern("HH:mm", Locale.CHINA))
+    }
+    val ageMinutes = ((System.currentTimeMillis() - data.fetchedAt) / 60_000L).coerceAtLeast(0L)
+    val updateLabel = if (ageMinutes >= 30) {
+        val ago = when {
+            ageMinutes >= 1440 -> "${ageMinutes / 1440} 天前"
+            ageMinutes >= 60 -> "${ageMinutes / 60} 小时前"
+            else -> "$ageMinutes 分钟前"
+        }
+        "缓存 · $ago"
+    } else {
+        "$updateText 更新"
     }
 
     Box(
@@ -425,6 +459,7 @@ private fun HeroSection(
                             fontSize = 12.sp
                         )
                     }
+                    val aqiName = if (data.source == WeatherSource.OPEN_METEO) "US AQI" else "AQI"
                     data.aqi?.let { aqi ->
                         Spacer(Modifier.height(6.dp))
                         Surface(
@@ -432,7 +467,7 @@ private fun HeroSection(
                             shape = RoundedCornerShape(50)
                         ) {
                             Text(
-                                "AQI ${aqi.aqi} ${aqi.category}",
+                                "$aqiName ${aqi.aqi} · ${aqi.category}",
                                 color = Color.White,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
@@ -446,13 +481,13 @@ private fun HeroSection(
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${now.monthValue}月${now.dayOfMonth}日 ${weekdayCn(now.dayOfWeek)}",
+                    "${localDate.monthValue}月${localDate.dayOfMonth}日 ${weekdayCn(localDate.dayOfWeek)}",
                     color = Color.White.copy(alpha = 0.82f),
                     fontSize = 12.sp
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    "$updateText 更新",
+                    updateLabel,
                     color = Color.White.copy(alpha = 0.72f),
                     fontSize = 11.sp
                 )
@@ -496,7 +531,39 @@ private fun HeroSection(
 }
 
 @Composable
-private fun WidgetShortcutCard(onClick: () -> Unit) {
+private fun WidgetShortcutCard(hasAnyWidget: Boolean, onClick: () -> Unit) {
+    if (hasAnyWidget) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onClick)
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("📌", fontSize = 15.sp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "桌面小组件",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    "管理 / 再添加 ›",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        return
+    }
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
@@ -519,7 +586,7 @@ private fun WidgetShortcutCard(onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
                 Text(
-                    "6 种尺寸，支持 5 套配色、开源字体与 4 档字号，点一下直接放到桌面",
+                    "6 种尺寸，支持 5 套配色 + 跟随系统、开源字体与 4 档字号，点一下直接放到桌面",
                     fontSize = 11.5.sp,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
                     modifier = Modifier.padding(top = 1.dp)
@@ -616,7 +683,8 @@ private data class HourCell(
     val time: String,
     val code: Int,
     val temp: Int?,
-    val isNight: Boolean
+    val isNight: Boolean,
+    val precipProb: Int?
 )
 
 @Composable
@@ -629,7 +697,8 @@ private fun HourlyCard(data: WeatherData) {
                 time = "现在",
                 code = current.code,
                 temp = current.temp?.let { Math.round(it).toInt() },
-                isNight = isNightOf(current.pubTime)
+                isNight = isNightOf(current.pubTime),
+                precipProb = data.hourly.firstOrNull()?.precipProb
             )
         )
         data.hourly.take(23).forEach { item: HourlyItem ->
@@ -638,7 +707,8 @@ private fun HourlyCard(data: WeatherData) {
                     time = item.hourLabel,
                     code = item.code,
                     temp = item.temp,
-                    isNight = isNightAtHour(item.hourLabel)
+                    isNight = isNightAtHour(item.hourLabel),
+                    precipProb = item.precipProb
                 )
             )
         }
@@ -671,6 +741,13 @@ private fun HourlyCard(data: WeatherData) {
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface
+                    )
+                    val rain = cell.precipProb?.takeIf { it >= 20 }
+                    Text(
+                        text = if (rain != null) "💧$rain%" else " ",
+                        fontSize = 10.sp,
+                        color = Color(0xFF3E97E8),
+                        maxLines = 1
                     )
                 }
             }
@@ -845,8 +922,10 @@ private fun DailyRow(day: DailyItem, minTemp: Int, span: Int) {
 @Composable
 private fun AirQualityCard(aqi: com.qingyu.weather.data.AirQualityData) {
     val color = WeatherPalette.aqiColor(aqi.aqi)
+    val isUsAqi = aqi.src.startsWith("Open-Meteo")
+    val aqiLabel = if (isUsAqi) "US AQI" else "AQI"
     WeatherCard {
-        SectionHeader("空气质量", "实时空气质量")
+        SectionHeader("空气质量", if (isUsAqi) "US AQI 参考值（美标）" else "实时空气质量")
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -862,7 +941,7 @@ private fun AirQualityCard(aqi: com.qingyu.weather.data.AirQualityData) {
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    Text("AQI", color = Color.White.copy(alpha = 0.9f), fontSize = 9.sp)
+                    Text(aqiLabel, color = Color.White.copy(alpha = 0.9f), fontSize = 8.5.sp)
                 }
             }
             Spacer(Modifier.width(14.dp))
@@ -998,8 +1077,13 @@ private fun LifeIndicesCard(data: WeatherData) {
 private fun WalkingCard(data: WeatherData) {
     val plan = remember(data) { WalkingAdvisor.compute(data) }
     val primary = MaterialTheme.colorScheme.primary
+    val verdictColor = when (plan.verdict) {
+        "适合散步" -> primary
+        "今晚已过" -> Color(0xFFB26A00)
+        else -> MaterialTheme.colorScheme.error
+    }
     WeatherCard {
-        SectionHeader("散步建议", "结合逐小时天气、气温、风力与空气质量")
+        SectionHeader("散步建议", "结合逐小时天气、气温、风力、降水概率与空气质量")
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -1012,12 +1096,28 @@ private fun WalkingCard(data: WeatherData) {
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    plan.headline,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        plan.headline,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = verdictColor.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            plan.verdict,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = verdictColor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
                 Text(
                     plan.tip,
                     fontSize = 11.5.sp,
@@ -1138,7 +1238,6 @@ private fun SunTimeTile(
 @Composable
 private fun DetailsCard(data: WeatherData) {
     val current = data.current
-    val today = data.today
     val items = listOf(
         "体感温度" to current.feelsLike?.let { "${tempInt(it)}°" }.orEmpty().ifBlank { "—" },
         "相对湿度" to current.humidity?.let { "$it%" }.orEmpty().ifBlank { "—" },
@@ -1150,12 +1249,10 @@ private fun DetailsCard(data: WeatherData) {
         },
         "气压" to current.pressure?.let { "$it hPa" }.orEmpty().ifBlank { "—" },
         "能见度" to current.visibilityKm?.let { "${trimNumber(it)} km" }.orEmpty().ifBlank { "—" },
-        "紫外线" to current.uvIndex?.let { "$it · ${WeatherCodes.uvLevel(it)}" }.orEmpty().ifBlank { "—" },
-        "日出" to (today?.sunrise ?: "--:--"),
-        "日落" to (today?.sunset ?: "--:--")
+        "紫外线" to current.uvIndex?.let { "$it · ${WeatherCodes.uvLevel(it)}" }.orEmpty().ifBlank { "—" }
     )
     WeatherCard {
-        SectionHeader("当前详情", "实况与天文信息")
+        SectionHeader("当前详情", "实况与体感")
         Spacer(Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             items.chunked(2).forEach { rowItems ->

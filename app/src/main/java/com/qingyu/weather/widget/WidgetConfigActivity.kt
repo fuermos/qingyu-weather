@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -336,6 +337,8 @@ private fun StyleOption(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val context = LocalContext.current
+    val previewStyle = WidgetStyle.resolve(context, style.id)
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = Color.White,
@@ -351,14 +354,14 @@ private fun StyleOption(
                     .height(46.dp)
                     .background(
                         Brush.linearGradient(
-                            listOf(parseHex(style.gradientStart), parseHex(style.gradientEnd))
+                            listOf(parseHex(previewStyle.gradientStart), parseHex(previewStyle.gradientEnd))
                         )
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     "12° 晴",
-                    color = parseHex(style.title),
+                    color = parseHex(previewStyle.title),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )

@@ -81,7 +81,9 @@ data class HourlyItem(
     val code: Int,
     val windSpeedKmh: Double?,
     val windDeg: Double?,
-    val aqi: Int?
+    val aqi: Int?,
+    /** 逐小时降水概率（%），目前 Open-Meteo 提供；小米源可能为空。 */
+    val precipProb: Int? = null
 )
 
 data class DailyItem(
@@ -168,9 +170,22 @@ data class WeatherData(
     val minutely: MinutelyData?,
     val updatedAt: Long,
     val fetchedAt: Long,
-    val source: WeatherSource = WeatherSource.XIAOMI
+    val source: WeatherSource = WeatherSource.XIAOMI,
+    /** 当前城市数据所使用的 UTC 偏移（秒）；默认国内北京时间 +08:00。 */
+    val utcOffsetSeconds: Int = 28_800
 ) {
     val today: DailyItem? get() = daily.firstOrNull()
+}
+
+/** 时间显示时区设置：国内用户默认北京时间，海外城市可切换为跟随城市当地时间。 */
+enum class TimeZoneMode(val id: String, val label: String) {
+    CHINA("china", "国内时区（北京时间）"),
+    AUTO("auto", "跟随城市（自动）");
+
+    companion object {
+        fun fromId(id: String?): TimeZoneMode =
+            entries.firstOrNull { it.id == id } ?: CHINA
+    }
 }
 
 data class LifeIndex(

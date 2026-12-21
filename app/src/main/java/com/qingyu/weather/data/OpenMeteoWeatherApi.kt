@@ -11,9 +11,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -30,9 +30,8 @@ object OpenMeteoWeatherApi {
     private const val GEO_BASE = "https://geocoding-api.open-meteo.com/v1/"
     private const val FORECAST_BASE = "https://api.open-meteo.com/v1/forecast"
     private const val AIR_BASE = "https://air-quality-api.open-meteo.com/v1/air-quality"
-    private const val TIMEZONE = "Asia/Shanghai"
-    private val zone: ZoneId = ZoneId.of(TIMEZONE)
-    private val offset: ZoneOffset = ZoneOffset.ofHours(8)
+    private const val CHINA_TIMEZONE = "Asia/Shanghai"
+    private const val DEFAULT_OFFSET_SECONDS = 28_800
     private val hmFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
     private val pubFormatter: DateTimeFormatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME
 
@@ -125,7 +124,10 @@ object OpenMeteoWeatherApi {
         )
     }
 
-    suspend fun fetchWeather(city: City): WeatherFetch = withContext(Dispatchers.IO) {
+    suspend fun fetchWeather(
+        city: City,
+        timeZoneMode: TimeZoneMode = TimeZoneMode.CHINA
+    ): WeatherFetch = withContext(Dispatchers.IO) {
         val forecastUrl = FORECAST_BASE.toHttpUrl().newBuilder()
             .addQueryParameter("latitude", city.lat.toString())
             .addQueryParameter("longitude", city.lon.toString())
@@ -144,7 +146,10 @@ object OpenMeteoWeatherApi {
                 "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset," +
                     "precipitation_probability_max,wind_speed_10m_max,wind_direction_10m_dominant"
             )
-            .addQueryParameter("timezone", TIMEZONE)
+            .addQueryParameter(
+                "timezone",
+                if (timeZoneMode == TimeZoneMode.AUTO) "auto" else CHINA_TIMEZONE
+            )
             .addQueryParameter("forecast_days", "15")
             .addQueryParameter("wind_speed_unit", "kmh")
             .build()
@@ -158,7 +163,10 @@ object OpenMeteoWeatherApi {
                     "current",
                     "us_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone"
                 )
-                .addQueryParameter("timezone", TIMEZONE)
+                .addQueryParameter(
+                    "timezone",
+                    if (timeZoneMode == TimeZoneMode.AUTO) "auto" else CHINA_TIMEZONE
+                )
                 .build()
             get(airUrl.toString())
         } catch (_: Exception) {
@@ -197,6 +205,10 @@ object OpenMeteoWeatherApi {
             }
 
             val code = wmoToCode(currentObj.optIntOrNull("weather_code") ?: 0)
+            val utcOffsetSeconds = root.optInt("utc_offset_seconds", DEFAULT_OFFSET_SECONDS)
+            val offset = ZoneOffset.ofTotalSeconds(utcOffsetSeconds)
+            val localNow = currentTime
+                ?: Instant.ofEpochMilli(fetchedAt).atOffset(offset).toLocalDateTime()
             val uv = hourlyObj?.optJSONArray("uv_index")?.optDoubleOrNull(currentIndex)?.roundToInt()
             val visibilityM = hourlyObj?.optJSONArray("visibility")?.optDoubleOrNull(currentIndex)
 
@@ -211,13 +223,13 @@ object OpenMeteoWeatherApi {
                 windSpeedKmh = currentObj.optDoubleOrNull("wind_speed_10m"),
                 uvIndex = uv,
                 visibilityKm = visibilityM?.div(1000.0),
-                pubTime = currentTime?.atOffset(offset)?.format(pubFormatter) ?: currentTimeStr
+                pubTime = localNow.atOffset(offset).format(pubFormatter)
             )
 
             val hourly = parseHourly(hourlyObj, hourlyTimes, currentIndex, currentTime)
-            val daily = parseDaily(dailyObj, currentTime)
+            val daily = parseDaily(dailyObj, localNow)
             val aqi = parseAirQuality(airObj)
-            val updatedAt = currentTime?.toInstant(offset)?.toEpochMilli() ?: fetchedAt
+            val updatedAt = localNow.toInstant(offset).toEpochMilli()
 
             WeatherData(
                 city = city,
@@ -229,7 +241,8 @@ object OpenMeteoWeatherApi {
                 minutely = null,
                 updatedAt = updatedAt,
                 fetchedAt = fetchedAt,
-                source = WeatherSource.OPEN_METEO
+                source = WeatherSource.OPEN_METEO,
+                utcOffsetSeconds = utcOffsetSeconds
             )
         } catch (_: Exception) {
             null
@@ -247,6 +260,7 @@ object OpenMeteoWeatherApi {
         val codeArr = o.optJSONArray("weather_code")
         val windArr = o.optJSONArray("wind_speed_10m")
         val windDirArr = o.optJSONArray("wind_direction_10m")
+        val precipArr = o.optJSONArray("precipitation_probability")
 
         val start = startIndex.coerceIn(0, maxOf(0, times.length() - 1))
         val end = minOf(times.length(), start + 24)
@@ -261,7 +275,8 @@ object OpenMeteoWeatherApi {
                     code = wmoToCode(codeArr?.optIntOrNull(i) ?: 0),
                     windSpeedKmh = windArr?.optDoubleOrNull(i),
                     windDeg = windDirArr?.optDoubleOrNull(i),
-                    aqi = null
+                    aqi = null,
+                    precipProb = precipArr?.optIntOrNull(i)
                 )
             )
         }
@@ -271,7 +286,7 @@ object OpenMeteoWeatherApi {
         return result
     }
 
-    private fun parseDaily(o: JSONObject?, currentTime: LocalDateTime?): List<DailyItem> {
+    private fun parseDaily(o: JSONObject?, now: LocalDateTime): List<DailyItem> {
         if (o == null) return emptyList()
         val times = o.optJSONArray("time") ?: return emptyList()
         val codeArr = o.optJSONArray("weather_code")
@@ -283,7 +298,7 @@ object OpenMeteoWeatherApi {
         val windSpeedArr = o.optJSONArray("wind_speed_10m_max")
         val windDirArr = o.optJSONArray("wind_direction_10m_dominant")
 
-        val today = currentTime?.toLocalDate() ?: LocalDate.now(zone)
+        val today = now.toLocalDate()
         val count = minOf(15, times.length())
         val result = ArrayList<DailyItem>(count)
         for (i in 0 until count) {

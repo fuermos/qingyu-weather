@@ -9,6 +9,7 @@ import com.qingyu.weather.data.WeatherData
 import com.qingyu.weather.data.WeatherProvider
 import com.qingyu.weather.data.WeatherRepository
 import com.qingyu.weather.data.WeatherSource
+import com.qingyu.weather.data.TimeZoneMode
 import com.qingyu.weather.notify.NotificationHelper
 import com.qingyu.weather.update.UpdateChecker
 import com.qingyu.weather.update.UpdateInfo
@@ -42,6 +43,7 @@ data class WeatherUiState(
     val searching: Boolean = false,
     val locating: Boolean = false,
     val dataSource: WeatherSource = WeatherSource.OPEN_METEO,
+    val timeZoneMode: TimeZoneMode = TimeZoneMode.CHINA,
     val themeMode: String = "system",
     val refreshMinutes: Int = 60,
     val notifyEnabled: Boolean = true,
@@ -79,6 +81,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             weatherByCity = cachedByCity,
             loading = active != null && cached == null,
             dataSource = repo.getDataSource(),
+            timeZoneMode = repo.getTimeZoneMode(),
             themeMode = repo.getThemeMode(),
             refreshMinutes = repo.getRefreshMinutes(),
             notifyEnabled = repo.getNotifyEnabled(),
@@ -110,6 +113,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 weather = if (active != null) cached ?: state.weather?.takeIf { it.city.id == active.id } else null,
                 weatherByCity = state.weatherByCity.filterKeys { it in cityIds } + cachedByCity,
                 dataSource = repo.getDataSource(),
+                timeZoneMode = repo.getTimeZoneMode(),
                 appFontSize = repo.getAppFontSize(),
                 widgetFontSize = repo.getWidgetFontSize()
             )
@@ -163,11 +167,13 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 throw e
             } catch (e: Exception) {
                 if (requestId == activeRequestId) {
+                    val hasCached = _ui.value.weather?.city?.id == city.id
                     _ui.update {
                         it.copy(
                             refreshing = false,
                             loading = false,
-                            error = "天气更新失败：${friendlyError(e)}"
+                            error = "天气更新失败：${friendlyError(e)}" +
+                                if (hasCached) "，已保留上次缓存" else ""
                         )
                     }
                 }
@@ -377,6 +383,28 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             )
         }
         WidgetUpdater.updateAll(app)
+        if (active != null) {
+            refresh()
+            if (cities.size > 1) refreshAllCities(onlyStale = false)
+        }
+    }
+
+    fun setTimeZoneMode(mode: TimeZoneMode) {
+        if (_ui.value.timeZoneMode == mode) return
+        repo.setTimeZoneMode(mode)
+        activeRequestId++
+        val cities = repo.getCities()
+        val active = repo.getActiveCity()
+        _ui.update {
+            it.copy(
+                timeZoneMode = mode,
+                weather = null,
+                weatherByCity = emptyMap(),
+                loading = active != null,
+                refreshing = false,
+                error = null
+            )
+        }
         if (active != null) {
             refresh()
             if (cities.size > 1) refreshAllCities(onlyStale = false)

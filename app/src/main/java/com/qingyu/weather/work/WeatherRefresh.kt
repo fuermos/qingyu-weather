@@ -4,6 +4,9 @@ import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -72,9 +75,16 @@ class WeatherRefreshWorker(
             WidgetUpdater.updateAll(applicationContext)
             Result.success()
         } catch (_: Exception) {
-            // 恢复刷新按钮，交给 WorkManager 按退避策略重试。
-            WidgetUpdater.updateWidget(applicationContext, widgetId)
-            Result.retry()
+            // 给桌面按钮和用户一个明确的失败反馈：保留旧缓存，按钮变为「重试 / !」。
+            WidgetUpdater.markRefreshFailed(applicationContext, widgetId)
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(
+                    applicationContext,
+                    "刷新失败，已保留上次天气；请检查网络后点重试",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            Result.failure()
         }
     }
 
@@ -117,11 +127,10 @@ object WeatherRefreshScheduler {
             .enqueueUniqueWork(IMMEDIATE_WORK, ExistingWorkPolicy.KEEP, request)
     }
 
-    /** 桌面组件点击刷新：不设网络约束，立刻执行；失败则按退避策略重试。 */
+    /** 桌面组件点击刷新：不设网络约束，立刻执行；失败时保留缓存并在组件上显示重试提示。 */
     fun enqueueWidgetRefresh(context: Context, widgetId: Int) {
         val request = OneTimeWorkRequestBuilder<WeatherRefreshWorker>()
             .setInputData(workDataOf(WeatherRefreshWorker.KEY_WIDGET_ID to widgetId))
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             "qingyu_weather_widget_refresh_$widgetId",
@@ -134,6 +143,11 @@ object WeatherRefreshScheduler {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
+        if (action == Intent.ACTION_CONFIGURATION_CHANGED) {
+            // 系统深浅色变化时刷新「跟随系统」风格的小组件。
+            WidgetUpdater.updateAll(context)
+            return
+        }
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val repo = WeatherRepository(context)
         WeatherRefreshScheduler.schedule(context, repo.getRefreshMinutes())

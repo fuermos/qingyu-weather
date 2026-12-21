@@ -12,12 +12,15 @@ import android.widget.RemoteViews
 import com.qingyu.weather.MainActivity
 import com.qingyu.weather.R
 import com.qingyu.weather.data.DailyItem
+import com.qingyu.weather.data.RainReminderAdvisor
 import com.qingyu.weather.data.WeatherCodes
 import com.qingyu.weather.data.WeatherData
 import com.qingyu.weather.data.WeatherRepository
-import java.text.SimpleDateFormat
+import com.qingyu.weather.data.WeatherSource
+import java.time.Instant
 import java.time.OffsetDateTime
-import java.util.Date
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 enum class WidgetKind(val layoutId: Int) {
@@ -60,6 +63,16 @@ object WidgetUpdater {
             WidgetForecastProvider::class.java.name -> WidgetKind.FORECAST
             WidgetFullProvider::class.java.name -> WidgetKind.FULL
             else -> null
+        }
+    }
+
+    /** 桌面上是否已放置任意一个晴屿天气小组件（用于首页收起引导卡片）。 */
+    fun hasAnyWidget(context: Context): Boolean {
+        val manager = AppWidgetManager.getInstance(context)
+        return WidgetKind.entries.any { kind ->
+            runCatching {
+                manager.getAppWidgetIds(ComponentName(context, providerClass(kind))).isNotEmpty()
+            }.getOrDefault(false)
         }
     }
 
@@ -110,6 +123,26 @@ object WidgetUpdater {
         }
     }
 
+    /** 刷新失败时把刷新按钮改成「重试 / !」，让用户知道刚才的点击没有成功。 */
+    fun markRefreshFailed(context: Context, widgetId: Int) {
+        val kind = kindOf(context, widgetId) ?: return
+        val rv = try {
+            buildRemoteViews(context, widgetId, kind).also {
+                it.setTextViewText(
+                    R.id.w_refresh,
+                    if (kind == WidgetKind.MINI || kind == WidgetKind.SMALL) "!" else "重试"
+                )
+            }
+        } catch (_: Throwable) {
+            null
+        }
+        if (rv != null) {
+            runCatching {
+                AppWidgetManager.getInstance(context).updateAppWidget(widgetId, rv)
+            }
+        }
+    }
+
     /**
      * 构建 RemoteViews 并捕获所有异常，保证单个组件出错时退回最简单的兜底布局，
      * 而不是让桌面显示「无法加载小组件」。
@@ -144,7 +177,7 @@ object WidgetUpdater {
         val widgetCityId = repo.getWidgetCityId(widgetId)
         val city = (widgetCityId?.let { repo.getCity(it) } ?: repo.getActiveCity())
         val data = city?.let { repo.getCachedWeather(it) }
-        val style = WidgetStyle.fromId(repo.getWidgetStyle(widgetId))
+        val style = WidgetStyle.resolve(context, repo.getWidgetStyle(widgetId))
         val font = WidgetFont.fromId(repo.getWidgetFont(widgetId))
         val fontScale = WidgetFontSize.fromId(repo.getWidgetFontSize()).scale
 
@@ -436,14 +469,29 @@ object WidgetUpdater {
         val rangeShort = if (today?.high != null && today.low != null) {
             "${today.low}°/${today.high}°"
         } else ""
-        val aqiText = data.aqi?.let { "AQI ${it.aqi} ${it.category}" } ?: ""
-        val aqiShort = data.aqi?.let { "AQI ${it.aqi}" } ?: ""
+        val aqiPrefix = if (data.source == WeatherSource.OPEN_METEO) "US AQI" else "AQI"
+        val aqiText = data.aqi?.let { "$aqiPrefix ${it.aqi} ${it.category}" } ?: ""
+        val aqiShort = data.aqi?.let { "$aqiPrefix ${it.aqi}" } ?: ""
         val smallMeta = listOf(rangeShort, aqiShort).filter { it.isNotBlank() }.joinToString(" · ")
-        val clockText = SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(data.updatedAt))
+        val clockText = Instant.ofEpochMilli(data.updatedAt)
+            .atOffset(ZoneOffset.ofTotalSeconds(data.utcOffsetSeconds))
+            .format(DateTimeFormatter.ofPattern("HH:mm", Locale.CHINA))
         val timeText = "$clockText 更新"
         val rainText = data.minutely?.let { m ->
             m.shortDescription.ifBlank { m.description }
-        }.orEmpty().ifBlank { "暂无短临降水提醒" }
+        }.orEmpty().ifBlank {
+            if (data.source == WeatherSource.OPEN_METEO) {
+                val probs = data.hourly.drop(1).take(3).mapNotNull { it.precipProb }
+                val reminder = RainReminderAdvisor.findUpcoming(data)
+                when {
+                    reminder != null -> reminder.text
+                    probs.isNotEmpty() -> "未来 3 小时降水概率最高 ${probs.max()}%"
+                    else -> "暂无降水概率数据"
+                }
+            } else {
+                "暂无短临降水提醒"
+            }
+        }
 
         when (kind) {
             WidgetKind.MINI -> {

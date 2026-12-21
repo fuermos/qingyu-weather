@@ -19,8 +19,12 @@ object WeatherProvider {
         WeatherSource.XIAOMI -> XiaomiWeatherApi.geoCity(lat, lon)
     }
 
-    suspend fun fetchWeather(city: City, source: WeatherSource): WeatherFetch = when (source) {
-        WeatherSource.OPEN_METEO -> OpenMeteoWeatherApi.fetchWeather(city)
+    suspend fun fetchWeather(
+        city: City,
+        source: WeatherSource,
+        timeZoneMode: TimeZoneMode = TimeZoneMode.CHINA
+    ): WeatherFetch = when (source) {
+        WeatherSource.OPEN_METEO -> OpenMeteoWeatherApi.fetchWeather(city, timeZoneMode)
         WeatherSource.XIAOMI -> XiaomiWeatherApi.fetchWeather(city)
     }
 

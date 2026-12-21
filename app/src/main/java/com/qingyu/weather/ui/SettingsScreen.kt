@@ -56,6 +56,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.qingyu.weather.BuildConfig
+import com.qingyu.weather.data.TimeZoneMode
 import com.qingyu.weather.data.WeatherSource
 import com.qingyu.weather.notify.NotificationHelper
 import com.qingyu.weather.ui.theme.AppFontSize
@@ -372,6 +373,31 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(18.dp))
+        SectionLabel("时间显示")
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(vertical = 6.dp)) {
+                TimeZoneMode.entries.forEach { mode ->
+                    ChoiceRow(
+                        label = mode.label,
+                        selected = state.timeZoneMode == mode,
+                        onClick = { vm.setTimeZoneMode(mode) }
+                    )
+                }
+            }
+        }
+        Text(
+            "默认使用北京时间，国内用户无需修改。添加海外城市时可选「跟随城市」，Open-Meteo 数据会按当地时区显示逐小时预报、日出日落与散步建议；小米天气源始终按北京时间显示。",
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+        )
+
+        Spacer(Modifier.height(18.dp))
         SectionLabel("字体大小")
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -547,7 +573,7 @@ fun SettingsScreen(
                 if (state.notifyEnabled && hasNotificationPermission) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "相同预警不会重复通知；降雨提醒带冷却时间，后台刷新间隔会影响提醒及时性。",
+                        "相同预警不会重复通知；降雨提醒带冷却时间。Open-Meteo 源会根据未来 3 小时降水概率（≥60%）提醒可能降雨/雪，22:00–08:00 不推送概率型降雨提醒；后台刷新间隔会影响提醒及时性。小米源仍使用分钟级降水提醒与国内气象预警。",
                         fontSize = 11.5.sp,
                         lineHeight = 17.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -588,7 +614,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "每个组件可单独选择城市、5 套配色（桌面点 ◐ 切换）与 4 款开源字体（桌面点 Aa 切换）；字号在上方「字体大小」统一调整。点城市名（带 ›）或任意天气内容可进入 App；点 ↻ 只在原地刷新天气，不会打开应用。内置字体均为 SIL OFL 1.1 开源授权，可按许可免费使用与再分发。",
+                    "每个组件可单独选择城市、5 套配色 + 跟随系统（桌面点 ◐ 切换）与 4 款开源字体（桌面点 Aa 切换）；字号在上方「字体大小」统一调整。点城市名（带 ›）或任意天气内容可进入 App；点 ↻ 只在原地刷新天气，不会打开应用，断网或刷新失败时按钮会变成「重试 / !」并保留上次数据。内置字体均为 SIL OFL 1.1 开源授权，可按许可免费使用与再分发。",
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -642,7 +668,7 @@ fun SettingsScreen(
                 Text(
                     when (state.dataSource) {
                         WeatherSource.OPEN_METEO ->
-                            "Open-Meteo 不提供中国气象预警与分钟级降水，因此该数据源下预警卡片为空、不会推送预警或降雨通知；如需这些内容可切换到国内聚合源并自行确认使用边界。"
+                            "Open-Meteo 不提供中国气象预警与分钟级降水：预警卡片为空、不推送气象预警；降雨提醒改用逐小时降水概率（未来 3 小时 ≥60%，设备时间 22:00–08:00 静音）。逐小时预报与日期默认按北京时间显示，可在「时间显示」切换为跟随城市时区（小米源始终按北京时间）。如需国内气象预警可切换到小米天气源并自行确认使用边界。"
                         WeatherSource.XIAOMI ->
                             "该接口包含气象预警与分钟级降水，但接口并非官方开放 API；请遵守数据提供方条款，不要高频抓取或用于商业用途。"
                     },

@@ -1,5 +1,7 @@
 package com.qingyu.weather.widget
 
+import android.content.Context
+import android.content.res.Configuration
 import com.qingyu.weather.R
 
 /**
@@ -119,11 +121,40 @@ enum class WidgetStyle(
         day = "#F2111827",
         refresh = "#CC374151",
         darkBackground = false
+    ),
+    AUTO(
+        id = "auto",
+        label = "跟随系统",
+        // 仅作为兜底；实际渲染由 resolve() 按系统深浅色选择 DARK 或 LIGHT。
+        bgRes = R.drawable.widget_bg_light,
+        buttonBgRes = R.drawable.widget_btn_light,
+        dividerBgRes = R.drawable.widget_divider_light,
+        gradientStart = "#FAFFFFFF",
+        gradientEnd = "#F2E7F1FC",
+        title = "#10233F",
+        desc = "#E610233F",
+        secondary = "#CC1F3350",
+        muted = "#9966809E",
+        aqi = "#B36B00",
+        rain = "#B45309",
+        hour = "#E61F3350",
+        day = "#F21F3350",
+        refresh = "#CC1F3350",
+        darkBackground = false
     );
 
     companion object {
         fun fromId(id: String?): WidgetStyle =
             entries.firstOrNull { it.id == id } ?: DARK
+
+        /** 解析「跟随系统」：系统夜间模式用深色玻璃，否则用浅色卡片。 */
+        fun resolve(context: Context, id: String?): WidgetStyle {
+            val selected = fromId(id)
+            if (selected != AUTO) return selected
+            val night = (context.resources.configuration.uiMode and
+                Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            return if (night) DARK else LIGHT
+        }
 
         fun next(id: String?): WidgetStyle {
             val current = fromId(id)

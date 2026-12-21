@@ -1,0 +1,33 @@
+package com.qingyu.weather.data
+
+/**
+ * 默认 Open-Meteo 源没有分钟级降水，这里用逐小时降水概率给出保守的「未来 3 小时可能降水」提醒。
+ * 只做趋势提醒，不伪装成分钟级 nowcast；小米源已有分钟级降水时不会走这里。
+ */
+data class RainProbabilityReminder(
+    val key: String,
+    val text: String
+)
+
+object RainReminderAdvisor {
+    const val PROBABILITY_THRESHOLD = 60
+
+    fun findUpcoming(data: WeatherData): RainProbabilityReminder? {
+        if (data.minutely != null) return null
+        val currentCode = data.current.code
+        if (WeatherCodes.isRainy(currentCode) || WeatherCodes.isSnowy(currentCode) ||
+            WeatherCodes.isThunder(currentCode)
+        ) return null
+
+        // hourly[0] 是当前小时；只检查接下来 3 个整点。
+        val upcoming = data.hourly.drop(1).take(3)
+        if (upcoming.isEmpty()) return null
+        val hit = upcoming.firstOrNull { (it.precipProb ?: 0) >= PROBABILITY_THRESHOLD } ?: return null
+        val probability = hit.precipProb ?: return null
+        val snow = WeatherCodes.isSnowy(hit.code)
+        val type = if (snow) "降雪" else "降雨"
+        val key = "open-meteo-prob:${hit.hourLabel}:$snow"
+        val text = "预计${hit.hourLabel}左右可能有${type}（概率约 ${probability}%）"
+        return RainProbabilityReminder(key, text)
+    }
+}

@@ -15,12 +15,16 @@ import com.qingyu.weather.MainActivity
 import com.qingyu.weather.R
 import com.qingyu.weather.data.AlertItem
 import com.qingyu.weather.data.MinutelyData
+import com.qingyu.weather.data.RainReminderAdvisor
 import com.qingyu.weather.data.WeatherData
 import com.qingyu.weather.data.WeatherRepository
+import java.util.Calendar
 
 /**
- * 气象预警与短临降雨/降雪通知。
- * 通知内容来自本次刷新的天气数据；相同预警不会重复提醒，降雨提醒最短间隔 30 分钟。
+ * 气象预警与降雨/降雪通知。
+ * 通知内容来自本次刷新的天气数据；相同预警不会重复提醒。
+ * 降雨提醒：小米源使用分钟级降水描述；Open-Meteo 源使用未来 3 小时降水概率（≥60%），
+ * 设备本地时间 22:00–08:00 不推送概率型提醒。同一事件 3 小时内不重复，不同事件最短间隔 30 分钟。
  */
 object NotificationHelper {
     private const val CHANNEL_ALERTS = "weather_alerts"
@@ -54,7 +58,7 @@ object NotificationHelper {
             "降雨降雪提醒",
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "未来两小时即将降雨或降雪时提醒"
+            description = "即将降雨或降雪时提醒；Open-Meteo 源按未来 3 小时降水概率（22:00–08:00 静音）"
         }
         manager.createNotificationChannel(alertChannel)
         manager.createNotificationChannel(rainChannel)
@@ -116,26 +120,49 @@ object NotificationHelper {
             state.edit().putStringSet(KEY_ALERTS, pruned).apply()
         }
 
-        // 短临降雨 / 降雪
+        // 短临降雨 / 降雪（小米源）或逐小时降水概率提醒（Open-Meteo 默认源）
         val minutely = data.minutely
-        if (minutely != null && shouldNotifyRain(minutely)) {
-            val desc = minutely.description.ifBlank { minutely.shortDescription }
-            val now = System.currentTimeMillis()
-            val lastAt = state.getLong(KEY_RAIN_AT, 0L)
-            val lastDesc = state.getString(KEY_RAIN_DESC, null)
-            val sameEvent = desc == lastDesc
-            val canNotify = if (sameEvent) now - lastAt >= RAIN_COOLDOWN_MS
-            else now - lastAt >= RAIN_DIFF_COOLDOWN_MS
-            if (canNotify) {
-                try {
-                    manager.notify(RAIN_ID, buildRainNotification(context, data, desc))
-                    state.edit()
-                        .putLong(KEY_RAIN_AT, now)
-                        .putString(KEY_RAIN_DESC, desc)
-                        .apply()
-                } catch (_: Exception) {
+        if (minutely != null) {
+            if (shouldNotifyRain(minutely)) {
+                val desc = minutely.description.ifBlank { minutely.shortDescription }
+                notifyRainWithCooldown(context, manager, state, data, desc, desc)
+            }
+        } else {
+            // 夜间 22:00–08:00 不推送概率型降雨提醒，避免打扰休息；气象预警仍正常推送。
+            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            if (hour in 8..21) {
+                val reminder = RainReminderAdvisor.findUpcoming(data)
+                if (reminder != null) {
+                    notifyRainWithCooldown(
+                        context, manager, state, data, reminder.text, reminder.key
+                    )
                 }
             }
+        }
+    }
+
+    private fun notifyRainWithCooldown(
+        context: Context,
+        manager: NotificationManager,
+        state: android.content.SharedPreferences,
+        data: WeatherData,
+        desc: String,
+        eventKey: String
+    ) {
+        val now = System.currentTimeMillis()
+        val lastAt = state.getLong(KEY_RAIN_AT, 0L)
+        val lastKey = state.getString(KEY_RAIN_DESC, null)
+        val sameEvent = eventKey == lastKey
+        val canNotify = if (sameEvent) now - lastAt >= RAIN_COOLDOWN_MS
+        else now - lastAt >= RAIN_DIFF_COOLDOWN_MS
+        if (!canNotify) return
+        try {
+            manager.notify(RAIN_ID, buildRainNotification(context, data, desc))
+            state.edit()
+                .putLong(KEY_RAIN_AT, now)
+                .putString(KEY_RAIN_DESC, eventKey)
+                .apply()
+        } catch (_: Exception) {
         }
     }
 

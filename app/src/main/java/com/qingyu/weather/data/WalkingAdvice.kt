@@ -1,6 +1,8 @@
 package com.qingyu.weather.data
 
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneOffset
 import java.util.Locale
 
 data class WalkingWindow(
@@ -12,6 +14,7 @@ data class WalkingWindow(
 
 data class WalkingPlan(
     val windows: List<WalkingWindow>,
+    val verdict: String,
     val headline: String,
     val tip: String,
     val sunrise: String,
@@ -33,7 +36,8 @@ object WalkingAdvisor {
         val score: Int,
         val temp: Int?,
         val wind: Double?,
-        val aqi: Int?
+        val aqi: Int?,
+        val precipProb: Int?
     )
 
     private data class WindowPick(
@@ -46,7 +50,11 @@ object WalkingAdvisor {
         val candidate: Candidate
     )
 
-    fun compute(data: WeatherData, now: LocalDateTime = LocalDateTime.now()): WalkingPlan {
+    fun compute(data: WeatherData, now: LocalDateTime? = null): WalkingPlan {
+        val offset = ZoneOffset.ofTotalSeconds(data.utcOffsetSeconds)
+        val localNow = now ?: Instant.ofEpochMilli(System.currentTimeMillis())
+            .atOffset(offset)
+            .toLocalDateTime()
         val today = data.today
         val tomorrow = data.daily.getOrNull(1)
         val sunriseText = today?.sunrise?.takeUnless { it.isBlank() || it == "--:--" } ?: "--:--"
@@ -59,19 +67,20 @@ object WalkingAdvisor {
             val mins = todaySunset - todaySunrise
             "日照 ${mins / 60}小时${mins % 60}分"
         } else ""
-        val nowMin = now.hour * 60 + now.minute
+        val nowMin = localNow.hour * 60 + localNow.minute
 
         // 只考察未来 24 小时里位于日出后、日落前的白天时段。
         var dayOffset = 0
         var prevMinutes = -1
-        var first = true
+        var seenClock = false
         val candidates = ArrayList<Candidate>()
         for (item in data.hourly.take(24)) {
             val mins = parseClock(item.timeLabel) ?: continue
-            if (first) {
-                // 逐小时数据从未来时刻开始：若第一条的时间早于当前时刻（如 23:30 看到 00:00），它属于明天。
-                dayOffset = if (mins < nowMin) 1 else 0
-                first = false
+            if (!seenClock) {
+                // 逐小时数据的第一条对应当前小时（Open-Meteo 的 time 是整点，可能早于当前分钟）；
+                // 只有跨过 00:00 才进入下一天，不能因整点早于当前分钟就误判为明天。
+                dayOffset = 0
+                seenClock = true
             } else if (mins < prevMinutes) {
                 dayOffset++
             }
@@ -86,10 +95,12 @@ object WalkingAdvisor {
             val temp = item.temp
             val wind = item.windSpeedKmh
             val aqi = item.aqi ?: data.aqi?.aqi
+            val precipProb = item.precipProb
             if (WeatherCodes.isRainy(code) || WeatherCodes.isSnowy(code) ||
                 WeatherCodes.isSevere(code) || WeatherCodes.isThunder(code) ||
                 WeatherCodes.isDusty(code) || WeatherCodes.isHazy(code)
             ) continue
+            if (precipProb != null && precipProb >= 60) continue
             if (aqi != null && aqi > 150) continue
             if (temp != null && (temp >= 36 || temp <= -5)) continue
             if (wind != null && wind > 50) continue
@@ -117,6 +128,7 @@ object WalkingAdvisor {
                     else -> -18
                 }
             }
+            if (precipProb != null && precipProb >= 35) score -= 12
             val hour = mins / 60
             val midday = hour in 11..15
             val sunny = code == 0 || code == 1
@@ -137,7 +149,8 @@ object WalkingAdvisor {
                     score = score,
                     temp = temp,
                     wind = wind,
-                    aqi = aqi
+                    aqi = aqi,
+                    precipProb = precipProb
                 )
             )
         }
@@ -205,9 +218,12 @@ object WalkingAdvisor {
 
         val hasToday = selectedPicks.any { it.dayOffset == 0 }
         val hasTomorrow = selectedPicks.any { it.dayOffset == 1 }
+        val afterSunset = nowMin >= todaySunset && sunriseText != "--:--" && sunsetText != "--:--"
         val headline: String
         val tip: String
+        val verdict: String
         if (windows.isNotEmpty()) {
+            verdict = "适合散步"
             headline = when {
                 !hasToday && hasTomorrow -> "今天日落已过，推荐明天出门走走"
                 hasToday && hasTomorrow -> "推荐 ${windows.size} 段散步好时光"
@@ -215,21 +231,24 @@ object WalkingAdvisor {
                 else -> "今天有 ${windows.size} 段散步好时光"
             }
             tip = if (hasToday) {
-                "已避开降水、大风、空气较差和正午暴晒时段；日落前 1 小时光线柔和，适合散步与拍照。"
+                "已避开降水、高降水概率、大风、空气较差和正午暴晒时段；日落前 1 小时光线柔和，适合散步与拍照。"
             } else {
                 "今天白天时段已经结束；明天日出后与日落前气温更舒适，适合出门走走。"
             }
-        } else if (nowMin >= todaySunset && sunriseText != "--:--" && sunsetText != "--:--") {
+        } else if (afterSunset) {
+            verdict = "今晚已过"
             headline = "今天日落已过，明天再出门走走吧"
             val tomorrowSunriseText = tomorrow?.sunrise?.takeUnless { it.isBlank() || it == "--:--" } ?: "--:--"
             tip = "今天已于 $sunsetText 日落，明天日出时间 $tomorrowSunriseText，建议在白天合适时段散步。"
         } else {
+            verdict = "暂不建议"
             headline = "今天暂不建议户外散步"
             tip = noWindowTip(data, today)
         }
 
         return WalkingPlan(
             windows = windows,
+            verdict = verdict,
             headline = headline,
             tip = tip,
             sunrise = sunriseText,
@@ -239,8 +258,9 @@ object WalkingAdvisor {
     }
 
     private fun reasonFor(c: Candidate): String {
-        val parts = ArrayList<String>(3)
+        val parts = ArrayList<String>(4)
         c.temp?.let { parts.add("${it}°") }
+        c.precipProb?.takeIf { it >= 30 }?.let { parts.add("降水${it}%") }
         c.wind?.let { w ->
             parts.add(
                 when {
@@ -271,7 +291,8 @@ object WalkingAdvisor {
         if (rainCodes.any {
                 WeatherCodes.isRainy(it) || WeatherCodes.isSnowy(it) ||
                     WeatherCodes.isThunder(it) || WeatherCodes.isSevere(it)
-            } || (today?.precipProb ?: 0) >= 50
+            } || (today?.precipProb ?: 0) >= 50 ||
+            data.hourly.take(24).any { (it.precipProb ?: 0) >= 60 }
         ) {
             reasons.add("有降水")
         }

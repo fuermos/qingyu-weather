@@ -118,7 +118,7 @@ fun WidgetsScreen(
     var hint by remember { mutableStateOf<String?>(null) }
     var selectedStyleId by remember { mutableStateOf(WidgetStyle.DARK.id) }
     var selectedFontId by remember { mutableStateOf(WidgetFont.SYSTEM.id) }
-    val selectedStyle = WidgetStyle.fromId(selectedStyleId)
+    val selectedStyle = WidgetStyle.resolve(context, selectedStyleId)
     val selectedFont = WidgetFont.fromId(selectedFontId)
     val selectedFontSize = WidgetFontSize.fromId(widgetFontSizeId)
     val supported = remember { WidgetPinHelper.isSupported(context) }
@@ -151,7 +151,7 @@ fun WidgetsScreen(
             )
         }
         Text(
-            "点一下直接放到桌面；5 套配色、4 款开源字体、4 档字号，每个组件可单独设置配色与字体。点组件上的城市名（带 ›）或天气内容进入应用；桌面上的 ◐ 换风格、Aa 换字体、↻ 刷新天气，都不会打开应用。",
+            "点一下直接放到桌面；5 套配色 + 跟随系统、4 款开源字体、4 档字号，每个组件可单独设置配色与字体。点组件上的城市名（带 ›）或天气内容进入应用；桌面上的 ◐ 换风格、Aa 换字体、↻ 刷新天气，都不会打开应用。",
             fontSize = 13.sp,
             lineHeight = 19.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -4,6 +4,8 @@ import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.widget.Toast
 import com.qingyu.weather.data.WeatherRepository
 import com.qingyu.weather.work.WeatherRefreshScheduler
@@ -32,6 +34,10 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
     }
 
     private fun refreshWeather(context: Context, widgetId: Int) {
+        if (!hasNetwork(context)) {
+            Toast.makeText(context, "当前无网络，已保留上次天气", Toast.LENGTH_SHORT).show()
+            return
+        }
         WidgetUpdater.markRefreshing(context, widgetId)
         val ok = runCatching {
             WeatherRefreshScheduler.enqueueWidgetRefresh(context, widgetId)
@@ -42,6 +48,13 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
             WidgetUpdater.updateWidget(context, widgetId)
             Toast.makeText(context, "刷新失败，请稍后再试", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun hasNetwork(context: Context): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return true
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     private fun cycleStyle(context: Context, widgetId: Int) {

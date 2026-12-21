@@ -77,7 +77,7 @@ class WeatherRepository(context: Context) {
     }
 
     suspend fun refreshWeather(city: City): WeatherData {
-        val fetch = WeatherProvider.fetchWeather(city, getDataSource())
+        val fetch = WeatherProvider.fetchWeather(city, getDataSource(), getTimeZoneMode())
         saveWeather(city.id, fetch)
         return fetch.data
     }
@@ -109,6 +109,13 @@ class WeatherRepository(context: Context) {
 
     fun setDataSource(source: WeatherSource) {
         settings.edit().putString(KEY_DATA_SOURCE, source.id).apply()
+    }
+
+    fun getTimeZoneMode(): TimeZoneMode =
+        TimeZoneMode.fromId(settings.getString(KEY_TIMEZONE_MODE, TimeZoneMode.CHINA.id))
+
+    fun setTimeZoneMode(mode: TimeZoneMode) {
+        settings.edit().putString(KEY_TIMEZONE_MODE, mode.id).apply()
     }
 
     fun getThemeMode(): String = settings.getString(KEY_THEME_MODE, "system") ?: "system"
@@ -190,6 +197,7 @@ class WeatherRepository(context: Context) {
         private const val KEY_WIDGET_FONT_PREFIX = "widget_font_"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_DATA_SOURCE = "data_source"
+        private const val KEY_TIMEZONE_MODE = "timezone_mode"
         private const val KEY_REFRESH_MINUTES = "refresh_minutes"
         private const val KEY_NOTIFY_ENABLED = "notify_enabled"
         private const val KEY_APP_FONT_SIZE = "app_font_size"
