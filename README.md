@@ -4,10 +4,12 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.10.4`（全平台统一版本，Android versionCode = 11004；版本号唯一来源为根目录 [`VERSION`](VERSION)）
+- 当前版本：`v1.10.5`（全平台统一版本，Android versionCode = 11005；版本号唯一来源为根目录 [`VERSION`](VERSION)）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
+
+> v1.10.5：修复 Windows 桌面组件添加城市总是提示「没有找到该城市」（如输入「宁乡」「宁乡市」）的问题——原 JSON 解析用 `Deserialize<Dictionary<…>>`，嵌套数组被解析成 `ArrayList`，导致 `features as object[]` 恒为 `null`。现统一改用 `DeserializeObject` 解析，Photon 城市搜索、反向地理编码、IP 定位地理编码与 Open-Meteo 兜底均可正常读取结果，可添加全国任意城市、县级市与区县。
 
 > v1.10.4：修复 Windows 桌面组件点击城市下拉菜单项（「添加城市…」「自动定位」等）报「无法访问已释放的对象：ContextMenuStrip」的问题——下拉菜单不再在 `Closed` 事件里同步释放，而是延迟 300ms 释放；「添加城市…」改为等菜单完全关闭后再打开输入框。现已可正常添加城市、自动定位和切换城市。
 
@@ -253,7 +255,7 @@ sdk.dir=/path/to/android-sdk
 - Wrapper 默认从腾讯云镜像下载 Gradle 8.14.3；如网络环境不同，可改 `gradle/wrapper/gradle-wrapper.properties`。
 - `settings.gradle.kts` 配置了阿里云 Maven 镜像 + google()/mavenCentral()，国内网络可直接解析依赖。
 - 构建系统为 Windows 且挂载了慢速网络盘时，可加 `--no-watch-fs` 关闭 Gradle 文件系统监听。
-- 发版前更新根目录 `VERSION`（如 `1.10.4`），Android `versionName/versionCode`、Windows exe 版本、Ubuntu/macOS 包名都会自动同步。
+- 发版前更新根目录 `VERSION`（如 `1.10.5`），Android `versionName/versionCode`、Windows exe 版本、Ubuntu/macOS 包名都会自动同步。
 - 统一 Release 资产命名：`qingyu-weather-v<VERSION>.apk`、`qingyu-weather-desktop-win-x64-v<VERSION>.exe`、`qingyu-weather-desktop-ubuntu-v<VERSION>.zip`、`qingyu-weather-desktop-macos-v<VERSION>.zip`。
 - 说明：为保证字体授权链路清晰，三款开源字体直接内置官方原版文件（未做裁剪或改名），因此 APK 体积会比 v1.2.0 大约增加 15 MB。
 

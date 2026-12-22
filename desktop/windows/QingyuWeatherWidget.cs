@@ -1311,7 +1311,7 @@ namespace QingyuWeatherDesktop
                     lon.ToString("0.######", CultureInfo.InvariantCulture) + "&lat=" +
                     lat.ToString("0.######", CultureInfo.InvariantCulture) + "&limit=3";
                 string json = DownloadString(url);
-                Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
+                Dictionary<string, object> root = serializer.DeserializeObject(json) as Dictionary<string, object>;
                 object[] features = root != null && root.ContainsKey("features") ? root["features"] as object[] : null;
                 if (features == null) return "";
                 for (int i = 0; i < features.Length; i++)
@@ -1348,7 +1348,7 @@ namespace QingyuWeatherDesktop
                 string url = "https://photon.komoot.io/api/?q=" + Uri.EscapeDataString(query) +
                     "&limit=15&osm_tag=place";
                 string json = DownloadString(url);
-                Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
+                Dictionary<string, object> root = serializer.DeserializeObject(json) as Dictionary<string, object>;
                 object[] features = root != null && root.ContainsKey("features") ? root["features"] as object[] : null;
                 if (features == null || features.Length == 0) return false;
                 double bestScore = -1;
@@ -1428,7 +1428,7 @@ namespace QingyuWeatherDesktop
                 string url = "https://geocoding-api.open-meteo.com/v1/search?name=" +
                     Uri.EscapeDataString(query) + "&count=1&language=zh&format=json";
                 string json = DownloadString(url);
-                Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
+                Dictionary<string, object> root = serializer.DeserializeObject(json) as Dictionary<string, object>;
                 object[] results = root != null && root.ContainsKey("results") ? root["results"] as object[] : null;
                 if (results == null || results.Length == 0) return false;
                 Dictionary<string, object> first = results[0] as Dictionary<string, object>;
@@ -1451,7 +1451,7 @@ namespace QingyuWeatherDesktop
             try
             {
                 string json = DownloadString("https://whois.pconline.com.cn/ipJson.jsp?json=true", Encoding.GetEncoding("GB18030"));
-                Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
+                Dictionary<string, object> root = serializer.DeserializeObject(json) as Dictionary<string, object>;
                 string city = CleanCityName(GetJsonString(root, "city"));
                 double gla, glo;
                 if (city != "" && TryGeocodeCity(city, out gla, out glo))
@@ -1467,7 +1467,7 @@ namespace QingyuWeatherDesktop
             try
             {
                 string json = DownloadString("https://api.vore.top/api/IPdata");
-                Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
+                Dictionary<string, object> root = serializer.DeserializeObject(json) as Dictionary<string, object>;
                 Dictionary<string, object> ipdata = root != null && root.ContainsKey("ipdata") ? root["ipdata"] as Dictionary<string, object> : null;
                 string city = CleanCityName(GetJsonString(ipdata, "info2"));
                 double gla, glo;
@@ -1484,7 +1484,7 @@ namespace QingyuWeatherDesktop
             try
             {
                 string json = DownloadString("https://ipwho.is/?lang=zh-CN");
-                Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
+                Dictionary<string, object> root = serializer.DeserializeObject(json) as Dictionary<string, object>;
                 if (root == null) throw new Exception("定位数据格式异常");
                 if (root.ContainsKey("success") && !Convert.ToBoolean(root["success"]))
                     throw new Exception(root.ContainsKey("message") ? Convert.ToString(root["message"]) : "IP 定位服务返回失败");

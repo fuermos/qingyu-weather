@@ -19,7 +19,7 @@
 
 发布页：<https://github.com/fuermos/qingyu-weather/releases>（取最新版本 `vX.Y.Z`，与 Android APK 在同一个 Release）
 
-| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.10.4） | 使用方式 | 升级方式 |
+| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.10.5） | 使用方式 | 升级方式 |
 | --- | --- | --- | --- |
 | Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe`（单文件，双击即用，无需安装） | 双击运行 | 右键托盘图标 →「检查更新」：自动下载新 exe、后台替换并重启；每天首次启动也会静默检查一次，发现新版本用托盘气泡提示 |
 | Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（内含扩展、内置字体、安装与升级脚本） | 解压后 `bash install.sh` | 解压包内 `bash upgrade.sh` 一键拉取最新发布并重装 |
@@ -76,6 +76,7 @@
 
 ## 验证记录
 
+- 2026-12-22：v1.10.5 修复 Windows 桌面组件添加城市总是提示找不到城市的问题——JSON 改用 `DeserializeObject` 解析（原 `Deserialize<Dictionary<…>>` 会把数组解析成 `ArrayList`，导致 Photon / Open-Meteo 搜索结果全部被丢弃）；宁乡、宁乡市等全国城市与区县均可正常添加。
 - 2026-12-22：v1.10.4 修复 Windows 桌面组件城市下拉菜单点击「添加城市…」「自动定位」时报 `ObjectDisposedException: ContextMenuStrip` 的问题——菜单延迟释放，添加城市输入框改为菜单关闭后再打开。
 - 2026-12-22：v1.10.3 修复 Windows 桌面组件托盘图标右键没有菜单的问题（先构建菜单再创建托盘图标），右键任务栏托盘图标即可选择「退出」等菜单项；同时修复点击「自动定位」可能卡住/崩溃的问题（移除阻塞的权限确认调用，系统位置请求设 12 秒硬超时，失败回退 IP，并记录 crash.log）。
 - 2026-12-22：v1.10.2 Windows 桌面组件点击城市名改为下拉菜单（城市勾选列表 + 自动定位 + 添加城市），不再循环切换；定位改为系统定位（Wi‑Fi/GPS）优先、国内 IP 库兜底；添加城市改用 Photon（OpenStreetMap）搜索，支持宁乡等县级市与区县，手动选城后不再被自动定位覆盖。

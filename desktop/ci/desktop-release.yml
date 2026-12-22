@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '要上传资产的 Release tag（如 v1.10.4）'
+        description: '要上传资产的 Release tag（如 v1.10.5）'
         required: true
-        default: 'v1.10.4'
+        default: 'v1.10.5'
 
 permissions:
   contents: write
