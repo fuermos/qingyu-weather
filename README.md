@@ -4,10 +4,12 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.10.2`（全平台统一版本，Android versionCode = 11002；版本号唯一来源为根目录 [`VERSION`](VERSION)）
+- 当前版本：`v1.10.3`（全平台统一版本，Android versionCode = 11003；版本号唯一来源为根目录 [`VERSION`](VERSION)）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
+
+> v1.10.3：修复 Windows 桌面组件任务栏托盘图标右键没有菜单的问题——改为先构建菜单再创建托盘图标，右键托盘图标可正常使用「刷新天气、显示/隐藏组件、切换城市、主题皮肤、字体、更新检查、退出」等菜单，现在可以直接右键托盘图标选择「退出」。同时修复桌面组件点击「自动定位」可能卡住/崩溃的问题：移除会等待系统位置授权弹窗的阻塞调用，直接请求系统位置并设置 12 秒硬超时，失败立即回退 IP 定位；定位线程与全局未处理异常都会捕获并写入 `crash.log`，不再导致组件直接退出。
 
 > v1.10.2：Windows 桌面组件城市切换改为**下拉菜单**——点击左上角城市名不再循环切换，而是弹出城市列表（当前城市带勾选），同时集成「自动定位」「启动时自动定位」与「添加城市…」。定位改为**系统定位（Wi‑Fi/GPS）优先，不可用时回退国内 IP 库**（太平洋电脑网 / vore.top / ipwho.is），提高深圳等城市识别准确度。**城市搜索支持全国所有城市、县级市与区县**（如「宁乡」）：Windows 与 Android Open‑Meteo 模式统一改用 Photon（OpenStreetMap）搜索并按城市/区县精确排序，Open‑Meteo Geocoding 仅作兜底；手动选城后关闭启动自动定位，不再覆盖用户选择。
 
@@ -249,7 +251,7 @@ sdk.dir=/path/to/android-sdk
 - Wrapper 默认从腾讯云镜像下载 Gradle 8.14.3；如网络环境不同，可改 `gradle/wrapper/gradle-wrapper.properties`。
 - `settings.gradle.kts` 配置了阿里云 Maven 镜像 + google()/mavenCentral()，国内网络可直接解析依赖。
 - 构建系统为 Windows 且挂载了慢速网络盘时，可加 `--no-watch-fs` 关闭 Gradle 文件系统监听。
-- 发版前更新根目录 `VERSION`（如 `1.10.2`），Android `versionName/versionCode`、Windows exe 版本、Ubuntu/macOS 包名都会自动同步。
+- 发版前更新根目录 `VERSION`（如 `1.10.3`），Android `versionName/versionCode`、Windows exe 版本、Ubuntu/macOS 包名都会自动同步。
 - 统一 Release 资产命名：`qingyu-weather-v<VERSION>.apk`、`qingyu-weather-desktop-win-x64-v<VERSION>.exe`、`qingyu-weather-desktop-ubuntu-v<VERSION>.zip`、`qingyu-weather-desktop-macos-v<VERSION>.zip`。
 - 说明：为保证字体授权链路清晰，三款开源字体直接内置官方原版文件（未做裁剪或改名），因此 APK 体积会比 v1.2.0 大约增加 15 MB。
 

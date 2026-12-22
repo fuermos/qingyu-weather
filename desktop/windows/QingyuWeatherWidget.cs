@@ -593,8 +593,10 @@ namespace QingyuWeatherDesktop
 
             LoadConfig();
             LoadEmbeddedFonts();
-            BuildTrayIcon();
+            // 必须先构建菜单再创建托盘图标，否则 tray.ContextMenuStrip 会绑定到 null，
+            // 导致托盘图标右键没有菜单（也就看不到“退出”）。
             BuildMenu();
+            BuildTrayIcon();
             LoadCachedWeather();
 
             refreshTimer = new System.Windows.Forms.Timer();
@@ -842,7 +844,7 @@ namespace QingyuWeatherDesktop
                 tray.Icon = trayIconObj;
                 tray.Text = "晴屿天气桌面组件";
                 tray.Visible = true;
-                tray.ContextMenuStrip = menu;
+                if (menu != null) tray.ContextMenuStrip = menu;
                 tray.DoubleClick += delegate { ShowWidget(); };
             }
             catch { }
@@ -1112,6 +1114,7 @@ namespace QingyuWeatherDesktop
 
         private void ShowToast(string text, int durationMs)
         {
+            if (IsDisposed || !IsHandleCreated || toastTimer == null) return;
             toastText = text ?? "";
             if (toastText == "") return;
             toastUntil = DateTime.Now.AddMilliseconds(durationMs);
@@ -1128,90 +1131,109 @@ namespace QingyuWeatherDesktop
             if (userInitiated) ShowToast("正在定位…", 6000);
             ThreadPool.QueueUserWorkItem(delegate
             {
-                string name = "";
-                double lat = 0;
-                double lon = 0;
-                string source = "";
-                string error = null;
-                double slat, slon;
-                string systemError;
-                if (TryGetSystemLocation(out slat, out slon, out systemError))
+                try
                 {
-                    lat = slat;
-                    lon = slon;
-                    source = "系统定位";
-                    name = ReverseGeocodeCity(lat, lon);
-                    if (string.IsNullOrEmpty(name)) name = "当前位置";
+                    RunLocateCurrentCity(userInitiated);
+                }
+                catch (Exception ex)
+                {
+                    try { Program.AppendCrashLog("定位线程异常", ex); } catch { }
+                    SafeInvoke(delegate
+                    {
+                        locating = false;
+                        if (userInitiated)
+                            MessageBox.Show("自动定位失败：" + ex.Message + "\n已保留当前城市；请检查网络或直接在「添加城市…」中手动添加。",
+                                "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    });
+                }
+            });
+        }
+
+        private void RunLocateCurrentCity(bool userInitiated)
+        {
+            string name = "";
+            double lat = 0;
+            double lon = 0;
+            string source = "";
+            string error = null;
+            double slat, slon;
+            string systemError;
+            if (TryGetSystemLocation(out slat, out slon, out systemError))
+            {
+                lat = slat;
+                lon = slon;
+                source = "系统定位";
+                name = ReverseGeocodeCity(lat, lon);
+                if (string.IsNullOrEmpty(name)) name = "当前位置";
+            }
+            else
+            {
+                string ipName;
+                double ilat, ilon;
+                string ipError;
+                if (TryLocateByIp(out ipName, out ilat, out ilon, out ipError))
+                {
+                    name = ipName;
+                    lat = ilat;
+                    lon = ilon;
+                    source = "IP 定位";
                 }
                 else
                 {
-                    string ipName;
-                    double ilat, ilon;
-                    string ipError;
-                    if (TryLocateByIp(out ipName, out ilat, out ilon, out ipError))
+                    error = string.IsNullOrEmpty(systemError) ? ipError : (string.IsNullOrEmpty(ipError) ? systemError : systemError + "；" + ipError);
+                }
+            }
+
+            SafeInvoke(delegate
+            {
+                locating = false;
+                if (!string.IsNullOrEmpty(error))
+                {
+                    if (userInitiated)
+                        MessageBox.Show("自动定位失败：" + error + "\n请检查网络；也可在 Windows 设置 → 隐私 → 位置中允许桌面应用访问位置，或手动选择城市。",
+                            "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                int existing = -1;
+                for (int i = 0; i < config.cities.Count; i++)
+                {
+                    CityConfig c = config.cities[i];
+                    if (c.name == name ||
+                        (Math.Abs(c.lat - lat) < 0.25 && Math.Abs(c.lon - lon) < 0.25))
                     {
-                        name = ipName;
-                        lat = ilat;
-                        lon = ilon;
-                        source = "IP 定位";
-                    }
-                    else
-                    {
-                        error = string.IsNullOrEmpty(systemError) ? ipError : (string.IsNullOrEmpty(ipError) ? systemError : systemError + "；" + ipError);
+                        existing = i;
+                        break;
                     }
                 }
-
-                SafeInvoke(delegate
+                if (existing >= 0)
                 {
-                    locating = false;
-                    if (!string.IsNullOrEmpty(error))
+                    CityConfig found = config.cities[existing];
+                    if (found.name != name && name != "" && name != "当前位置")
                     {
-                        if (userInitiated)
-                            MessageBox.Show("自动定位失败：" + error + "\n请检查网络；也可在 Windows 设置 → 隐私 → 位置中允许桌面应用访问位置，或手动选择城市。",
-                                "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        return;
+                        found.name = name;
+                        SaveConfig();
                     }
-                    int existing = -1;
-                    for (int i = 0; i < config.cities.Count; i++)
+                    bool switched = false;
+                    if (existing != config.cityIndex)
                     {
-                        CityConfig c = config.cities[i];
-                        if (c.name == name ||
-                            (Math.Abs(c.lat - lat) < 0.25 && Math.Abs(c.lon - lon) < 0.25))
-                        {
-                            existing = i;
-                            break;
-                        }
+                        SwitchCity(existing, false);
+                        switched = true;
                     }
-                    if (existing >= 0)
+                    else if (!loading && snapshot == null)
                     {
-                        CityConfig found = config.cities[existing];
-                        if (found.name != name && name != "" && name != "当前位置")
-                        {
-                            found.name = name;
-                            SaveConfig();
-                        }
-                        bool switched = false;
-                        if (existing != config.cityIndex)
-                        {
-                            SwitchCity(existing, false);
-                            switched = true;
-                        }
-                        else if (!loading && snapshot == null)
-                        {
-                            LoadCachedWeather();
-                            if (!loading) RefreshWeather(false);
-                        }
-                        if (switched || userInitiated)
-                            ShowToast("已定位到 " + found.name + (userInitiated ? "（" + source + "）" : ""), 2800);
+                        LoadCachedWeather();
+                        if (!loading) RefreshWeather(false);
                     }
-                    else
-                    {
-                        config.cities.Add(new CityConfig(name, lat, lon));
-                        int idx = config.cities.Count - 1;
-                        SwitchCity(idx, false);
-                        ShowToast("已定位到 " + name + (userInitiated ? "（" + source + "）" : ""), 2800);
-                    }
-                });
+                    if (switched || userInitiated)
+                        ShowToast("已定位到 " + found.name + (userInitiated ? "（" + source + "）" : ""), 2800);
+                }
+                else
+                {
+                    config.cities.Add(new CityConfig(name, lat, lon));
+                    int idx = config.cities.Count - 1;
+                    SwitchCity(idx, false);
+                    ShowToast("已定位到 " + name + (userInitiated ? "（" + source + "）" : ""), 2800);
+                }
             });
         }
 
@@ -1223,25 +1245,21 @@ namespace QingyuWeatherDesktop
 #if SYSTEM_LOCATION
             try
             {
-                IAsyncOperation<GeolocationAccessStatus> req = Geolocator.RequestAccessAsync();
-                while (req.Status == AsyncStatus.Started) Thread.Sleep(100);
-                if (req.Status != AsyncStatus.Completed)
-                {
-                    error = "系统定位权限检查失败";
-                    return false;
-                }
-                if (req.GetResults() != GeolocationAccessStatus.Allowed)
-                {
-                    error = "系统定位未授权";
-                    return false;
-                }
+                // 不调用 RequestAccessAsync：部分桌面环境会等待系统授权弹窗而长期不返回；
+                // 直接请求位置，未授权时 GetGeopositionAsync 会立即返回 Error，由外部回退 IP 定位。
                 Geolocator loc = new Geolocator();
                 try { loc.DesiredAccuracyInMeters = 3000; } catch { }
-                IAsyncOperation<Geoposition> op = loc.GetGeopositionAsync(TimeSpan.FromMinutes(2), TimeSpan.FromSeconds(12));
-                while (op.Status == AsyncStatus.Started) Thread.Sleep(100);
+                IAsyncOperation<Geoposition> op = loc.GetGeopositionAsync(TimeSpan.FromMinutes(2), TimeSpan.FromSeconds(8));
+                int waited = 0;
+                while (op.Status == AsyncStatus.Started && waited < 12000)
+                {
+                    Thread.Sleep(100);
+                    waited += 100;
+                }
                 if (op.Status != AsyncStatus.Completed)
                 {
-                    error = "系统定位超时";
+                    try { op.Cancel(); } catch { }
+                    error = op.Status == AsyncStatus.Started ? "系统定位超时" : "系统定位不可用或未授权";
                     return false;
                 }
                 Geoposition pos = op.GetResults();
@@ -2566,6 +2584,19 @@ namespace QingyuWeatherDesktop
         [DllImport("user32.dll")]
         private static extern bool SetProcessDPIAware();
 
+        internal static void AppendCrashLog(string label, Exception ex)
+        {
+            try
+            {
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QingyuWeatherDesktop");
+                Directory.CreateDirectory(dir);
+                string text = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " [" + (label ?? "错误") + "] " +
+                    (ex == null ? "(无异常对象)" : ex.ToString()) + Environment.NewLine;
+                File.AppendAllText(Path.Combine(dir, "crash.log"), text, Encoding.UTF8);
+            }
+            catch { }
+        }
+
         [STAThread]
         static void Main()
         {
@@ -2577,6 +2608,21 @@ namespace QingyuWeatherDesktop
                 try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)(3072 | 768 | 192); } catch { }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+                Application.ThreadException += delegate(object sender, ThreadExceptionEventArgs e)
+                {
+                    AppendCrashLog("界面线程异常", e.Exception);
+                    try
+                    {
+                        MessageBox.Show("晴屿天气遇到错误：" + (e.Exception != null ? e.Exception.Message : "未知错误") +
+                            "\n当前城市与设置已保留，错误已记录到 crash.log。",
+                            "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                    catch { }
+                };
+                AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs e)
+                {
+                    AppendCrashLog("未处理异常", e.ExceptionObject as Exception);
+                };
                 Application.Run(new WidgetForm());
             }
         }
