@@ -18,6 +18,14 @@
 - 自动刷新（默认 30 分钟）；断网保留上次缓存并提示；手动刷新失败保留旧数据
 - 主题切换时状态行短暂显示「主题已切换：xxx」
 
+## 直接下载与自动升级
+
+- 下载：GitHub Release `desktop-v1.0.0` 的 `QingyuWeatherDesktop-win-x64.exe`，双击即可运行，无需安装。
+- 手动检查：右键托盘图标 →「检查更新（当前 v1.0.0）」，发现新版本后确认即自动下载、退出、替换当前 exe 并重启（替换由后台 PowerShell 脚本完成，失败会写入 `%APPDATA%\QingyuWeatherDesktop\update_error.log` 并保留旧版）。
+- 自动检查：每天首次启动 6 秒后静默检查一次，有新版本时弹出托盘气泡提示，不打断使用；当天不重复检查（`lastUpdateCheck` 记录在 config.json）。
+- 更新源为 GitHub Releases API 中 `desktop-v*` 标签下带 `win` 的 `.exe` 资产；配置与缓存目录不受升级影响。
+- 若 exe 放在无写入权限的目录（如 `C:\Program Files`），自动替换会失败并记录日志，请放到用户目录或手动覆盖。
+
 数据源：Open-Meteo（CC BY 4.0），空气质量为 Open-Meteo Air Quality（US AQI），均无需 API Key。数据仅供参考。
 
 ## 构建

@@ -9,11 +9,25 @@
 
 | 平台 | 技术方案 | 目录 | 构建方式 | 产物 |
 | --- | --- | --- | --- | --- |
-| Windows 10/11 | C# WinForms 自绘 + 分层窗口（.NET Framework 4.x，无运行时依赖） | `desktop/windows/` | `powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1` | 单文件 `QingyuWeatherDesktop.exe`（约 22 MB，内嵌字体） |
-| Ubuntu 24.04+（GNOME 45–50） | GNOME Shell 扩展（GJS ESM） | `desktop/ubuntu/` | `bash desktop/ubuntu/install.sh` | 安装到 `~/.local/share/gnome-shell/extensions/qingyu-weather@fuermos` |
-| macOS 12+ | 单文件 Swift AppKit 自绘（无 Electron） | `desktop/macos/` | `bash desktop/macos/build.sh`（需 Xcode CLT） | `dist/QingyuWeather.app`（内嵌 OFL 字体） |
+| Windows 10/11 | C# WinForms 自绘 + 分层窗口（.NET Framework 4.x，无运行时依赖） | `desktop/windows/` | `powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1` | 单文件 `QingyuWeatherDesktop.exe`（约 22 MB，内嵌字体，支持自动升级） |
+| Ubuntu 24.04+（GNOME 45–50） | GNOME Shell 扩展（GJS ESM） | `desktop/ubuntu/` | `bash desktop/ubuntu/install.sh` / `package.sh` | 安装到 `~/.local/share/gnome-shell/extensions/qingyu-weather@fuermos`；发布包为 `qingyu-weather-desktop-ubuntu-v1.0.0.zip` |
+| macOS 12+ | 单文件 Swift AppKit 自绘（无 Electron） | `desktop/macos/` | `bash desktop/macos/build.sh`（需 Xcode CLT） | `dist/QingyuWeather.app` + `qingyu-weather-desktop-macos-v1.0.0.zip`（内嵌 OFL 字体） |
 
 各自平台详细说明见对应子目录 README。
+
+## 直接下载安装包与自助升级（desktop-v1.0.0）
+
+发布页：<https://github.com/fuermos/qingyu-weather/releases/tag/desktop-v1.0.0>
+
+| 平台 | 下载资产 | 使用方式 | 升级方式 |
+| --- | --- | --- | --- |
+| Windows 10/11 | `QingyuWeatherDesktop-win-x64.exe`（单文件，双击即用，无需安装） | 双击运行 | 右键托盘图标 →「检查更新」：自动下载新 exe、后台替换并重启；每天首次启动也会静默检查一次，发现新版本用托盘气泡提示 |
+| Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v1.0.0.zip`（内含扩展、内置字体、安装与升级脚本） | 解压后 `bash install.sh` | 解压包内 `bash upgrade.sh` 一键拉取最新发布并重装 |
+| macOS 12+ | `qingyu-weather-desktop-macos-v1.0.0.zip`（由 GitHub Actions 的 macOS 运行器编译打包） | 解压得到 `QingyuWeather.app`，拖入「应用程序」 | 仓库内 `bash desktop/macos/upgrade.sh` 一键下载替换 |
+
+- 升级不会清除配置与缓存（`config.json` 与天气缓存保留原位置）。
+- Windows 单文件 exe 已内嵌字体与许可，不依赖 .NET 安装包；Ubuntu 包为 GNOME 扩展 + 内置字体，可离线安装。
+- macOS 包需要 macOS 工具链编译：仓库提供即用型 GitHub Actions 工作流模板 `desktop/ci/desktop-release.yml`。在 GitHub 网页端（或本地）把它复制为 `.github/workflows/desktop-release.yml` 提交后，push/手动触发即可在 macOS 运行器上编译并自动上传到本 Release；也可以按 `desktop/macos/README.md` 在本地 macOS 上执行 `build.sh`。
 
 ## 统一功能
 
@@ -58,6 +72,6 @@
 
 ## 验证记录
 
-- 2026-12-22：Windows 组件通过 `csc.exe` 编译并在本机 Win11 桌面实际运行、截屏验证；11 套主题、字体、字号、置顶、刷新、缓存均已人工/脚本冒烟。
+- 2026-12-22：Windows 组件新增「检查更新」自动升级（GitHub `desktop-v*` Release），重新编译并在 Win11 实跑验证；Ubuntu 发布 zip 已打包（内含字体 + install/upgrade 脚本），脚本均通过 `bash -n` 语法检查；macOS 新增 zip 打包与 `upgrade.sh`，由 GitHub Actions 构建。
 - Ubuntu 扩展：`node --check` 语法检查通过；本机无 GNOME 会话，未做 GNOME 运行态验证，安装需要 Ubuntu 24.04+。
 - macOS 应用：本机无 macOS/Swift 工具链，未做编译验证；需在 macOS 上执行 `desktop/macos/build.sh` 构建后运行。

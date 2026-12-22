@@ -1,0 +1,51 @@
+name: Desktop Release Assets
+
+on:
+  push:
+    branches: [desktop]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package Ubuntu zip
+        run: bash desktop/ubuntu/package.sh 1.0.0
+      - name: Ensure desktop release exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view desktop-v1.0.0 >/dev/null 2>&1 || \
+            gh release create desktop-v1.0.0 --target "$GITHUB_SHA" \
+              --title "晴屿天气桌面版 v1.0.0" \
+              --notes "Windows / Ubuntu / macOS 桌面组件。Windows 单文件 exe 与 macOS 包见本 Release 资产。"
+      - name: Upload Ubuntu package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload desktop-v1.0.0 desktop/ubuntu/dist/qingyu-weather-desktop-ubuntu-v1.0.0.zip --clobber
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build macOS app and zip
+        run: bash desktop/macos/build.sh
+      - name: Ensure desktop release exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view desktop-v1.0.0 >/dev/null 2>&1 || \
+            gh release create desktop-v1.0.0 --target "$GITHUB_SHA" \
+              --title "晴屿天气桌面版 v1.0.0" \
+              --notes "Windows / Ubuntu / macOS 桌面组件。Windows 单文件 exe 与 macOS 包见本 Release 资产。"
+      - name: Upload macOS package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload desktop-v1.0.0 desktop/macos/dist/qingyu-weather-desktop-macos-v1.0.0.zip --clobber

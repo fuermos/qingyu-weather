@@ -42,6 +42,12 @@ cp -R desktop/macos/dist/QingyuWeather.app /Applications/
 > 首次打开若被 Gatekeeper 拦截（未做开发者公证）：右键 App → 打开；或执行
 > `xattr -dr com.apple.quarantine /Applications/QingyuWeather.app`。
 
+## 下载与升级
+
+- 下载：Release `desktop-v1.0.0` 中的 `qingyu-weather-desktop-macos-v1.0.0.zip`，解压后把 `QingyuWeather.app` 拖入「应用程序」。
+- 若 Release 中尚无 macOS zip：可把 `desktop/ci/desktop-release.yml` 复制到 `.github/workflows/desktop-release.yml` 让 GitHub Actions 自动编译（见 `desktop/ci/README.md`），或在本地 macOS 执行 `bash desktop/macos/build.sh` 生成 `dist/qingyu-weather-desktop-macos-v1.0.0.zip`。
+- 升级：在桌面分支仓库中执行 `bash desktop/macos/upgrade.sh`，自动拉取最新 `desktop-v*` macOS 包、退出旧进程并替换到 `~/Applications/QingyuWeather.app` 后重新打开。
+
 ## 配置文件
 
 首次运行生成：

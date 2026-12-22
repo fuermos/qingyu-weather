@@ -18,9 +18,16 @@ mkdir -p "$DEST"
 cp "$SRC/metadata.json" "$SRC/extension.js" "$SRC/stylesheet.css" "$DEST/"
 echo "已复制扩展到：$DEST"
 
-# 可选：安装仓库内 SIL OFL 开源字体（思源黑体 / 霞鹜文楷），方便“文”按钮切换字体
-FONT_SRC="$ROOT/app/src/main/res/font"
-LIC_SRC="$ROOT/app/src/main/assets/licenses"
+# 可选：安装 SIL OFL 开源字体（思源黑体 / 霞鹜文楷），方便“文”按钮切换字体
+# 发布包内字体在 $HERE/fonts；从仓库直接运行时回退到 app/src/main/res/font
+FONT_SRC="$HERE/fonts"
+if [ ! -f "$FONT_SRC/noto_sans_sc_medium.otf" ]; then
+    FONT_SRC="$ROOT/app/src/main/res/font"
+fi
+LIC_SRC="$HERE/fonts"
+if [ ! -f "$LIC_SRC/OFL-NotoSansSC.txt" ]; then
+    LIC_SRC="$ROOT/app/src/main/assets/licenses"
+fi
 if [ -f "$FONT_SRC/lxgwwenkai_lite_regular.ttf" ] && [ -f "$FONT_SRC/noto_sans_sc_medium.otf" ]; then
     FONT_DEST="$HOME/.local/share/fonts/qingyu-weather"
     mkdir -p "$FONT_DEST"

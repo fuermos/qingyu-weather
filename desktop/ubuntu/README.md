@@ -17,7 +17,21 @@
 
 数据源：Open-Meteo（CC BY 4.0），空气质量和天气数据均来自 Open-Meteo 开放接口。
 
-## 安装
+## 下载安装包（无需克隆仓库）
+
+下载 Release `desktop-v1.0.0` 中的 `qingyu-weather-desktop-ubuntu-v1.0.0.zip`，解压后执行：
+
+```bash
+bash install.sh
+```
+
+包内已包含扩展、思源黑体 / 霞鹜文楷字体与许可、`install.sh`、`upgrade.sh`。安装位置与配置同下文，配置不会因升级丢失。
+
+### 一键升级
+
+解压新包后执行 `bash upgrade.sh`（或在仓库中执行 `bash desktop/ubuntu/upgrade.sh`）：脚本从 GitHub Releases 查找最新的 `desktop-v*` Ubuntu 包，下载校验后自动重装扩展；若 GNOME 未加载新版本，注销并重新登录即可。
+
+## 从仓库安装
 
 ```bash
 # 在仓库根目录执行

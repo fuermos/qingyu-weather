@@ -76,6 +76,16 @@ if command -v codesign >/dev/null 2>&1; then
     codesign --force --deep --sign - "$BUNDLE" >/dev/null 2>&1 || true
 fi
 
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$CONTENTS/Info.plist" 2>/dev/null || echo 1.0.0)"
+ZIP="$HERE/dist/qingyu-weather-desktop-macos-v$VERSION.zip"
+rm -f "$ZIP"
+if command -v ditto >/dev/null 2>&1; then
+    ditto -c -k --sequesterRsrc --keepParent "$BUNDLE" "$ZIP"
+else
+    (cd "$HERE/dist" && zip -qr "$ZIP" "$APP_NAME")
+fi
+echo "发布包：$ZIP"
+
 echo "构建完成：$BUNDLE"
 echo "运行：open \"$BUNDLE\""
 echo "安装到应用程序（可选）：cp -R \"$BUNDLE\" /Applications/"

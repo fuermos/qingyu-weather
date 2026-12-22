@@ -41,6 +41,15 @@ namespace QingyuWeatherDesktop
         public bool hasPosition = false;
         public bool alwaysOnTop = false;
         public int refreshMinutes = 30;
+        public string lastUpdateCheck = "";
+    }
+
+    public class UpdateInfo
+    {
+        public string version;
+        public string downloadUrl;
+        public long size;
+        public string notes;
     }
 
     public class CacheFile
@@ -431,6 +440,8 @@ namespace QingyuWeatherDesktop
 
     public class WidgetForm : Form
     {
+        private const string AppVersion = "1.0.0";
+        private const string ReleasesApiUrl = "https://api.github.com/repos/fuermos/qingyu-weather/releases?per_page=30";
         private const float LW = 440f;
         private const float LH = 312f;
         private const float CW = 432f;
@@ -531,6 +542,8 @@ namespace QingyuWeatherDesktop
         private NotifyIcon tray;
         private Icon trayIconObj;
         private Bitmap trayBitmap;
+        private bool checkingUpdate;
+        private System.Windows.Forms.Timer updateTimer;
 
         private PrivateFontCollection pfcNoto;
         private PrivateFontCollection pfcWenKai;
@@ -590,6 +603,15 @@ namespace QingyuWeatherDesktop
                 UpdateLayered();
             };
 
+            updateTimer = new System.Windows.Forms.Timer();
+            updateTimer.Interval = 6000;
+            updateTimer.Tick += delegate
+            {
+                updateTimer.Stop();
+                if (config.lastUpdateCheck != DateTime.Now.ToString("yyyy-MM-dd")) CheckForUpdate(false);
+            };
+            updateTimer.Start();
+
             toastTimer = new System.Windows.Forms.Timer();
             toastTimer.Interval = 2300;
             toastTimer.Tick += delegate { toastTimer.Stop(); UpdateLayered(); };
@@ -604,6 +626,7 @@ namespace QingyuWeatherDesktop
                 animTimer.Stop();
                 refreshTimer.Stop();
                 if (toastTimer != null) toastTimer.Stop();
+                if (updateTimer != null) updateTimer.Stop();
                 if (tray != null) { tray.Visible = false; tray.Dispose(); }
             };
         }
@@ -928,6 +951,10 @@ namespace QingyuWeatherDesktop
             startupItem.Click += delegate { SetStartup(!IsStartupEnabled()); };
             menu.Items.Add(startupItem);
 
+            ToolStripMenuItem updateItem = new ToolStripMenuItem("检查更新（当前 v" + AppVersion + "）");
+            updateItem.Click += delegate { CheckForUpdate(true); };
+            menu.Items.Add(updateItem);
+
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("开源许可与数据来源", null, delegate
             {
@@ -1064,9 +1091,192 @@ namespace QingyuWeatherDesktop
             using (WebClientEx wc = new WebClientEx())
             {
                 wc.Encoding = Encoding.UTF8;
-                wc.Headers.Add("User-Agent", "QingyuWeatherDesktop/1.0 (https://github.com/fuermos/qingyu-weather)");
+                wc.Headers.Add("User-Agent", "QingyuWeatherDesktop/" + AppVersion + " (https://github.com/fuermos/qingyu-weather)");
                 return wc.DownloadString(url);
             }
+        }
+
+        // ---------------- self update ----------------
+
+        private void CheckForUpdate(bool userInitiated)
+        {
+            if (checkingUpdate) return;
+            checkingUpdate = true;
+            config.lastUpdateCheck = DateTime.Now.ToString("yyyy-MM-dd");
+            SaveConfig();
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                UpdateInfo info = null;
+                string error = null;
+                try { info = FetchLatestDesktopRelease(); }
+                catch (Exception ex) { error = ex.Message; }
+                SafeInvoke(delegate
+                {
+                    checkingUpdate = false;
+                    if (info == null)
+                    {
+                        if (userInitiated)
+                            MessageBox.Show("检查更新失败：" + (error ?? "未找到桌面版发布记录") + "\n请检查网络后重试。",
+                                "检查更新", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    if (!IsNewerVersion(info.version, AppVersion))
+                    {
+                        if (userInitiated)
+                            MessageBox.Show("当前已是最新版本 v" + AppVersion + "。", "检查更新",
+                                MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return;
+                    }
+                    if (!userInitiated)
+                    {
+                        if (tray != null)
+                            tray.ShowBalloonTip(6000, "晴屿天气桌面组件",
+                                "发现新版本 v" + info.version + "，右键托盘图标 →「检查更新」即可自动升级。",
+                                ToolTipIcon.Info);
+                        return;
+                    }
+                    string notes = string.IsNullOrEmpty(info.notes) ? "" : ("\n" + info.notes + "\n");
+                    DialogResult r = MessageBox.Show(
+                        "发现新版本 v" + info.version + "（当前 v" + AppVersion + "）\n" + notes +
+                        "\n是否立即下载并自动升级？升级完成后组件会自动重启，配置与缓存保留。",
+                        "发现新版本", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                    if (r == DialogResult.Yes) DownloadAndApplyUpdate(info);
+                });
+            });
+        }
+
+        private UpdateInfo FetchLatestDesktopRelease()
+        {
+            string json = DownloadString(ReleasesApiUrl);
+            object[] releases = serializer.DeserializeObject(json) as object[];
+            if (releases == null) return null;
+            UpdateInfo best = null;
+            foreach (object obj in releases)
+            {
+                Dictionary<string, object> rel = obj as Dictionary<string, object>;
+                if (rel == null) continue;
+                if (rel.ContainsKey("draft") && Convert.ToBoolean(rel["draft"])) continue;
+                if (rel.ContainsKey("prerelease") && Convert.ToBoolean(rel["prerelease"])) continue;
+                string tag = rel.ContainsKey("tag_name") ? Convert.ToString(rel["tag_name"]) : "";
+                if (tag == null || !tag.StartsWith("desktop-v", StringComparison.OrdinalIgnoreCase)) continue;
+                string ver = tag.Substring("desktop-v".Length);
+                object[] assets = rel.ContainsKey("assets") ? rel["assets"] as object[] : null;
+                if (assets == null) continue;
+                string url = null;
+                long size = 0;
+                foreach (object a in assets)
+                {
+                    Dictionary<string, object> asset = a as Dictionary<string, object>;
+                    if (asset == null) continue;
+                    string name = asset.ContainsKey("name") ? Convert.ToString(asset["name"]) : "";
+                    if (name == null || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (name.IndexOf("win", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    url = asset.ContainsKey("browser_download_url") ? Convert.ToString(asset["browser_download_url"]) : null;
+                    size = asset.ContainsKey("size") ? Convert.ToInt64(asset["size"]) : 0;
+                    break;
+                }
+                if (string.IsNullOrEmpty(url)) continue;
+                if (best == null || IsNewerVersion(ver, best.version))
+                {
+                    best = new UpdateInfo();
+                    best.version = ver;
+                    best.downloadUrl = url;
+                    best.size = size;
+                    best.notes = rel.ContainsKey("body") ? Convert.ToString(rel["body"]) : "";
+                }
+            }
+            return best;
+        }
+
+        private static int[] ParseVersion(string v)
+        {
+            string[] parts = (v ?? "").Trim().TrimStart('v', 'V').Split('.');
+            int[] nums = new int[3];
+            for (int i = 0; i < 3 && i < parts.Length; i++)
+            {
+                int n;
+                int.TryParse(parts[i], out n);
+                nums[i] = Math.Max(0, n);
+            }
+            return nums;
+        }
+
+        private static bool IsNewerVersion(string candidate, string current)
+        {
+            int[] a = ParseVersion(candidate);
+            int[] b = ParseVersion(current);
+            for (int i = 0; i < 3; i++)
+            {
+                if (a[i] != b[i]) return a[i] > b[i];
+            }
+            return false;
+        }
+
+        private void DownloadAndApplyUpdate(UpdateInfo info)
+        {
+            if (tray != null)
+                tray.ShowBalloonTip(4000, "晴屿天气桌面组件", "正在下载新版本 v" + info.version + "…", ToolTipIcon.Info);
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    string currentExe = Application.ExecutablePath;
+                    string tempExe = Path.Combine(Path.GetTempPath(), "QingyuWeatherDesktop-update-" + info.version + ".exe");
+                    using (WebClientEx wc = new WebClientEx())
+                    {
+                        wc.TimeoutMs = 180000;
+                        wc.Headers.Add("User-Agent", "QingyuWeatherDesktop/" + AppVersion + " (https://github.com/fuermos/qingyu-weather)");
+                        wc.DownloadFile(info.downloadUrl, tempExe);
+                    }
+                    long length = new FileInfo(tempExe).Length;
+                    if (length < 100000 || (info.size > 0 && length != info.size))
+                        throw new Exception("下载的更新文件不完整");
+
+                    int pid = System.Diagnostics.Process.GetCurrentProcess().Id;
+                    string scriptPath = Path.Combine(Path.GetTempPath(), "qingyu-weather-update.ps1");
+                    string logPath = Path.Combine(configDir, "update_error.log");
+                    string ps = "$ErrorActionPreference = 'Stop'\r\n" +
+                        "$targetPid = " + pid + "\r\n" +
+                        "$newExe = '" + tempExe.Replace("'", "''") + "'\r\n" +
+                        "$oldExe = '" + currentExe.Replace("'", "''") + "'\r\n" +
+                        "$log = '" + logPath.Replace("'", "''") + "'\r\n" +
+                        "for ($i = 0; $i -lt 120; $i++) {\r\n" +
+                        "    if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) { break }\r\n" +
+                        "    Start-Sleep -Milliseconds 500\r\n" +
+                        "}\r\n" +
+                        "Start-Sleep -Milliseconds 400\r\n" +
+                        "try {\r\n" +
+                        "    Copy-Item -LiteralPath $newExe -Destination $oldExe -Force\r\n" +
+                        "    Remove-Item -LiteralPath $newExe -Force -ErrorAction SilentlyContinue\r\n" +
+                        "} catch {\r\n" +
+                        "    Set-Content -LiteralPath $log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $_.Exception.Message) -Encoding UTF8\r\n" +
+                        "}\r\n" +
+                        "Start-Process -FilePath $oldExe\r\n";
+                    File.WriteAllText(scriptPath, ps, new UTF8Encoding(true));
+
+                    System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo();
+                    psi.FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+                    psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + scriptPath + "\"";
+                    psi.UseShellExecute = false;
+                    psi.CreateNoWindow = true;
+                    System.Diagnostics.Process.Start(psi);
+
+                    SafeInvoke(delegate
+                    {
+                        if (tray != null) tray.Visible = false;
+                        Application.Exit();
+                    });
+                }
+                catch (Exception ex)
+                {
+                    try { File.Delete(Path.Combine(Path.GetTempPath(), "QingyuWeatherDesktop-update-" + info.version + ".exe")); } catch { }
+                    SafeInvoke(delegate
+                    {
+                        MessageBox.Show("下载更新失败：" + ex.Message + "\n请检查网络后重试。", "检查更新",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    });
+                }
+            });
         }
 
         private void RefreshWeather(bool userInitiated)
