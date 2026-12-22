@@ -44,7 +44,7 @@ cp -R desktop/macos/dist/QingyuWeather.app /Applications/
 
 ## 下载与升级
 
-- 下载：统一 Release `v1.10.3`（与 Android 同一 Release）中的 `qingyu-weather-desktop-macos-v1.10.3.zip`，解压后把 `QingyuWeather.app` 拖入「应用程序」。
+- 下载：统一 Release `v1.10.4`（与 Android 同一 Release）中的 `qingyu-weather-desktop-macos-v1.10.4.zip`，解压后把 `QingyuWeather.app` 拖入「应用程序」。
 - 若 Release 中尚无 macOS zip：可把 `desktop/ci/desktop-release.yml` 复制到 `.github/workflows/release-desktop-assets.yml` 让 GitHub Actions 自动编译并上传到同一个 `vX.Y.Z` Release（见 `desktop/ci/README.md`），或在本地 macOS 执行 `bash desktop/macos/build.sh` 读取根目录 `VERSION` 生成 `dist/qingyu-weather-desktop-macos-v<VERSION>.zip` 后手动上传。
 - 升级：在仓库中执行 `bash desktop/macos/upgrade.sh`，自动拉取最新统一 `v*` Release（兼容旧 `desktop-v*`）中的 macOS 包、退出旧进程并替换到 `~/Applications/QingyuWeather.app` 后重新打开。
 

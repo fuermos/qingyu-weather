@@ -19,7 +19,7 @@
 
 ## 下载安装包（无需克隆仓库）
 
-下载统一 Release `v1.10.3`（与 Android 同一 Release）中的 `qingyu-weather-desktop-ubuntu-v1.10.3.zip`，解压后执行：
+下载统一 Release `v1.10.4`（与 Android 同一 Release）中的 `qingyu-weather-desktop-ubuntu-v1.10.4.zip`，解压后执行：
 
 ```bash
 bash install.sh

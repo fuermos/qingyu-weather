@@ -1004,14 +1004,34 @@ namespace QingyuWeatherDesktop
                 items.Add(item);
             }
             items.Add(new ToolStripSeparator());
-            items.Add(new ToolStripMenuItem("添加城市…", null, delegate { AddCityDialog(); }));
+            items.Add(new ToolStripMenuItem("添加城市…", null, delegate
+            {
+                // 先让下拉菜单的点击事件返回并完成关闭，再打开模态输入框，
+                // 避免菜单关闭流程与模态弹窗争夺消息循环导致 ObjectDisposedException。
+                if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)AddCityDialog);
+            }));
         }
 
         private void ShowCityDropdown()
         {
             ContextMenuStrip popup = new ContextMenuStrip();
             PopulateCityMenu(popup.Items);
-            popup.Closed += delegate { popup.Dispose(); ApplyZOrder(); };
+            popup.Closed += delegate
+            {
+                // 不能在 Closed 中同步 Dispose：此时 ToolStripManager 仍在处理点击/关闭，
+                // 会访问已释放的 ContextMenuStrip 并抛出 ObjectDisposedException。
+                // 延迟 300ms 再释放，确保菜单关闭流程与点击回调全部退出。
+                System.Windows.Forms.Timer cleanup = new System.Windows.Forms.Timer();
+                cleanup.Interval = 300;
+                cleanup.Tick += delegate
+                {
+                    cleanup.Stop();
+                    cleanup.Dispose();
+                    try { popup.Dispose(); } catch { }
+                    ApplyZOrder();
+                };
+                cleanup.Start();
+            };
             float s = TotalScale;
             Point origin = PointToScreen(new Point((int)(18 * s), (int)(44 * s)));
             Rectangle wa = Screen.FromControl(this).WorkingArea;
