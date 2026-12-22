@@ -1468,23 +1468,8 @@ namespace QingyuWeatherDesktop
 
         private bool TryGeocodeCity(string city, out double lat, out double lon)
         {
-            lat = 0;
-            lon = 0;
-            try
-            {
-                string url = "https://geocoding-api.open-meteo.com/v1/search?name=" +
-                    Uri.EscapeDataString(city) + "&count=1&language=zh&format=json";
-                string json = DownloadString(url);
-                Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
-                object[] results = root != null && root.ContainsKey("results") ? root["results"] as object[] : null;
-                if (results == null || results.Length == 0) return false;
-                Dictionary<string, object> first = results[0] as Dictionary<string, object>;
-                if (first == null || !first.ContainsKey("latitude") || !first.ContainsKey("longitude")) return false;
-                lat = Convert.ToDouble(first["latitude"], CultureInfo.InvariantCulture);
-                lon = Convert.ToDouble(first["longitude"], CultureInfo.InvariantCulture);
-                return !double.IsNaN(lat) && !double.IsNaN(lon);
-            }
-            catch { return false; }
+            string ignored;
+            return TrySearchCity(city, out ignored, out lat, out lon);
         }
 
         private static string GetJsonString(Dictionary<string, object> dict, string key)
