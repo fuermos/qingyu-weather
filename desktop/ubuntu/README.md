@@ -1,0 +1,107 @@
+# Ubuntu / GNOME Shell 桌面组件
+
+适用：**Ubuntu 24.04 及更新版本**（GNOME Shell 45–50，X11 / Wayland 均可）。Ubuntu 22.04（GNOME 42）不支持 ES Module 扩展，请升级系统或使用 Windows/macOS 版本。
+
+## 功能
+
+- 当前天气：温度、体感、天气现象、湿度、最高/最低、风向风速、空气质量 US AQI
+- **6 小时逐小时预报**（含降水概率 ≥20% 提示）
+- 未来 3 天天气
+- 城市切换（预置 8 个国内城市，可在配置文件添加/修改）
+- 右上角按钮：`文` 切换字体、`Aa` 调整字号（4 档）、`◐` 切换主题（11 套）、`↻` 手动刷新
+- 11 套主题：深色玻璃、浅色卡片、暖阳橘、深海蓝、极简灰、赛博霓虹、林境冒险、精灵乐园、史诗符文、粉彩少女、国风青瓷
+- 3 种字体：系统默认、思源黑体（Noto Sans SC）、霞鹜文楷（LXGW WenKai），均为 SIL OFL 开源字体
+- 拖动卡片空白处移动位置，位置和设置自动保存
+- 每 30 分钟自动刷新（可在配置改 30/60/120 分钟）；断网自动使用上次缓存
+- 轻量：纯 GNOME Shell 扩展，无后台服务、无广告、无追踪
+
+数据源：Open-Meteo（CC BY 4.0），空气质量和天气数据均来自 Open-Meteo 开放接口。
+
+## 下载安装包（无需克隆仓库）
+
+下载统一 Release `v1.10.0`（与 Android 同一 Release）中的 `qingyu-weather-desktop-ubuntu-v1.10.0.zip`，解压后执行：
+
+```bash
+bash install.sh
+```
+
+包内已包含扩展、思源黑体 / 霞鹜文楷字体与许可、`install.sh`、`upgrade.sh`。安装位置与配置同下文，配置不会因升级丢失。
+
+### 一键升级
+
+解压新包后执行 `bash upgrade.sh`（或在仓库中执行 `bash desktop/ubuntu/upgrade.sh`）：脚本从 GitHub Releases 查找最新的统一 `v*` 版本（兼容旧 `desktop-v*`）中带 `ubuntu` 的 zip 包，下载校验后自动重装扩展；若 GNOME 未加载新版本，注销并重新登录即可。
+
+打包脚本 `desktop/ubuntu/package.sh` 默认读取仓库根目录 `VERSION` 作为版本号（也可用参数覆盖），产物为 `desktop/ubuntu/dist/qingyu-weather-desktop-ubuntu-v<VERSION>.zip`。
+
+## 从仓库安装
+
+```bash
+# 在仓库根目录执行
+bash desktop/ubuntu/install.sh
+```
+
+脚本会：
+
+1. 复制扩展到 `~/.local/share/gnome-shell/extensions/qingyu-weather@fuermos/`
+2. 将仓库内开源字体复制到 `~/.local/share/fonts/qingyu-weather/` 并刷新字体缓存
+3. 尝试启用扩展
+
+Wayland 会话首次安装后需要**注销重新登录**，再执行：
+
+```bash
+gnome-extensions enable qingyu-weather@fuermos
+```
+
+调整/重启：
+
+```bash
+gnome-extensions disable qingyu-weather@fuermos
+gnome-extensions enable qingyu-weather@fuermos
+```
+
+> 需要系统已有 `gnome-shell`、`gnome-extensions`；Ubuntu 24.04 默认满足。X11 会话可直接 Alt+F2 输入 `r` 重启 Shell。
+
+## 配置文件
+
+首次运行自动生成：
+
+```
+~/.config/qingyu-weather-desktop/config.json
+```
+
+```json
+{
+  "cityIndex": 0,
+  "skin": 0,
+  "size": 1,
+  "font": 0,
+  "refreshMinutes": 30,
+  "x": null,
+  "y": null,
+  "cities": [
+    { "name": "长沙", "lat": 28.23, "lon": 112.94 }
+  ]
+}
+```
+
+- `cities`：可自行增减城市（名称、纬度、经度）；点击左上角城市名会按列表顺序循环切换
+- `skin`：0–10，对应 11 套主题；`size`：0–3（小/标准/大/特大）；`font`：0–2（系统/思源黑体/霞鹜文楷）
+- `x` / `y`：拖动后自动保存，删除这两个键（设为 `null`）可恢复默认右上角位置
+- 手动改完配置后禁用再启用扩展生效
+
+## 目录
+
+```
+desktop/ubuntu/
+├── install.sh
+└── qingyu-weather@fuermos/
+    ├── metadata.json
+    ├── extension.js
+    └── stylesheet.css
+```
+
+## 许可
+
+- 代码：MIT
+- 内置字体：Noto Sans SC、LXGW WenKai，SIL OFL 1.1（许可文本位于 `app/src/main/assets/licenses/`）
+- 数据：Open-Meteo，CC BY 4.0

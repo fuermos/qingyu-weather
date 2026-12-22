@@ -1,0 +1,76 @@
+name: Release Desktop Assets
+
+# 统一发布流程：每次发版只打一个 vX.Y.Z tag，Android APK 与三平台桌面组件资产放在同一个 Release。
+# 本文件是模板：仓库 Token 无 workflow 权限时，请在 GitHub 网页端把它复制到
+# .github/workflows/release-desktop-assets.yml（详见 desktop/ci/README.md）。
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要上传资产的 Release tag（如 v1.10.0）'
+        required: true
+        default: 'v1.10.0'
+
+permissions:
+  contents: write
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve version and tag
+        id: meta
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Package Ubuntu zip
+        run: bash desktop/ubuntu/package.sh "${{ steps.meta.outputs.version }}"
+      - name: Upload Ubuntu asset to unified release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "晴屿天气 v${TAG#v}" \
+              --notes "Android 与 Windows / Ubuntu / macOS 统一发布。"
+          gh release upload "$TAG" "desktop/ubuntu/dist/qingyu-weather-desktop-ubuntu-v${VERSION}.zip" --clobber
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve version and tag
+        id: meta
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Build macOS app and zip
+        run: bash desktop/macos/build.sh
+      - name: Upload macOS asset to unified release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "晴屿天气 v${TAG#v}" \
+              --notes "Android 与 Windows / Ubuntu / macOS 统一发布。"
+          gh release upload "$TAG" "desktop/macos/dist/qingyu-weather-desktop-macos-v${VERSION}.zip" --clobber

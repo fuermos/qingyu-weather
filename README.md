@@ -4,10 +4,12 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.9.1`（versionCode 17）
+- 当前版本：`v1.10.0`（全平台统一版本，Android versionCode = 11000；版本号唯一来源为根目录 [`VERSION`](VERSION)）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
+
+> v1.10.0：**全平台统一版本与统一 Release**——`desktop` 分支合并进 `main`，Android 与 Windows / Ubuntu / macOS 桌面组件共用根目录 `VERSION`，每次发版只打一个 `vX.Y.Z` tag，所有平台安装包都发布在同一个 GitHub Release；桌面端更新源改为扫描统一的 `v*` Release（仍兼容旧的 `desktop-v*`）。Android 版本号随 `VERSION` 自动生成（`major*10000+minor*100+patch`），Windows exe 通过程序集版本注入，Ubuntu / macOS 构建脚本读取 `VERSION`；macOS 预编译包由 GitHub Actions 模板在同 tag 下自动上传（需在网页端启用一次工作流模板）。
 
 > v1.9.1：提醒通知支持**过期自动撤下**——每次天气刷新或修改提醒设置后，不再命中的气象预警、降雨/降雪提醒、天气突变提醒会按渠道与城市自动撤回，关闭对应开关也会立即清掉旧通知，不影响天气闹钟与地震速报。**大字号回归修复**：系统字体放大 + App 特大字号时设置页皮肤卡片自动改为单列；桌面组件文字不再叠加系统字体缩放（仅跟随 App 内「组件字体大小」，上限 120%），预览与桌面一致，避免组件文字重叠/裁切。
 
@@ -61,6 +63,21 @@
 - 配色与名称均为原创，不使用「塞尔达 / 宝可梦 / 魔兽世界」等 IP 名称、角色、标志或受版权保护素材。
 - 皮肤选择持久化在 `app_settings` 的 `app_skin`，旧版 `theme_mode` 自动映射为深色玻璃 / 浅色卡片 / 跟随系统；同时继续写入旧 key，便于回退版本。
 - 当前皮肤扩展范围为 App 界面；桌面小组件仍保留既有 5 套配色 + 跟随系统，可在组件面板中预览。
+
+### 桌面组件（Windows / Ubuntu / macOS，同一 Release）
+
+桌面端与 Android 共用同一套设计语言、Open-Meteo 数据源与 SIL OFL 字体，源码位于 `desktop/`（已合并入 `main`），与 Android **同版本号、同 Release** 发布：
+
+| 平台 | Release 资产 | 说明 |
+| --- | --- | --- |
+| Android 8.0+ | `qingyu-weather-v<VERSION>.apk` | 主应用，应用内检查更新读取最新 Release 的 APK |
+| Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe` | 单文件 exe，托盘「检查更新」自动替换升级 |
+| Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip` | GNOME 扩展 + 内置字体 + `install.sh` / `upgrade.sh` |
+| macOS 12+ | `qingyu-weather-desktop-macos-v<VERSION>.zip` | 由 GitHub Actions macOS 运行器编译并上传到同一 Release |
+
+- 发版流程：只改根目录 `VERSION` → 构建各平台安装包 → 打 `v<VERSION>` tag → 创建同名 Release 并上传资产；桌面端升级器与 Android 更新器都会自动找到该版本。
+- macOS 预编译 zip 仍依赖 GitHub Actions：需在 GitHub 网页端把 `desktop/ci/desktop-release.yml` 复制到 `.github/workflows/release-desktop-assets.yml` 一次（本机 Token 无 workflow 权限），之后每次推送 `v*` tag 或手动触发工作流都会自动把 macOS / Ubuntu 资产补进同一个 Release。
+- 详细说明见 [`desktop/README.md`](desktop/README.md)。
 
 ### 时区与时间显示
 
@@ -205,6 +222,8 @@ app/src/main/java/com/qingyu/weather
 ├── notify/NotificationHelper.kt # 预警与降雨通知、去重、权限工具
 ├── update/                      # GitHub Release 检查、APK 下载与安装
 └── work/                        # WeatherRefresh.kt（定时刷新/开机广播）、EarthquakeWork.kt（USGS 15 分钟轮询）
+desktop/                         # 桌面组件（Windows C# / Ubuntu GNOME 扩展 / macOS Swift）+ 统一发布 Actions 模板
+VERSION                          # 全平台唯一版本号（x.y.z）
 ```
 
 ## 本地构建
@@ -226,7 +245,8 @@ sdk.dir=/path/to/android-sdk
 - Wrapper 默认从腾讯云镜像下载 Gradle 8.14.3；如网络环境不同，可改 `gradle/wrapper/gradle-wrapper.properties`。
 - `settings.gradle.kts` 配置了阿里云 Maven 镜像 + google()/mavenCentral()，国内网络可直接解析依赖。
 - 构建系统为 Windows 且挂载了慢速网络盘时，可加 `--no-watch-fs` 关闭 Gradle 文件系统监听。
-- 发布到 GitHub Release 的 APK 命名示例：`qingyu-weather-v1.9.1.apk`。
+- 发版前更新根目录 `VERSION`（如 `1.10.0`），Android `versionName/versionCode`、Windows exe 版本、Ubuntu/macOS 包名都会自动同步。
+- 统一 Release 资产命名：`qingyu-weather-v<VERSION>.apk`、`qingyu-weather-desktop-win-x64-v<VERSION>.exe`、`qingyu-weather-desktop-ubuntu-v<VERSION>.zip`、`qingyu-weather-desktop-macos-v<VERSION>.zip`。
 - 说明：为保证字体授权链路清晰，三款开源字体直接内置官方原版文件（未做裁剪或改名），因此 APK 体积会比 v1.2.0 大约增加 15 MB。
 
 ## 协议与第三方依赖

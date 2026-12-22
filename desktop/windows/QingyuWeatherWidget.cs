@@ -1,0 +1,2170 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Net.Cache;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Win32;
+using Microsoft.VisualBasic;
+
+namespace QingyuWeatherDesktop
+{
+    public class CityConfig
+    {
+        public string name = "长沙";
+        public double lat = 28.23;
+        public double lon = 112.94;
+
+        public CityConfig() { }
+        public CityConfig(string n, double la, double lo) { name = n; lat = la; lon = lo; }
+    }
+
+    public class AppConfig
+    {
+        public List<CityConfig> cities = new List<CityConfig>();
+        public int cityIndex = 0;
+        public int skinIndex = 0;
+        public int fontIndex = 0;
+        public int sizeIndex = 1;
+        public int x = 0;
+        public int y = 0;
+        public bool hasPosition = false;
+        public bool alwaysOnTop = false;
+        public int refreshMinutes = 30;
+        public string lastUpdateCheck = "";
+    }
+
+    public class UpdateInfo
+    {
+        public string version;
+        public string downloadUrl;
+        public long size;
+        public string notes;
+    }
+
+    public class CacheFile
+    {
+        public string cityName;
+        public double lat;
+        public double lon;
+        public string weatherJson;
+        public string airJson;
+        public long savedAt;
+    }
+
+    public class HourPoint
+    {
+        public string label;
+        public int temp;
+        public int code;
+        public int precipProb;
+        public bool night;
+    }
+
+    public class DayPoint
+    {
+        public string weekday;
+        public string dateLabel;
+        public int code;
+        public int high;
+        public int low;
+        public int precipProb;
+    }
+
+    public class WeatherSnapshot
+    {
+        public string cityName;
+        public double lat;
+        public double lon;
+        public DateTime fetchedAt;
+        public double currentTemp;
+        public double feelsLike;
+        public int humidity;
+        public int code;
+        public bool isDay;
+        public double windSpeed;
+        public double windDeg;
+        public string currentTime;
+        public int? aqi;
+        public List<HourPoint> hourly = new List<HourPoint>();
+        public List<DayPoint> daily = new List<DayPoint>();
+
+        public string updatedText
+        {
+            get
+            {
+                if (!string.IsNullOrEmpty(currentTime) && currentTime.Length >= 16)
+                    return currentTime.Substring(11, 5);
+                return fetchedAt.ToString("HH:mm");
+            }
+        }
+
+        public string dateText
+        {
+            get
+            {
+                if (!string.IsNullOrEmpty(currentTime) && currentTime.Length >= 10)
+                {
+                    DateTime dt;
+                    if (DateTime.TryParseExact(currentTime.Substring(0, 10), "yyyy-MM-dd",
+                        CultureInfo.InvariantCulture, DateTimeStyles.None, out dt))
+                    {
+                        return string.Format("{0}月{1}日 {2}", dt.Month, dt.Day, WeekdayCn(dt.DayOfWeek));
+                    }
+                }
+                return WeekdayCn(fetchedAt.DayOfWeek);
+            }
+        }
+
+        public static string WeekdayCn(DayOfWeek d)
+        {
+            switch (d)
+            {
+                case DayOfWeek.Monday: return "周一";
+                case DayOfWeek.Tuesday: return "周二";
+                case DayOfWeek.Wednesday: return "周三";
+                case DayOfWeek.Thursday: return "周四";
+                case DayOfWeek.Friday: return "周五";
+                case DayOfWeek.Saturday: return "周六";
+                default: return "周日";
+            }
+        }
+    }
+
+    public static class WmoWeather
+    {
+        public static string Text(int code)
+        {
+            switch (code)
+            {
+                case 0: return "晴";
+                case 1: return "晴间多云";
+                case 2: return "多云";
+                case 3: return "阴";
+                case 45: return "雾";
+                case 48: return "雾凇";
+                case 51: return "小毛毛雨";
+                case 53: return "毛毛雨";
+                case 55: return "浓毛毛雨";
+                case 56: return "冻毛毛雨";
+                case 57: return "强冻毛毛雨";
+                case 61: return "小雨";
+                case 63: return "中雨";
+                case 65: return "大雨";
+                case 66: return "冻雨";
+                case 67: return "强冻雨";
+                case 71: return "小雪";
+                case 73: return "中雪";
+                case 75: return "大雪";
+                case 77: return "雪粒";
+                case 80: return "阵雨";
+                case 81: return "强阵雨";
+                case 82: return "暴雨";
+                case 85: return "阵雪";
+                case 86: return "强阵雪";
+                case 95: return "雷阵雨";
+                case 96: return "雷暴伴冰雹";
+                case 99: return "强雷暴伴冰雹";
+                default: return "多云";
+            }
+        }
+
+        // clear / partly / cloudy / fog / rain / snow / thunder
+        public static string Category(int code)
+        {
+            if (code == 0) return "clear";
+            if (code == 1 || code == 2) return "partly";
+            if (code == 3) return "cloudy";
+            if (code == 45 || code == 48) return "fog";
+            if (code == 51 || code == 53 || code == 55 || code == 56 || code == 57 ||
+                code == 61 || code == 63 || code == 65 || code == 66 || code == 67 ||
+                code == 80 || code == 81 || code == 82) return "rain";
+            if (code == 71 || code == 73 || code == 75 || code == 77 || code == 85 || code == 86) return "snow";
+            if (code == 95 || code == 96 || code == 99) return "thunder";
+            return "cloudy";
+        }
+
+        public static string AqiCategory(int aqi)
+        {
+            if (aqi <= 50) return "优";
+            if (aqi <= 100) return "良";
+            if (aqi <= 150) return "轻度污染";
+            if (aqi <= 200) return "中度污染";
+            if (aqi <= 300) return "重度污染";
+            return "严重污染";
+        }
+
+        public static string WindDir(double deg)
+        {
+            double d = ((deg % 360) + 360) % 360;
+            if (d >= 337.5 || d < 22.5) return "北风";
+            if (d < 67.5) return "东北风";
+            if (d < 112.5) return "东风";
+            if (d < 157.5) return "东南风";
+            if (d < 202.5) return "南风";
+            if (d < 247.5) return "西南风";
+            if (d < 292.5) return "西风";
+            return "西北风";
+        }
+
+        public static int WindLevel(double kmh)
+        {
+            if (kmh < 1) return 0;
+            if (kmh < 6) return 1;
+            if (kmh < 12) return 2;
+            if (kmh < 20) return 3;
+            if (kmh < 29) return 4;
+            if (kmh < 39) return 5;
+            if (kmh < 50) return 6;
+            if (kmh < 62) return 7;
+            if (kmh < 75) return 8;
+            if (kmh < 89) return 9;
+            if (kmh < 103) return 10;
+            if (kmh < 118) return 11;
+            return 12;
+        }
+    }
+
+    public static class WeatherParser
+    {
+        private static readonly JavaScriptSerializer Ser = new JavaScriptSerializer();
+
+        private static Dictionary<string, object> Obj(object o)
+        {
+            return o as Dictionary<string, object>;
+        }
+
+        private static object[] Arr(object o)
+        {
+            return o as object[];
+        }
+
+        private static double Dbl(object o, double fallback)
+        {
+            if (o == null) return fallback;
+            try { return Convert.ToDouble(o, CultureInfo.InvariantCulture); }
+            catch { return fallback; }
+        }
+
+        private static int Int(object o, int fallback)
+        {
+            if (o == null) return fallback;
+            try { return (int)Math.Round(Convert.ToDouble(o, CultureInfo.InvariantCulture)); }
+            catch { return fallback; }
+        }
+
+        private static string Str(object o, string fallback)
+        {
+            if (o == null) return fallback;
+            return Convert.ToString(o, CultureInfo.InvariantCulture);
+        }
+
+        public static WeatherSnapshot Parse(CityConfig city, string weatherJson, string airJson)
+        {
+            Dictionary<string, object> root = Obj(Ser.DeserializeObject(weatherJson));
+            if (root == null) throw new Exception("天气数据为空");
+            Dictionary<string, object> cur = Obj(root.ContainsKey("current") ? root["current"] : null);
+            if (cur == null) throw new Exception("天气数据缺少 current");
+
+            WeatherSnapshot s = new WeatherSnapshot();
+            s.cityName = city.name;
+            s.lat = city.lat;
+            s.lon = city.lon;
+            s.fetchedAt = DateTime.Now;
+            s.currentTemp = Dbl(cur.ContainsKey("temperature_2m") ? cur["temperature_2m"] : null, 0);
+            s.feelsLike = Dbl(cur.ContainsKey("apparent_temperature") ? cur["apparent_temperature"] : null, s.currentTemp);
+            s.humidity = Int(cur.ContainsKey("relative_humidity_2m") ? cur["relative_humidity_2m"] : null, 0);
+            s.code = Int(cur.ContainsKey("weather_code") ? cur["weather_code"] : null, 0);
+            s.isDay = Int(cur.ContainsKey("is_day") ? cur["is_day"] : null, 1) == 1;
+            s.windSpeed = Dbl(cur.ContainsKey("wind_speed_10m") ? cur["wind_speed_10m"] : null, 0);
+            s.windDeg = Dbl(cur.ContainsKey("wind_direction_10m") ? cur["wind_direction_10m"] : null, 0);
+            s.currentTime = Str(cur.ContainsKey("time") ? cur["time"] : null, "");
+
+            Dictionary<string, object> hourly = Obj(root.ContainsKey("hourly") ? root["hourly"] : null);
+            if (hourly != null)
+            {
+                object[] times = Arr(hourly.ContainsKey("time") ? hourly["time"] : null);
+                object[] temps = Arr(hourly.ContainsKey("temperature_2m") ? hourly["temperature_2m"] : null);
+                object[] codes = Arr(hourly.ContainsKey("weather_code") ? hourly["weather_code"] : null);
+                object[] probs = Arr(hourly.ContainsKey("precipitation_probability") ? hourly["precipitation_probability"] : null);
+                if (times != null)
+                {
+                    string prefix = s.currentTime.Length >= 13 ? s.currentTime.Substring(0, 13) : "";
+                    int start = -1;
+                    for (int i = 0; i < times.Length; i++)
+                    {
+                        string t = Str(times[i], "");
+                        if (t.Length >= 13 && t.Substring(0, 13) == prefix) { start = i; break; }
+                    }
+                    if (start < 0) start = 0;
+                    for (int k = 0; k < 6 && start + k < times.Length; k++)
+                    {
+                        int idx = start + k;
+                        string t = Str(times[idx], "");
+                        int hour = 0;
+                        if (t.Length >= 13) int.TryParse(t.Substring(11, 2), out hour);
+                        HourPoint p = new HourPoint();
+                        p.label = k == 0 ? "现在" : string.Format("{0}时", hour);
+                        p.temp = temps != null && idx < temps.Length ? Int(temps[idx], 0) : 0;
+                        p.code = codes != null && idx < codes.Length ? Int(codes[idx], 0) : 0;
+                        p.precipProb = probs != null && idx < probs.Length ? Int(probs[idx], 0) : 0;
+                        p.night = hour < 6 || hour >= 18;
+                        s.hourly.Add(p);
+                    }
+                }
+            }
+
+            Dictionary<string, object> daily = Obj(root.ContainsKey("daily") ? root["daily"] : null);
+            if (daily != null)
+            {
+                object[] times = Arr(daily.ContainsKey("time") ? daily["time"] : null);
+                object[] codes = Arr(daily.ContainsKey("weather_code") ? daily["weather_code"] : null);
+                object[] highs = Arr(daily.ContainsKey("temperature_2m_max") ? daily["temperature_2m_max"] : null);
+                object[] lows = Arr(daily.ContainsKey("temperature_2m_min") ? daily["temperature_2m_min"] : null);
+                object[] probs = Arr(daily.ContainsKey("precipitation_probability_max") ? daily["precipitation_probability_max"] : null);
+                if (times != null)
+                {
+                    for (int i = 0; i < 3 && i < times.Length; i++)
+                    {
+                        string t = Str(times[i], "");
+                        DayPoint d = new DayPoint();
+                        DateTime dt;
+                        if (DateTime.TryParseExact(t, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out dt))
+                        {
+                            d.dateLabel = string.Format("{0}/{1}", dt.Month, dt.Day);
+                            if (i == 0) d.weekday = "今天";
+                            else if (i == 1) d.weekday = "明天";
+                            else d.weekday = "后天";
+                        }
+                        else
+                        {
+                            d.dateLabel = t;
+                            d.weekday = i == 0 ? "今天" : (i == 1 ? "明天" : "后天");
+                        }
+                        d.code = codes != null && i < codes.Length ? Int(codes[i], 0) : 0;
+                        d.high = highs != null && i < highs.Length ? Int(highs[i], 0) : 0;
+                        d.low = lows != null && i < lows.Length ? Int(lows[i], 0) : 0;
+                        d.precipProb = probs != null && i < probs.Length ? Int(probs[i], 0) : 0;
+                        s.daily.Add(d);
+                    }
+                }
+            }
+
+            if (!string.IsNullOrEmpty(airJson))
+            {
+                try
+                {
+                    Dictionary<string, object> airRoot = Obj(Ser.DeserializeObject(airJson));
+                    Dictionary<string, object> airCur = airRoot != null ? Obj(airRoot.ContainsKey("current") ? airRoot["current"] : null) : null;
+                    if (airCur != null && airCur.ContainsKey("us_aqi") && airCur["us_aqi"] != null)
+                        s.aqi = Int(airCur["us_aqi"], 0);
+                }
+                catch { }
+            }
+            return s;
+        }
+    }
+
+    public class ButtonHit
+    {
+        public string id;
+        public RectangleF rect;
+        public ButtonHit(string i, RectangleF r) { id = i; rect = r; }
+    }
+
+    public class Skin
+    {
+        public string name;
+        public Color bgTop;
+        public Color bgBottom;
+        public Color border;
+        public Color primary;
+        public Color secondary;
+        public Color accent;
+        public Color accentText;
+        public Color panelBg;
+        public Color buttonBg;
+        public Color buttonHover;
+        public Color shadow;
+        public string pattern = "none";
+        public Color patternColor;
+
+        public static Color C(int a, int r, int g, int b) { return Color.FromArgb(a, r, g, b); }
+
+        public static Skin[] All()
+        {
+            return new Skin[]
+            {
+                new Skin { name = "深色玻璃", bgTop = C(244, 24, 32, 48), bgBottom = C(242, 18, 26, 40), border = C(40, 255, 255, 255), primary = C(255, 255, 255, 255), secondary = C(190, 204, 224, 240), accent = C(255, 112, 178, 255), accentText = C(255, 12, 24, 42), panelBg = C(22, 255, 255, 255), buttonBg = C(26, 255, 255, 255), buttonHover = C(46, 255, 255, 255), shadow = C(48, 0, 0, 0) },
+                new Skin { name = "浅色卡片", bgTop = C(248, 252, 254, 255), bgBottom = C(242, 246, 251, 255), border = C(38, 24, 44, 74), primary = C(255, 24, 38, 60), secondary = C(255, 92, 110, 134), accent = C(255, 62, 124, 255), accentText = C(255, 255, 255, 255), panelBg = C(18, 20, 50, 100), buttonBg = C(20, 20, 50, 100), buttonHover = C(38, 20, 50, 100), shadow = C(38, 15, 30, 60) },
+                new Skin { name = "暖阳橘", bgTop = C(248, 255, 246, 230), bgBottom = C(248, 252, 232, 208), border = C(48, 196, 124, 40), primary = C(255, 82, 46, 18), secondary = C(255, 140, 100, 64), accent = C(255, 240, 138, 45), accentText = C(255, 255, 255, 255), panelBg = C(26, 240, 138, 45), buttonBg = C(32, 240, 138, 45), buttonHover = C(52, 240, 138, 45), shadow = C(40, 90, 50, 10) },
+                new Skin { name = "深海蓝", bgTop = C(244, 16, 46, 90), bgBottom = C(244, 10, 32, 68), border = C(60, 118, 178, 255), primary = C(255, 255, 255, 255), secondary = C(196, 216, 244, 236), accent = C(255, 88, 168, 255), accentText = C(255, 255, 255, 255), panelBg = C(26, 255, 255, 255), buttonBg = C(30, 255, 255, 255), buttonHover = C(52, 255, 255, 255), shadow = C(52, 0, 14, 42) },
+                new Skin { name = "极简灰", bgTop = C(244, 242, 244, 248), bgBottom = C(244, 232, 235, 241), border = C(34, 70, 80, 96), primary = C(255, 34, 40, 48), secondary = C(255, 104, 112, 124), accent = C(255, 76, 92, 114), accentText = C(255, 255, 255, 255), panelBg = C(18, 70, 80, 96), buttonBg = C(22, 70, 80, 96), buttonHover = C(40, 70, 80, 96), shadow = C(36, 20, 25, 35) },
+                new Skin { name = "赛博霓虹", bgTop = C(248, 16, 10, 40), bgBottom = C(248, 58, 10, 80), border = C(150, 70, 235, 255), primary = C(255, 255, 255, 255), secondary = C(205, 215, 255, 240), accent = C(255, 72, 240, 255), accentText = C(255, 8, 12, 34), panelBg = C(28, 90, 235, 255), buttonBg = C(34, 255, 255, 255), buttonHover = C(56, 120, 235, 255), shadow = C(70, 0, 0, 0), pattern = "grid", patternColor = C(52, 72, 235, 255) },
+                new Skin { name = "林境冒险", bgTop = C(246, 12, 42, 34), bgBottom = C(246, 22, 66, 44), border = C(140, 206, 176, 104), primary = C(255, 246, 250, 236), secondary = C(255, 190, 218, 192), accent = C(255, 244, 202, 96), accentText = C(255, 28, 42, 22), panelBg = C(24, 255, 255, 255), buttonBg = C(28, 255, 255, 255), buttonHover = C(48, 255, 255, 255), shadow = C(56, 0, 12, 8), pattern = "orbs", patternColor = C(48, 246, 210, 120) },
+                new Skin { name = "精灵乐园", bgTop = C(250, 198, 232, 255), bgBottom = C(250, 255, 244, 210), border = C(200, 255, 255, 255), primary = C(255, 26, 54, 96), secondary = C(255, 76, 102, 140), accent = C(255, 255, 92, 108), accentText = C(255, 255, 255, 255), panelBg = C(120, 255, 255, 255), buttonBg = C(100, 255, 255, 255), buttonHover = C(170, 255, 255, 255), shadow = C(40, 40, 70, 100), pattern = "dots", patternColor = C(120, 255, 255, 255) },
+                new Skin { name = "史诗符文", bgTop = C(250, 32, 24, 20), bgBottom = C(250, 62, 36, 18), border = C(145, 214, 166, 84), primary = C(255, 252, 240, 214), secondary = C(255, 206, 174, 128), accent = C(255, 255, 176, 72), accentText = C(255, 38, 20, 8), panelBg = C(22, 255, 200, 120), buttonBg = C(26, 255, 220, 160), buttonHover = C(48, 255, 200, 120), shadow = C(66, 0, 0, 0), pattern = "runes", patternColor = C(58, 255, 190, 90) },
+                new Skin { name = "粉彩少女", bgTop = C(250, 255, 226, 242), bgBottom = C(250, 238, 226, 255), border = C(190, 255, 255, 255), primary = C(255, 92, 52, 94), secondary = C(255, 138, 102, 148), accent = C(255, 255, 100, 170), accentText = C(255, 255, 255, 255), panelBg = C(126, 255, 255, 255), buttonBg = C(110, 255, 255, 255), buttonHover = C(180, 255, 255, 255), shadow = C(42, 100, 60, 110), pattern = "bubbles", patternColor = C(100, 255, 170, 220) },
+                new Skin { name = "国风青瓷", bgTop = C(250, 247, 242, 228), bgBottom = C(250, 226, 236, 224), border = C(110, 120, 152, 132), primary = C(255, 42, 46, 40), secondary = C(255, 104, 110, 96), accent = C(255, 60, 128, 108), accentText = C(255, 255, 255, 255), panelBg = C(22, 60, 110, 92), buttonBg = C(22, 60, 110, 92), buttonHover = C(44, 60, 110, 92), shadow = C(42, 40, 60, 40), pattern = "ink", patternColor = C(60, 70, 104, 90) }
+            };
+        }
+    }
+
+    public class WebClientEx : WebClient
+    {
+        public int TimeoutMs = 15000;
+
+        protected override WebRequest GetWebRequest(Uri address)
+        {
+            WebRequest req = base.GetWebRequest(address);
+            req.Timeout = TimeoutMs;
+            HttpWebRequest http = req as HttpWebRequest;
+            if (http != null)
+            {
+                http.ReadWriteTimeout = TimeoutMs;
+                http.CachePolicy = new HttpRequestCachePolicy(HttpRequestCacheLevel.NoCacheNoStore);
+            }
+            return req;
+        }
+    }
+
+    public class WidgetForm : Form
+    {
+        // 版本号统一来自仓库根目录 VERSION，由 build.ps1 生成 AssemblyVersion.g.cs 注入，避免多处手改不同步。
+        private static readonly string AppVersion = typeof(WidgetForm).Assembly.GetName().Version.ToString(3);
+        private const string ReleasesApiUrl = "https://api.github.com/repos/fuermos/qingyu-weather/releases?per_page=30";
+        private const float LW = 440f;
+        private const float LH = 312f;
+        private const float CW = 432f;
+        private const float CH = 304f;
+
+        private const int WM_NCHITTEST = 0x0084;
+        private const int HWND_BOTTOM = 1;
+        private const int HWND_TOPMOST = -1;
+        private const int HWND_NOTOPMOST = -2;
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOMOVE = 0x0002;
+        private const uint SWP_NOACTIVATE = 0x0010;
+        private const int WS_EX_LAYERED = 0x00080000;
+        private const int WS_EX_TOOLWINDOW = 0x00000080;
+        private const int WS_EX_NOACTIVATE = 0x08000000;
+        private const byte AC_SRC_OVER = 0;
+        private const byte AC_SRC_ALPHA = 1;
+        private const int ULW_ALPHA = 2;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT { public int X; public int Y; public POINT(int x, int y) { X = x; Y = y; } }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SIZE { public int cx; public int cy; public SIZE(int x, int y) { cx = x; cy = y; } }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        private struct BLENDFUNCTION
+        {
+            public byte BlendOp;
+            public byte BlendFlags;
+            public byte SourceConstantAlpha;
+            public byte AlphaFormat;
+        }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, IntPtr pptDst, ref SIZE psize,
+            IntPtr hdcSrc, ref POINT pptSrc, int crKey, ref BLENDFUNCTION pblend, int dwFlags);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetWindowPos(IntPtr hWnd, int hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetDC(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateCompatibleDC(IntPtr hDC);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteDC(IntPtr hdc);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr SelectObject(IntPtr hDC, IntPtr hObject);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDPIAware();
+
+        private readonly string configDir;
+        private readonly string configPath;
+        private readonly string cacheDir;
+        private readonly JavaScriptSerializer serializer = new JavaScriptSerializer();
+        private readonly Skin[] skins = Skin.All();
+        private readonly float[] sizeScales = new float[] { 0.9f, 1.0f, 1.10f, 1.20f };
+        private readonly string[] sizeNames = new string[] { "小", "标准", "大", "特大" };
+        private readonly string[] fontNames = new string[] { "系统默认", "思源黑体", "霞鹜文楷" };
+
+        private AppConfig config;
+        private WeatherSnapshot snapshot;
+        private bool loading;
+        private string errorMessage;
+        private int requestSerial;
+        private string hoverId = "";
+        private string pressedId = "";
+        private bool dragging;
+        private Point dragOffset;
+        private Point dragStartMouse;
+        private int dragStartLeft;
+        private int dragStartTop;
+        private bool movedDuringDrag;
+
+        private float dpiScale = 1f;
+        private int pixelW = 440;
+        private int pixelH = 296;
+        private float angle = 0f;
+        private readonly List<ButtonHit> buttons = new List<ButtonHit>();
+
+        private System.Windows.Forms.Timer refreshTimer;
+        private System.Windows.Forms.Timer animTimer;
+        private System.Windows.Forms.Timer toastTimer;
+        private DateTime skinToastUntil = DateTime.MinValue;
+        private string skinToastName = "";
+        private ContextMenuStrip menu;
+        private NotifyIcon tray;
+        private Icon trayIconObj;
+        private Bitmap trayBitmap;
+        private bool checkingUpdate;
+        private System.Windows.Forms.Timer updateTimer;
+
+        private PrivateFontCollection pfcNoto;
+        private PrivateFontCollection pfcWenKai;
+        private readonly List<IntPtr> fontMemory = new List<IntPtr>();
+        private FontFamily systemFamily;
+        private FontFamily notoFamily;
+        private FontFamily wenkaiFamily;
+
+        private static readonly Color ColorRain = Color.FromArgb(255, 112, 186, 255);
+        private static readonly Color ColorSnow = Color.FromArgb(255, 226, 242, 255);
+        private static readonly Color ColorSun = Color.FromArgb(255, 255, 196, 74);
+        private static readonly Color ColorMoon = Color.FromArgb(255, 244, 240, 214);
+        private static readonly Color ColorBolt = Color.FromArgb(255, 255, 210, 74);
+
+        public WidgetForm()
+        {
+            configDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "QingyuWeatherDesktop");
+            configPath = Path.Combine(configDir, "config.json");
+            cacheDir = Path.Combine(configDir, "cache");
+            Directory.CreateDirectory(configDir);
+            Directory.CreateDirectory(cacheDir);
+
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Text = "晴屿天气桌面组件";
+            AutoScaleMode = AutoScaleMode.None;
+            DoubleBuffered = true;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            AllowDrop = false;
+
+            try
+            {
+                using (Graphics g = Graphics.FromHwnd(IntPtr.Zero))
+                {
+                    dpiScale = Math.Max(1f, g.DpiX / 96f);
+                }
+            }
+            catch { dpiScale = 1f; }
+
+            LoadConfig();
+            LoadEmbeddedFonts();
+            BuildTrayIcon();
+            BuildMenu();
+            LoadCachedWeather();
+
+            refreshTimer = new System.Windows.Forms.Timer();
+            refreshTimer.Interval = Math.Max(5, config.refreshMinutes) * 60 * 1000;
+            refreshTimer.Tick += delegate { RefreshWeather(false); };
+            refreshTimer.Start();
+
+            animTimer = new System.Windows.Forms.Timer();
+            animTimer.Interval = 90;
+            animTimer.Tick += delegate
+            {
+                angle = (angle + 24f) % 360f;
+                UpdateLayered();
+            };
+
+            updateTimer = new System.Windows.Forms.Timer();
+            updateTimer.Interval = 6000;
+            updateTimer.Tick += delegate
+            {
+                updateTimer.Stop();
+                if (config.lastUpdateCheck != DateTime.Now.ToString("yyyy-MM-dd")) CheckForUpdate(false);
+            };
+            updateTimer.Start();
+
+            toastTimer = new System.Windows.Forms.Timer();
+            toastTimer.Interval = 2300;
+            toastTimer.Tick += delegate { toastTimer.Stop(); UpdateLayered(); };
+
+            MouseDown += OnWidgetMouseDown;
+            MouseMove += OnWidgetMouseMove;
+            MouseUp += OnWidgetMouseUp;
+            MouseLeave += delegate { if (hoverId != "") { hoverId = ""; Cursor = Cursors.Default; UpdateLayered(); } };
+            FormClosing += delegate
+            {
+                SaveConfig();
+                animTimer.Stop();
+                refreshTimer.Stop();
+                if (toastTimer != null) toastTimer.Stop();
+                if (updateTimer != null) updateTimer.Stop();
+                if (tray != null) { tray.Visible = false; tray.Dispose(); }
+            };
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+                return cp;
+            }
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e) { }
+        protected override void OnPaint(PaintEventArgs e) { }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            ApplyZOrder();
+            UpdateLayered();
+            RefreshWeather(false);
+        }
+
+        // ---------------- config / cache ----------------
+
+        private void LoadConfig()
+        {
+            try
+            {
+                if (File.Exists(configPath))
+                {
+                    config = serializer.Deserialize<AppConfig>(File.ReadAllText(configPath, Encoding.UTF8));
+                }
+            }
+            catch { config = null; }
+            if (config == null) config = new AppConfig();
+            if (config.cities == null || config.cities.Count == 0)
+            {
+                config.cities = new List<CityConfig>();
+                config.cities.Add(new CityConfig("长沙", 28.23, 112.94));
+                config.cities.Add(new CityConfig("北京", 39.90, 116.40));
+                config.cities.Add(new CityConfig("上海", 31.23, 121.47));
+                config.cities.Add(new CityConfig("广州", 23.13, 113.26));
+                config.cities.Add(new CityConfig("深圳", 22.54, 114.06));
+                config.cities.Add(new CityConfig("成都", 30.57, 104.07));
+                config.cities.Add(new CityConfig("杭州", 30.27, 120.15));
+                config.cities.Add(new CityConfig("武汉", 30.59, 114.31));
+            }
+            if (config.cityIndex < 0 || config.cityIndex >= config.cities.Count) config.cityIndex = 0;
+            if (config.skinIndex < 0 || config.skinIndex >= skins.Length) config.skinIndex = 0;
+            if (config.fontIndex < 0 || config.fontIndex >= fontNames.Length) config.fontIndex = 0;
+            if (config.sizeIndex < 0 || config.sizeIndex >= sizeScales.Length) config.sizeIndex = 1;
+            if (config.refreshMinutes != 30 && config.refreshMinutes != 60 && config.refreshMinutes != 120)
+                config.refreshMinutes = 30;
+        }
+
+        private void SaveConfig()
+        {
+            try
+            {
+                File.WriteAllText(configPath, serializer.Serialize(config), Encoding.UTF8);
+            }
+            catch { }
+        }
+
+        private CityConfig CurrentCity
+        {
+            get
+            {
+                if (config.cities.Count == 0) config.cities.Add(new CityConfig());
+                if (config.cityIndex < 0 || config.cityIndex >= config.cities.Count) config.cityIndex = 0;
+                return config.cities[config.cityIndex];
+            }
+        }
+
+        private string CachePath(CityConfig city)
+        {
+            string key = string.Format(CultureInfo.InvariantCulture, "{0:0.####},{1:0.####}", city.lat, city.lon);
+            using (MD5 md5 = MD5.Create())
+            {
+                byte[] hash = md5.ComputeHash(Encoding.UTF8.GetBytes(key));
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < hash.Length; i++) sb.Append(hash[i].ToString("x2"));
+                return Path.Combine(cacheDir, "cache_" + sb.ToString() + ".json");
+            }
+        }
+
+        private void LoadCachedWeather()
+        {
+            CityConfig city = CurrentCity;
+            try
+            {
+                string path = CachePath(city);
+                if (!File.Exists(path)) return;
+                CacheFile c = serializer.Deserialize<CacheFile>(File.ReadAllText(path, Encoding.UTF8));
+                if (c == null || string.IsNullOrEmpty(c.weatherJson)) return;
+                snapshot = WeatherParser.Parse(city, c.weatherJson, c.airJson);
+                snapshot.fetchedAt = new DateTime(c.savedAt, DateTimeKind.Local);
+                snapshot.cityName = city.name;
+            }
+            catch { snapshot = null; }
+        }
+
+        private void SaveCache(CityConfig city, string weatherJson, string airJson, DateTime fetchedAt)
+        {
+            try
+            {
+                CacheFile c = new CacheFile();
+                c.cityName = city.name;
+                c.lat = city.lat;
+                c.lon = city.lon;
+                c.weatherJson = weatherJson;
+                c.airJson = airJson;
+                c.savedAt = fetchedAt.Ticks;
+                File.WriteAllText(CachePath(city), serializer.Serialize(c), Encoding.UTF8);
+            }
+            catch { }
+        }
+
+        // ---------------- fonts ----------------
+
+        private void LoadEmbeddedFonts()
+        {
+            try { systemFamily = new FontFamily("Microsoft YaHei UI"); }
+            catch
+            {
+                try { systemFamily = new FontFamily("Microsoft YaHei"); }
+                catch { systemFamily = FontFamily.GenericSansSerif; }
+            }
+            try
+            {
+                pfcNoto = new PrivateFontCollection();
+                if (AddEmbeddedFont(pfcNoto, "NotoSansSC.otf") && pfcNoto.Families.Length > 0)
+                    notoFamily = pfcNoto.Families[0];
+            }
+            catch { notoFamily = null; }
+            try
+            {
+                pfcWenKai = new PrivateFontCollection();
+                if (AddEmbeddedFont(pfcWenKai, "LXGWWenKai.ttf") && pfcWenKai.Families.Length > 0)
+                    wenkaiFamily = pfcWenKai.Families[0];
+            }
+            catch { wenkaiFamily = null; }
+        }
+
+        private bool AddEmbeddedFont(PrivateFontCollection pfc, string resourceName)
+        {
+            using (Stream s = typeof(WidgetForm).Assembly.GetManifestResourceStream(resourceName))
+            {
+                if (s == null) return false;
+                byte[] data = new byte[s.Length];
+                int offset = 0;
+                while (offset < data.Length)
+                {
+                    int n = s.Read(data, offset, data.Length - offset);
+                    if (n <= 0) break;
+                    offset += n;
+                }
+                IntPtr ptr = Marshal.AllocHGlobal(data.Length);
+                Marshal.Copy(data, 0, ptr, data.Length);
+                fontMemory.Add(ptr);
+                pfc.AddMemoryFont(ptr, data.Length);
+                return true;
+            }
+        }
+
+        private FontFamily ActiveFamily
+        {
+            get
+            {
+                if (config.fontIndex == 1 && notoFamily != null) return notoFamily;
+                if (config.fontIndex == 2 && wenkaiFamily != null) return wenkaiFamily;
+                return systemFamily ?? FontFamily.GenericSansSerif;
+            }
+        }
+
+        // ---------------- tray / menu ----------------
+
+        private void BuildTrayIcon()
+        {
+            try
+            {
+                trayBitmap = new Bitmap(32, 32, PixelFormat.Format32bppArgb);
+                using (Graphics g = Graphics.FromImage(trayBitmap))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    using (GraphicsPath path = RoundedRect(new RectangleF(1, 1, 30, 30), 8f))
+                    using (SolidBrush bg = new SolidBrush(Color.FromArgb(255, 64, 132, 255)))
+                        g.FillPath(bg, path);
+                    using (SolidBrush sun = new SolidBrush(Color.FromArgb(255, 255, 205, 82)))
+                        g.FillEllipse(sun, 16, 6, 11, 11);
+                    using (SolidBrush cloud = new SolidBrush(Color.White))
+                    {
+                        g.FillEllipse(cloud, 5, 14, 13, 13);
+                        g.FillEllipse(cloud, 11, 10, 16, 16);
+                        g.FillEllipse(cloud, 17, 15, 11, 11);
+                        g.FillRectangle(cloud, 10, 18, 16, 8);
+                    }
+                }
+                IntPtr hIcon = trayBitmap.GetHicon();
+                trayIconObj = Icon.FromHandle(hIcon);
+                tray = new NotifyIcon();
+                tray.Icon = trayIconObj;
+                tray.Text = "晴屿天气桌面组件";
+                tray.Visible = true;
+                tray.ContextMenuStrip = menu;
+                tray.DoubleClick += delegate { ShowWidget(); };
+            }
+            catch { }
+        }
+
+        private void ShowWidget()
+        {
+            if (!Visible) Show();
+            ApplyZOrder();
+            UpdateLayered();
+        }
+
+        private void BuildMenu()
+        {
+            menu = new ContextMenuStrip();
+            menu.Opening += delegate { RebuildMenuItems(); };
+            menu.Closed += delegate { ApplyZOrder(); };
+            RebuildMenuItems();
+        }
+
+        private void RebuildMenuItems()
+        {
+            menu.Items.Clear();
+            menu.Items.Add("刷新天气", null, delegate { RefreshWeather(true); });
+            if (Visible)
+                menu.Items.Add("隐藏到托盘", null, delegate { Hide(); });
+            else
+                menu.Items.Add("显示组件", null, delegate { ShowWidget(); });
+
+            ToolStripMenuItem cityMenu = new ToolStripMenuItem("切换城市");
+            for (int i = 0; i < config.cities.Count; i++)
+            {
+                int idx = i;
+                ToolStripMenuItem item = new ToolStripMenuItem(config.cities[i].name);
+                item.Checked = idx == config.cityIndex;
+                item.Click += delegate { SwitchCity(idx); };
+                cityMenu.DropDownItems.Add(item);
+            }
+            cityMenu.DropDownItems.Add(new ToolStripSeparator());
+            cityMenu.DropDownItems.Add("添加城市…", null, delegate { AddCityDialog(); });
+            menu.Items.Add(cityMenu);
+
+            ToolStripMenuItem skinMenu = new ToolStripMenuItem("主题皮肤");
+            for (int i = 0; i < skins.Length; i++)
+            {
+                int idx = i;
+                ToolStripMenuItem item = new ToolStripMenuItem(skins[i].name);
+                item.Checked = idx == config.skinIndex;
+                item.Click += delegate { ApplySkin(idx); };
+                skinMenu.DropDownItems.Add(item);
+            }
+            menu.Items.Add(skinMenu);
+
+            ToolStripMenuItem fontMenu = new ToolStripMenuItem("字体");
+            for (int i = 0; i < fontNames.Length; i++)
+            {
+                int idx = i;
+                ToolStripMenuItem item = new ToolStripMenuItem(fontNames[i]);
+                item.Checked = idx == config.fontIndex;
+                item.Click += delegate
+                {
+                    config.fontIndex = idx;
+                    SaveConfig();
+                    UpdateLayered();
+                };
+                fontMenu.DropDownItems.Add(item);
+            }
+            menu.Items.Add(fontMenu);
+
+            ToolStripMenuItem sizeMenu = new ToolStripMenuItem("字体大小");
+            for (int i = 0; i < sizeNames.Length; i++)
+            {
+                int idx = i;
+                ToolStripMenuItem item = new ToolStripMenuItem(sizeNames[i]);
+                item.Checked = idx == config.sizeIndex;
+                item.Click += delegate { SetSizeIndex(idx); };
+                sizeMenu.DropDownItems.Add(item);
+            }
+            menu.Items.Add(sizeMenu);
+
+            ToolStripMenuItem intervalMenu = new ToolStripMenuItem("刷新间隔");
+            int[] mins = new int[] { 30, 60, 120 };
+            string[] labels = new string[] { "每 30 分钟", "每 1 小时", "每 2 小时" };
+            for (int i = 0; i < mins.Length; i++)
+            {
+                int m = mins[i];
+                ToolStripMenuItem item = new ToolStripMenuItem(labels[i]);
+                item.Checked = config.refreshMinutes == m;
+                item.Click += delegate
+                {
+                    config.refreshMinutes = m;
+                    refreshTimer.Interval = m * 60 * 1000;
+                    SaveConfig();
+                };
+                intervalMenu.DropDownItems.Add(item);
+            }
+            menu.Items.Add(intervalMenu);
+
+            menu.Items.Add(new ToolStripSeparator());
+
+            ToolStripMenuItem topItem = new ToolStripMenuItem("窗口置顶显示");
+            topItem.Checked = config.alwaysOnTop;
+            topItem.Click += delegate
+            {
+                config.alwaysOnTop = !config.alwaysOnTop;
+                SaveConfig();
+                ApplyZOrder();
+            };
+            menu.Items.Add(topItem);
+
+            bool startup = IsStartupEnabled();
+            ToolStripMenuItem startupItem = new ToolStripMenuItem("开机自动启动");
+            startupItem.Checked = startup;
+            startupItem.Click += delegate { SetStartup(!IsStartupEnabled()); };
+            menu.Items.Add(startupItem);
+
+            ToolStripMenuItem updateItem = new ToolStripMenuItem("检查更新（当前 v" + AppVersion + "）");
+            updateItem.Click += delegate { CheckForUpdate(true); };
+            menu.Items.Add(updateItem);
+
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("开源许可与数据来源", null, delegate
+            {
+                MessageBox.Show(
+                    "晴屿天气桌面组件（MIT License）\n\n" +
+                    "天气数据：Open-Meteo（CC BY 4.0，非商业使用免费）\n" +
+                    "空气质量：Open-Meteo Air Quality（US AQI 参考值）\n" +
+                    "内置字体：思源黑体 Noto Sans SC、霞鹜文楷 LXGW WenKai（均为 SIL OFL 1.1）\n\n" +
+                    "数据与预报仅供参考，请以当地气象台发布为准。\n" +
+                    "许可全文随程序内嵌，也可在仓库 app/src/main/assets/licenses 查看。",
+                    "关于晴屿天气桌面组件",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            });
+            menu.Items.Add("退出", null, delegate
+            {
+                SaveConfig();
+                if (tray != null) tray.Visible = false;
+                Application.Exit();
+            });
+        }
+
+        private void ApplySkin(int idx)
+        {
+            if (idx < 0 || idx >= skins.Length) return;
+            config.skinIndex = idx;
+            skinToastName = skins[idx].name;
+            skinToastUntil = DateTime.Now.AddMilliseconds(2300);
+            toastTimer.Stop();
+            toastTimer.Start();
+            SaveConfig();
+            UpdateLayered();
+        }
+
+        private void SetSizeIndex(int idx)
+        {
+            config.sizeIndex = Math.Max(0, Math.Min(sizeScales.Length - 1, idx));
+            SaveConfig();
+            ClampAndUpdateSize(false);
+            UpdateLayered();
+        }
+
+        // ---------------- actions ----------------
+
+        private void SwitchCity(int idx)
+        {
+            if (idx < 0 || idx >= config.cities.Count) return;
+            requestSerial++;
+            loading = false;
+            animTimer.Stop();
+            errorMessage = null;
+            config.cityIndex = idx;
+            SaveConfig();
+            snapshot = null;
+            LoadCachedWeather();
+            UpdateLayered();
+            RefreshWeather(false);
+        }
+
+        private void CycleCity()
+        {
+            if (config.cities.Count <= 1) return;
+            SwitchCity((config.cityIndex + 1) % config.cities.Count);
+        }
+
+        private void AddCityDialog()
+        {
+            string query = Interaction.InputBox("输入城市名（例如：长沙、北京、上海）：", "添加城市", "", -1, -1);
+            if (query == null) return;
+            query = query.Trim();
+            if (query.Length == 0) return;
+            int serial = ++requestSerial;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    string url = "https://geocoding-api.open-meteo.com/v1/search?name=" +
+                        Uri.EscapeDataString(query) + "&count=1&language=zh&format=json";
+                    string json = DownloadString(url);
+                    Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
+                    object[] results = root != null && root.ContainsKey("results") ? root["results"] as object[] : null;
+                    if (results == null || results.Length == 0) throw new Exception("没有找到该城市，请换个名称试试");
+                    Dictionary<string, object> first = results[0] as Dictionary<string, object>;
+                    if (first == null) throw new Exception("城市数据格式异常");
+                    string name = first.ContainsKey("name") ? Convert.ToString(first["name"]) : query;
+                    double lat = Convert.ToDouble(first["latitude"], CultureInfo.InvariantCulture);
+                    double lon = Convert.ToDouble(first["longitude"], CultureInfo.InvariantCulture);
+                    SafeInvoke(delegate
+                    {
+                        if (serial != requestSerial) return;
+                        int existing = -1;
+                        for (int i = 0; i < config.cities.Count; i++)
+                        {
+                            if (config.cities[i].name == name)
+                            {
+                                existing = i;
+                                break;
+                            }
+                        }
+                        if (existing >= 0)
+                        {
+                            SwitchCity(existing);
+                        }
+                        else
+                        {
+                            config.cities.Add(new CityConfig(name, lat, lon));
+                            int idx = config.cities.Count - 1;
+                            SwitchCity(idx);
+                        }
+                    });
+                }
+                catch (Exception ex)
+                {
+                    SafeInvoke(delegate
+                    {
+                        MessageBox.Show("添加城市失败：" + ex.Message, "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    });
+                }
+            });
+        }
+
+        private void SafeInvoke(Action action)
+        {
+            try
+            {
+                if (IsDisposed || !IsHandleCreated) return;
+                BeginInvoke(action);
+            }
+            catch { }
+        }
+
+        private string DownloadString(string url)
+        {
+            using (WebClientEx wc = new WebClientEx())
+            {
+                wc.Encoding = Encoding.UTF8;
+                wc.Headers.Add("User-Agent", "QingyuWeatherDesktop/" + AppVersion + " (https://github.com/fuermos/qingyu-weather)");
+                return wc.DownloadString(url);
+            }
+        }
+
+        // ---------------- self update ----------------
+
+        private void CheckForUpdate(bool userInitiated)
+        {
+            if (checkingUpdate) return;
+            checkingUpdate = true;
+            config.lastUpdateCheck = DateTime.Now.ToString("yyyy-MM-dd");
+            SaveConfig();
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                UpdateInfo info = null;
+                string error = null;
+                try { info = FetchLatestDesktopRelease(); }
+                catch (Exception ex) { error = ex.Message; }
+                SafeInvoke(delegate
+                {
+                    checkingUpdate = false;
+                    if (info == null)
+                    {
+                        if (userInitiated)
+                            MessageBox.Show("检查更新失败：" + (error ?? "未找到桌面版发布记录") + "\n请检查网络后重试。",
+                                "检查更新", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    if (!IsNewerVersion(info.version, AppVersion))
+                    {
+                        if (userInitiated)
+                            MessageBox.Show("当前已是最新版本 v" + AppVersion + "。", "检查更新",
+                                MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return;
+                    }
+                    if (!userInitiated)
+                    {
+                        if (tray != null)
+                            tray.ShowBalloonTip(6000, "晴屿天气桌面组件",
+                                "发现新版本 v" + info.version + "，右键托盘图标 →「检查更新」即可自动升级。",
+                                ToolTipIcon.Info);
+                        return;
+                    }
+                    string notes = string.IsNullOrEmpty(info.notes) ? "" : ("\n" + info.notes + "\n");
+                    DialogResult r = MessageBox.Show(
+                        "发现新版本 v" + info.version + "（当前 v" + AppVersion + "）\n" + notes +
+                        "\n是否立即下载并自动升级？升级完成后组件会自动重启，配置与缓存保留。",
+                        "发现新版本", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                    if (r == DialogResult.Yes) DownloadAndApplyUpdate(info);
+                });
+            });
+        }
+
+        private UpdateInfo FetchLatestDesktopRelease()
+        {
+            string json = DownloadString(ReleasesApiUrl);
+            object[] releases = serializer.DeserializeObject(json) as object[];
+            if (releases == null) return null;
+            UpdateInfo best = null;
+            foreach (object obj in releases)
+            {
+                Dictionary<string, object> rel = obj as Dictionary<string, object>;
+                if (rel == null) continue;
+                if (rel.ContainsKey("draft") && Convert.ToBoolean(rel["draft"])) continue;
+                if (rel.ContainsKey("prerelease") && Convert.ToBoolean(rel["prerelease"])) continue;
+                string tag = rel.ContainsKey("tag_name") ? Convert.ToString(rel["tag_name"]) : "";
+                string ver = null;
+                // 统一发布使用 v1.10.0 这类 tag；同时兼容旧桌面专用 desktop-v1.0.0。
+                if (tag != null && tag.Length > 1 && (tag[0] == 'v' || tag[0] == 'V') && char.IsDigit(tag[1]))
+                    ver = tag.Substring(1);
+                else if (tag != null && tag.StartsWith("desktop-v", StringComparison.OrdinalIgnoreCase))
+                    ver = tag.Substring("desktop-v".Length);
+                if (string.IsNullOrEmpty(ver)) continue;
+                object[] assets = rel.ContainsKey("assets") ? rel["assets"] as object[] : null;
+                if (assets == null) continue;
+                string url = null;
+                long size = 0;
+                foreach (object a in assets)
+                {
+                    Dictionary<string, object> asset = a as Dictionary<string, object>;
+                    if (asset == null) continue;
+                    string name = asset.ContainsKey("name") ? Convert.ToString(asset["name"]) : "";
+                    if (name == null || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (name.IndexOf("win", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    url = asset.ContainsKey("browser_download_url") ? Convert.ToString(asset["browser_download_url"]) : null;
+                    size = asset.ContainsKey("size") ? Convert.ToInt64(asset["size"]) : 0;
+                    break;
+                }
+                if (string.IsNullOrEmpty(url)) continue;
+                if (best == null || IsNewerVersion(ver, best.version))
+                {
+                    best = new UpdateInfo();
+                    best.version = ver;
+                    best.downloadUrl = url;
+                    best.size = size;
+                    best.notes = rel.ContainsKey("body") ? Convert.ToString(rel["body"]) : "";
+                }
+            }
+            return best;
+        }
+
+        private static int[] ParseVersion(string v)
+        {
+            string[] parts = (v ?? "").Trim().TrimStart('v', 'V').Split('.');
+            int[] nums = new int[3];
+            for (int i = 0; i < 3 && i < parts.Length; i++)
+            {
+                int n;
+                int.TryParse(parts[i], out n);
+                nums[i] = Math.Max(0, n);
+            }
+            return nums;
+        }
+
+        private static bool IsNewerVersion(string candidate, string current)
+        {
+            int[] a = ParseVersion(candidate);
+            int[] b = ParseVersion(current);
+            for (int i = 0; i < 3; i++)
+            {
+                if (a[i] != b[i]) return a[i] > b[i];
+            }
+            return false;
+        }
+
+        private void DownloadAndApplyUpdate(UpdateInfo info)
+        {
+            if (tray != null)
+                tray.ShowBalloonTip(4000, "晴屿天气桌面组件", "正在下载新版本 v" + info.version + "…", ToolTipIcon.Info);
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    string currentExe = Application.ExecutablePath;
+                    string tempExe = Path.Combine(Path.GetTempPath(), "QingyuWeatherDesktop-update-" + info.version + ".exe");
+                    using (WebClientEx wc = new WebClientEx())
+                    {
+                        wc.TimeoutMs = 180000;
+                        wc.Headers.Add("User-Agent", "QingyuWeatherDesktop/" + AppVersion + " (https://github.com/fuermos/qingyu-weather)");
+                        wc.DownloadFile(info.downloadUrl, tempExe);
+                    }
+                    long length = new FileInfo(tempExe).Length;
+                    if (length < 100000 || (info.size > 0 && length != info.size))
+                        throw new Exception("下载的更新文件不完整");
+
+                    int pid = System.Diagnostics.Process.GetCurrentProcess().Id;
+                    string scriptPath = Path.Combine(Path.GetTempPath(), "qingyu-weather-update.ps1");
+                    string logPath = Path.Combine(configDir, "update_error.log");
+                    string ps = "$ErrorActionPreference = 'Stop'\r\n" +
+                        "$targetPid = " + pid + "\r\n" +
+                        "$newExe = '" + tempExe.Replace("'", "''") + "'\r\n" +
+                        "$oldExe = '" + currentExe.Replace("'", "''") + "'\r\n" +
+                        "$log = '" + logPath.Replace("'", "''") + "'\r\n" +
+                        "for ($i = 0; $i -lt 120; $i++) {\r\n" +
+                        "    if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) { break }\r\n" +
+                        "    Start-Sleep -Milliseconds 500\r\n" +
+                        "}\r\n" +
+                        "Start-Sleep -Milliseconds 400\r\n" +
+                        "try {\r\n" +
+                        "    Copy-Item -LiteralPath $newExe -Destination $oldExe -Force\r\n" +
+                        "    Remove-Item -LiteralPath $newExe -Force -ErrorAction SilentlyContinue\r\n" +
+                        "} catch {\r\n" +
+                        "    Set-Content -LiteralPath $log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $_.Exception.Message) -Encoding UTF8\r\n" +
+                        "}\r\n" +
+                        "Start-Process -FilePath $oldExe\r\n";
+                    File.WriteAllText(scriptPath, ps, new UTF8Encoding(true));
+
+                    System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo();
+                    psi.FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+                    psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + scriptPath + "\"";
+                    psi.UseShellExecute = false;
+                    psi.CreateNoWindow = true;
+                    System.Diagnostics.Process.Start(psi);
+
+                    SafeInvoke(delegate
+                    {
+                        if (tray != null) tray.Visible = false;
+                        Application.Exit();
+                    });
+                }
+                catch (Exception ex)
+                {
+                    try { File.Delete(Path.Combine(Path.GetTempPath(), "QingyuWeatherDesktop-update-" + info.version + ".exe")); } catch { }
+                    SafeInvoke(delegate
+                    {
+                        MessageBox.Show("下载更新失败：" + ex.Message + "\n请检查网络后重试。", "检查更新",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    });
+                }
+            });
+        }
+
+        private void RefreshWeather(bool userInitiated)
+        {
+            if (loading) return;
+            CityConfig city = CurrentCity;
+            loading = true;
+            errorMessage = null;
+            int serial = ++requestSerial;
+            if (snapshot == null || snapshot.cityName != city.name)
+            {
+                snapshot = null;
+                LoadCachedWeather();
+            }
+            animTimer.Start();
+            UpdateLayered();
+
+            string lat = city.lat.ToString("0.####", CultureInfo.InvariantCulture);
+            string lon = city.lon.ToString("0.####", CultureInfo.InvariantCulture);
+            string weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon +
+                "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,is_day" +
+                "&hourly=temperature_2m,weather_code,precipitation_probability" +
+                "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+                "&timezone=auto&forecast_days=4&wind_speed_unit=kmh";
+            string airUrl = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + lat + "&longitude=" + lon +
+                "&current=us_aqi&timezone=auto";
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    string weatherJson = DownloadString(weatherUrl);
+                    string airJson = "";
+                    try { airJson = DownloadString(airUrl); }
+                    catch { airJson = ""; }
+                    WeatherSnapshot fresh = WeatherParser.Parse(city, weatherJson, airJson);
+                    SaveCache(city, weatherJson, airJson, fresh.fetchedAt);
+                    SafeInvoke(delegate
+                    {
+                        if (serial != requestSerial) return;
+                        snapshot = fresh;
+                        loading = false;
+                        errorMessage = null;
+                        animTimer.Stop();
+                        UpdateLayered();
+                    });
+                }
+                catch (Exception ex)
+                {
+                    try
+                    {
+                        File.WriteAllText(Path.Combine(configDir, "last_error.log"),
+                            DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\r\n" + ex.ToString(), Encoding.UTF8);
+                    }
+                    catch { }
+                    SafeInvoke(delegate
+                    {
+                        if (serial != requestSerial) return;
+                        loading = false;
+                        animTimer.Stop();
+                        errorMessage = snapshot != null ? "更新失败，已保留上次数据" : "获取天气失败，请检查网络后重试";
+                        UpdateLayered();
+                    });
+                }
+            });
+        }
+
+        // ---------------- z-order / startup ----------------
+
+        private void ApplyZOrder()
+        {
+            if (!IsHandleCreated) return;
+            if (config.alwaysOnTop)
+            {
+                TopMost = true;
+                SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+            else
+            {
+                TopMost = false;
+                SetWindowPos(Handle, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+        }
+
+        private bool IsStartupEnabled()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false))
+                {
+                    if (key == null) return false;
+                    object v = key.GetValue("QingyuWeatherDesktop");
+                    return v != null;
+                }
+            }
+            catch { return false; }
+        }
+
+        private void SetStartup(bool enabled)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                {
+                    if (key == null) return;
+                    if (enabled)
+                    {
+                        string exe = Application.ExecutablePath;
+                        key.SetValue("QingyuWeatherDesktop", "\"" + exe + "\" --autostart");
+                    }
+                    else
+                    {
+                        key.DeleteValue("QingyuWeatherDesktop", false);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("设置开机启动失败：" + ex.Message, "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        // ---------------- mouse ----------------
+
+        private float TotalScale
+        {
+            get { return dpiScale * sizeScales[config.sizeIndex]; }
+        }
+
+        private PointF ToLogical(Point p)
+        {
+            float s = TotalScale;
+            return new PointF(p.X / s, p.Y / s);
+        }
+
+        private ButtonHit HitButton(PointF logical)
+        {
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                if (buttons[i].rect.Contains(logical)) return buttons[i];
+            }
+            return null;
+        }
+
+        private void OnWidgetMouseDown(object sender, MouseEventArgs e)
+        {
+            PointF p = ToLogical(e.Location);
+            if (e.Button == MouseButtons.Right)
+            {
+                menu.Show(this, e.Location);
+                return;
+            }
+            if (e.Button != MouseButtons.Left) return;
+            ButtonHit hit = HitButton(p);
+            if (hit != null)
+            {
+                pressedId = hit.id;
+                UpdateLayered();
+                return;
+            }
+            dragging = true;
+            movedDuringDrag = false;
+            dragStartMouse = Cursor.Position;
+            dragStartLeft = Left;
+            dragStartTop = Top;
+            dragOffset = new Point(Cursor.Position.X - Left, Cursor.Position.Y - Top);
+        }
+
+        private void OnWidgetMouseMove(object sender, MouseEventArgs e)
+        {
+            if (dragging)
+            {
+                Point cur = Cursor.Position;
+                if (!movedDuringDrag && Math.Abs(cur.X - dragStartMouse.X) + Math.Abs(cur.Y - dragStartMouse.Y) > 2)
+                    movedDuringDrag = true;
+                if (movedDuringDrag)
+                {
+                    int nx = dragStartLeft + (cur.X - dragStartMouse.X);
+                    int ny = dragStartTop + (cur.Y - dragStartMouse.Y);
+                    Location = new Point(nx, ny);
+                }
+                return;
+            }
+            PointF p = ToLogical(e.Location);
+            ButtonHit hit = HitButton(p);
+            string newHover = hit != null ? hit.id : "";
+            if (newHover != hoverId)
+            {
+                hoverId = newHover;
+                Cursor = hit != null ? Cursors.Hand : Cursors.SizeAll;
+                UpdateLayered();
+            }
+        }
+
+        private void OnWidgetMouseUp(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left) return;
+            if (dragging)
+            {
+                dragging = false;
+                if (movedDuringDrag)
+                {
+                    Rectangle r = ClampPosition(Left, Top, pixelW, pixelH);
+                    Location = new Point(r.X, r.Y);
+                    config.x = Left;
+                    config.y = Top;
+                    config.hasPosition = true;
+                    SaveConfig();
+                }
+                ApplyZOrder();
+                return;
+            }
+            if (pressedId != "")
+            {
+                PointF p = ToLogical(e.Location);
+                ButtonHit hit = HitButton(p);
+                string id = pressedId;
+                pressedId = "";
+                if (hit != null && hit.id == id)
+                {
+                    HandleButton(id);
+                }
+                else
+                {
+                    UpdateLayered();
+                }
+            }
+        }
+
+        private void HandleButton(string id)
+        {
+            if (id == "refresh")
+            {
+                RefreshWeather(true);
+            }
+            else if (id == "skin")
+            {
+                ApplySkin((config.skinIndex + 1) % skins.Length);
+            }
+            else if (id == "font")
+            {
+                config.fontIndex = (config.fontIndex + 1) % fontNames.Length;
+                SaveConfig();
+                UpdateLayered();
+            }
+            else if (id == "size")
+            {
+                SetSizeIndex((config.sizeIndex + 1) % sizeScales.Length);
+            }
+            else if (id == "city")
+            {
+                CycleCity();
+            }
+        }
+
+        private Rectangle ClampPosition(int x, int y, int w, int h)
+        {
+            Rectangle vs = SystemInformation.VirtualScreen;
+            Rectangle primary = Screen.PrimaryScreen.WorkingArea;
+            if (x + w < vs.Left + 40 || x > vs.Right - 40 || y + h < vs.Top + 40 || y > vs.Bottom - 40)
+            {
+                x = primary.Right - w - 36;
+                y = primary.Top + 48;
+            }
+            Screen scr = Screen.FromPoint(new Point(x + w / 2, y + h / 2));
+            Rectangle wa = scr.WorkingArea;
+            if (x < wa.Left) x = wa.Left;
+            if (x + w > wa.Right) x = wa.Right - w;
+            if (y < wa.Top) y = wa.Top;
+            if (y + h > wa.Bottom) y = wa.Bottom - h;
+            return new Rectangle(x, y, w, h);
+        }
+
+        private void ClampAndUpdateSize(bool initial)
+        {
+            int nw = (int)Math.Round(LW * TotalScale);
+            int nh = (int)Math.Round(LH * TotalScale);
+            if (initial)
+            {
+                if (config.hasPosition)
+                {
+                    Rectangle r = ClampPosition(config.x, config.y, nw, nh);
+                    Location = new Point(r.X, r.Y);
+                }
+                else
+                {
+                    Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+                    Location = new Point(wa.Right - nw - 36, wa.Top + 48);
+                }
+            }
+            else
+            {
+                Rectangle r = ClampPosition(Left, Top, nw, nh);
+                Location = new Point(r.X, r.Y);
+            }
+        }
+
+        // ---------------- drawing ----------------
+
+        private static GraphicsPath RoundedRect(RectangleF r, float radius)
+        {
+            GraphicsPath path = new GraphicsPath();
+            float d = radius * 2f;
+            if (d > r.Width) d = r.Width;
+            if (d > r.Height) d = r.Height;
+            path.AddArc(r.X, r.Y, d, d, 180, 90);
+            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        private Font MakeFont(float px, FontStyle style)
+        {
+            return new Font(ActiveFamily, px, style, GraphicsUnit.Pixel);
+        }
+
+        private void DrawText(Graphics g, string text, float px, FontStyle style, Color color, RectangleF rect,
+            StringAlignment hAlign, StringAlignment vAlign)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            using (Font f = MakeFont(px, style))
+            using (SolidBrush b = new SolidBrush(color))
+            using (StringFormat sf = new StringFormat())
+            {
+                sf.Alignment = hAlign;
+                sf.LineAlignment = vAlign;
+                sf.Trimming = StringTrimming.EllipsisCharacter;
+                sf.FormatFlags = StringFormatFlags.NoWrap;
+                g.DrawString(text, f, b, rect, sf);
+            }
+        }
+
+        private void FillRound(Graphics g, RectangleF r, float radius, Color color)
+        {
+            using (GraphicsPath p = RoundedRect(r, radius))
+            using (SolidBrush b = new SolidBrush(color))
+                g.FillPath(b, p);
+        }
+
+        private void StrokeRound(Graphics g, RectangleF r, float radius, Color color, float width)
+        {
+            using (GraphicsPath p = RoundedRect(r, radius))
+            using (Pen pen = new Pen(color, width))
+                g.DrawPath(pen, p);
+        }
+
+        private void DrawWeatherIcon(Graphics g, RectangleF r, int code, bool night, Skin skin)
+        {
+            string cat = WmoWeather.Category(code);
+            Color cloudColor = skin.primary;
+            Color cloudShade = Color.FromArgb(200, skin.secondary);
+            float cx = r.X + r.Width / 2f;
+            float cy = r.Y + r.Height / 2f;
+            float s = Math.Min(r.Width, r.Height);
+
+            if (cat == "clear" || cat == "partly")
+            {
+                Color orb = night ? ColorMoon : ColorSun;
+                float orbSize = cat == "clear" ? s * 0.55f : s * 0.40f;
+                float ox = cat == "clear" ? cx - orbSize / 2f : r.X + s * 0.14f;
+                float oy = cat == "clear" ? cy - orbSize / 2f : r.Y + s * 0.14f;
+                if (!night)
+                {
+                    using (Pen ray = new Pen(orb, Math.Max(1.4f, s * 0.055f)))
+                    {
+                        ray.StartCap = LineCap.Round;
+                        ray.EndCap = LineCap.Round;
+                        for (int i = 0; i < 8; i++)
+                        {
+                            double a = Math.PI / 4 * i;
+                            float r1 = orbSize * 0.66f;
+                            float r2 = orbSize * 0.92f;
+                            g.DrawLine(ray, ox + orbSize / 2f + (float)Math.Cos(a) * r1, oy + orbSize / 2f + (float)Math.Sin(a) * r1,
+                                ox + orbSize / 2f + (float)Math.Cos(a) * r2, oy + orbSize / 2f + (float)Math.Sin(a) * r2);
+                        }
+                    }
+                }
+                using (SolidBrush orbBrush = new SolidBrush(orb))
+                {
+                    g.FillEllipse(orbBrush, ox, oy, orbSize, orbSize);
+                }
+                if (cat == "clear") return;
+            }
+
+            if (cat == "partly" || cat == "cloudy" || cat == "fog" || cat == "rain" || cat == "snow" || cat == "thunder")
+            {
+                float bx = r.X + s * 0.10f;
+                float by = r.Y + s * 0.34f;
+                float bw = s * 0.80f;
+                float bh = s * 0.44f;
+                using (SolidBrush cloud = new SolidBrush(cloudColor))
+                {
+                    g.FillEllipse(cloud, bx + bw * 0.02f, by + bh * 0.24f, bw * 0.40f, bh * 0.72f);
+                    g.FillEllipse(cloud, bx + bw * 0.22f, by - bh * 0.10f, bw * 0.48f, bh * 0.94f);
+                    g.FillEllipse(cloud, bx + bw * 0.54f, by + bh * 0.22f, bw * 0.44f, bh * 0.74f);
+                    g.FillRectangle(cloud, bx + bw * 0.20f, by + bh * 0.42f, bw * 0.62f, bh * 0.46f);
+                }
+                if (cat == "fog")
+                {
+                    using (Pen p = new Pen(skin.secondary, Math.Max(1.2f, s * 0.045f)))
+                    {
+                        p.StartCap = LineCap.Round; p.EndCap = LineCap.Round;
+                        g.DrawLine(p, r.X + s * 0.14f, r.Y + s * 0.86f, r.X + s * 0.86f, r.Y + s * 0.86f);
+                        g.DrawLine(p, r.X + s * 0.24f, r.Y + s * 0.96f, r.X + s * 0.72f, r.Y + s * 0.96f);
+                    }
+                }
+                else if (cat == "rain")
+                {
+                    using (Pen drop = new Pen(ColorRain, Math.Max(1.6f, s * 0.065f)))
+                    {
+                        drop.StartCap = LineCap.Round; drop.EndCap = LineCap.Round;
+                        float y1 = r.Y + s * 0.80f;
+                        float y2 = r.Y + s * 0.98f;
+                        g.DrawLine(drop, r.X + s * 0.30f, y1, r.X + s * 0.25f, y2);
+                        g.DrawLine(drop, r.X + s * 0.52f, y1, r.X + s * 0.47f, y2);
+                        g.DrawLine(drop, r.X + s * 0.74f, y1, r.X + s * 0.69f, y2);
+                    }
+                }
+                else if (cat == "snow")
+                {
+                    using (Pen flake = new Pen(ColorSnow, Math.Max(1.3f, s * 0.05f)))
+                    {
+                        flake.StartCap = LineCap.Round; flake.EndCap = LineCap.Round;
+                        DrawFlake(g, flake, r.X + s * 0.30f, r.Y + s * 0.88f, s * 0.075f);
+                        DrawFlake(g, flake, r.X + s * 0.52f, r.Y + s * 0.96f, s * 0.075f);
+                        DrawFlake(g, flake, r.X + s * 0.74f, r.Y + s * 0.88f, s * 0.075f);
+                    }
+                }
+                else if (cat == "thunder")
+                {
+                    PointF[] bolt = new PointF[]
+                    {
+                        new PointF(r.X + s * 0.54f, r.Y + s * 0.68f),
+                        new PointF(r.X + s * 0.40f, r.Y + s * 0.88f),
+                        new PointF(r.X + s * 0.52f, r.Y + s * 0.88f),
+                        new PointF(r.X + s * 0.45f, r.Y + s * 1.03f),
+                        new PointF(r.X + s * 0.66f, r.Y + s * 0.80f),
+                        new PointF(r.X + s * 0.54f, r.Y + s * 0.80f)
+                    };
+                    using (SolidBrush b = new SolidBrush(ColorBolt))
+                        g.FillPolygon(b, bolt);
+                }
+            }
+        }
+
+        private void DrawFlake(Graphics g, Pen pen, float cx, float cy, float radius)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                double a = Math.PI / 3 * i;
+                float dx = (float)Math.Cos(a) * radius;
+                float dy = (float)Math.Sin(a) * radius;
+                g.DrawLine(pen, cx - dx, cy - dy, cx + dx, cy + dy);
+            }
+        }
+
+        private void UpdateLayered()
+        {
+            if (!IsHandleCreated) return;
+            float scale = TotalScale;
+            int pw = Math.Max(1, (int)Math.Round(LW * scale));
+            int ph = Math.Max(1, (int)Math.Round(LH * scale));
+            pixelW = pw;
+            pixelH = ph;
+
+            using (Bitmap bmp = new Bitmap(pw, ph, PixelFormat.Format32bppPArgb))
+            {
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.Clear(Color.Transparent);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    g.TextRenderingHint = TextRenderingHint.AntiAlias;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.ScaleTransform(scale, scale);
+                    DrawWidget(g);
+                }
+
+                IntPtr screenDc = GetDC(IntPtr.Zero);
+                IntPtr memDc = CreateCompatibleDC(screenDc);
+                IntPtr hBitmap = IntPtr.Zero;
+                IntPtr oldBitmap = IntPtr.Zero;
+                try
+                {
+                    hBitmap = bmp.GetHbitmap(Color.FromArgb(0));
+                    oldBitmap = SelectObject(memDc, hBitmap);
+                    SIZE size = new SIZE(pw, ph);
+                    POINT src = new POINT(0, 0);
+                    BLENDFUNCTION blend = new BLENDFUNCTION();
+                    blend.BlendOp = AC_SRC_OVER;
+                    blend.BlendFlags = 0;
+                    blend.SourceConstantAlpha = 255;
+                    blend.AlphaFormat = AC_SRC_ALPHA;
+                    UpdateLayeredWindow(Handle, screenDc, IntPtr.Zero, ref size, memDc, ref src, 0, ref blend, ULW_ALPHA);
+                }
+                finally
+                {
+                    if (oldBitmap != IntPtr.Zero) SelectObject(memDc, oldBitmap);
+                    if (hBitmap != IntPtr.Zero) DeleteObject(hBitmap);
+                    DeleteDC(memDc);
+                    ReleaseDC(IntPtr.Zero, screenDc);
+                }
+            }
+        }
+
+        private void DrawPattern(Graphics g, Skin skin)
+        {
+            if (skin.pattern == "none" || skin.patternColor.A == 0) return;
+            Color pc = skin.patternColor;
+            if (skin.pattern == "grid")
+            {
+                using (Pen pen = new Pen(pc, 1f))
+                {
+                    for (float x = 14f; x < CW; x += 28f)
+                        g.DrawLine(pen, x, 0, x, CH - 4);
+                    for (float y = 12f; y < CH - 4; y += 24f)
+                        g.DrawLine(pen, 0, y, CW, y);
+                }
+                using (Pen neon = new Pen(Color.FromArgb(Math.Min(255, pc.A + 24), 255, 72, 240), 1.4f))
+                {
+                    g.DrawLine(neon, CW - 150, 0, CW - 70, 78);
+                    g.DrawLine(neon, CW - 70, 78, CW - 118, 78);
+                }
+            }
+            else if (skin.pattern == "orbs")
+            {
+                using (SolidBrush b1 = new SolidBrush(Color.FromArgb(pc.A + 16, pc.R, pc.G, pc.B)))
+                    g.FillEllipse(b1, CW - 190, -80, 260, 260);
+                using (SolidBrush b2 = new SolidBrush(Color.FromArgb(Math.Max(10, pc.A - 12), pc.R, pc.G, pc.B)))
+                {
+                    g.FillEllipse(b2, CW - 290, CH - 150, 190, 190);
+                    g.FillEllipse(b2, -70, CH - 130, 150, 150);
+                }
+                using (Pen ring = new Pen(Color.FromArgb(pc.A + 20, pc.R, pc.G, pc.B), 1.4f))
+                {
+                    g.DrawEllipse(ring, CW - 172, -62, 224, 224);
+                    g.DrawEllipse(ring, CW - 272, CH - 132, 154, 154);
+                }
+            }
+            else if (skin.pattern == "dots")
+            {
+                using (SolidBrush soft = new SolidBrush(Color.FromArgb(70, pc.R, pc.G, pc.B)))
+                {
+                    g.FillEllipse(soft, CW - 170, -70, 230, 230);
+                    g.FillEllipse(soft, -80, CH - 170, 210, 210);
+                }
+                using (SolidBrush dot = new SolidBrush(Color.FromArgb(95, pc.R, pc.G, pc.B)))
+                {
+                    int row = 0;
+                    for (float y = 18f; y < CH - 12f; y += 30f)
+                    {
+                        float offset = (row % 2 == 0) ? 0f : 17f;
+                        for (float x = 16f + offset; x < CW - 8f; x += 34f)
+                            g.FillEllipse(dot, x, y, 4.4f, 4.4f);
+                        row++;
+                    }
+                }
+            }
+            else if (skin.pattern == "runes")
+            {
+                using (Pen pen = new Pen(pc, 1.6f))
+                {
+                    float cx = CW - 70f;
+                    float cy = 72f;
+                    PointF[] diamond = new PointF[]
+                    {
+                        new PointF(cx, cy - 42), new PointF(cx + 36, cy), new PointF(cx, cy + 42), new PointF(cx - 36, cy)
+                    };
+                    g.DrawPolygon(pen, diamond);
+                    PointF[] inner = new PointF[]
+                    {
+                        new PointF(cx, cy - 24), new PointF(cx + 20, cy), new PointF(cx, cy + 24), new PointF(cx - 20, cy)
+                    };
+                    g.DrawPolygon(pen, inner);
+                    g.DrawLine(pen, cx, cy - 42, cx, cy + 42);
+                    g.DrawLine(pen, cx - 36, cy, cx + 36, cy);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float x = 28f + i * 26f;
+                        float y = CH - 64f - i * 18f;
+                        g.DrawLine(pen, x, y, x + 12, y - 12);
+                        g.DrawLine(pen, x + 12, y - 12, x + 24, y);
+                    }
+                    g.DrawLine(pen, 26f, 34f, 66f, 34f);
+                    g.DrawLine(pen, 46f, 18f, 46f, 50f);
+                }
+            }
+            else if (skin.pattern == "bubbles")
+            {
+                using (SolidBrush b = new SolidBrush(Color.FromArgb(70, pc.R, pc.G, pc.B)))
+                {
+                    g.FillEllipse(b, CW - 150, -55, 210, 210);
+                    g.FillEllipse(b, -70, CH - 150, 170, 170);
+                }
+                using (Pen pen = new Pen(Color.FromArgb(115, pc.R, pc.G, pc.B), 1.5f))
+                {
+                    g.DrawEllipse(pen, CW - 138, 30, 44, 44);
+                    g.DrawEllipse(pen, CW - 188, 96, 26, 26);
+                    g.DrawEllipse(pen, 34, CH - 132, 38, 38);
+                    g.DrawEllipse(pen, 96, CH - 96, 18, 18);
+                    g.DrawEllipse(pen, CW - 92, CH - 110, 22, 22);
+                }
+            }
+            else if (skin.pattern == "ink")
+            {
+                using (SolidBrush sun = new SolidBrush(Color.FromArgb(34, skin.accent.R, skin.accent.G, skin.accent.B)))
+                    g.FillEllipse(sun, CW - 128, 30, 76, 76);
+                using (GraphicsPath hills = new GraphicsPath())
+                {
+                    hills.StartFigure();
+                    hills.AddBezier(0, CH - 86, 82, CH - 142, 138, CH - 62, 226, CH - 108);
+                    hills.AddBezier(226, CH - 108, 292, CH - 144, 340, CH - 198, CW, CH - 132);
+                    hills.AddLine(new PointF(CW, CH - 4), new PointF(0, CH - 4));
+                    hills.CloseFigure();
+                    using (SolidBrush b = new SolidBrush(pc))
+                        g.FillPath(b, hills);
+                }
+                using (Pen water = new Pen(Color.FromArgb(Math.Max(10, pc.A - 24), pc.R, pc.G, pc.B), 1.2f))
+                {
+                    g.DrawLine(water, 38, CH - 44, 124, CH - 44);
+                    g.DrawLine(water, 56, CH - 34, 110, CH - 34);
+                    g.DrawLine(water, CW - 150, CH - 52, CW - 70, CH - 52);
+                }
+            }
+        }
+
+        private void DrawWidget(Graphics g)
+        {
+            Skin skin = skins[config.skinIndex];
+            buttons.Clear();
+
+            // shadow + card (gradient + theme pattern)
+            FillRound(g, new RectangleF(3, 5, CW - 3, CH - 4), 21, skin.shadow);
+            FillRound(g, new RectangleF(1, 3, CW - 3, CH - 5), 20, Color.FromArgb((int)(skin.shadow.A * 0.55f), skin.shadow));
+            RectangleF cardRect = new RectangleF(0, 0, CW, CH - 4);
+            using (GraphicsPath cardPath = RoundedRect(cardRect, 20))
+            using (LinearGradientBrush bgBrush = new LinearGradientBrush(cardRect, skin.bgTop, skin.bgBottom, LinearGradientMode.Vertical))
+                g.FillPath(bgBrush, cardPath);
+            using (GraphicsPath clipPath = RoundedRect(cardRect, 20))
+            {
+                GraphicsState oldState = g.Save();
+                g.SetClip(clipPath);
+                DrawPattern(g, skin);
+                g.Restore(oldState);
+            }
+            StrokeRound(g, new RectangleF(0.5f, 0.5f, CW - 1f, CH - 5f), 20, skin.border, 1f);
+
+            float x0 = 18f;
+            float right = CW - 18f;
+            CityConfig city = CurrentCity;
+
+            // header buttons: font, size, skin, refresh
+            float btnSize = 28f;
+            float gap = 6f;
+            float[] bx = new float[4];
+            for (int i = 0; i < 4; i++) bx[i] = right - (4 - i) * btnSize - (3 - i) * gap;
+            RectangleF cityRect = new RectangleF(x0, 11, bx[0] - x0 - 8, 30);
+            buttons.Add(new ButtonHit("city", cityRect));
+            if (hoverId == "city" || pressedId == "city")
+                FillRound(g, cityRect, 9, skin.buttonHover);
+            DrawText(g, city.name + "  ▾", 18f, FontStyle.Bold, skin.primary,
+                new RectangleF(cityRect.X + 8, cityRect.Y, cityRect.Width - 8, cityRect.Height),
+                StringAlignment.Near, StringAlignment.Center);
+
+            string[] ids = new string[] { "font", "size", "skin", "refresh" };
+            for (int i = 0; i < 4; i++)
+            {
+                RectangleF br = new RectangleF(bx[i], 12, btnSize, btnSize);
+                buttons.Add(new ButtonHit(ids[i], br));
+                bool hot = hoverId == ids[i] || pressedId == ids[i];
+                if (hot) FillRound(g, br, 9, skin.buttonHover);
+                float ccx = br.X + br.Width / 2f;
+                float ccy = br.Y + br.Height / 2f;
+                if (ids[i] == "font")
+                {
+                    DrawText(g, "文", 14f, FontStyle.Bold, skin.primary, br, StringAlignment.Center, StringAlignment.Center);
+                }
+                else if (ids[i] == "size")
+                {
+                    DrawText(g, "Aa", 13f, FontStyle.Bold, skin.primary, br, StringAlignment.Center, StringAlignment.Center);
+                }
+                else if (ids[i] == "skin")
+                {
+                    using (Pen p = new Pen(skin.primary, 1.7f))
+                    using (SolidBrush b = new SolidBrush(skin.primary))
+                    {
+                        g.DrawEllipse(p, ccx - 6.5f, ccy - 6.5f, 13f, 13f);
+                        g.FillPie(b, ccx - 6.5f, ccy - 6.5f, 13f, 13f, 90f, 180f);
+                    }
+                }
+                else if (ids[i] == "refresh")
+                {
+                    Color rc = loading ? skin.accent : skin.primary;
+                    using (Pen p = new Pen(rc, 1.8f))
+                    using (SolidBrush b = new SolidBrush(rc))
+                    {
+                        p.StartCap = LineCap.Round;
+                        p.EndCap = LineCap.Round;
+                        RectangleF arcRect = new RectangleF(ccx - 6f, ccy - 6f, 12f, 12f);
+                        g.DrawArc(p, arcRect, angle, 285f);
+                        double a = (angle + 285 - 8) * Math.PI / 180.0;
+                        float ax = ccx + (float)Math.Cos(a) * 6f;
+                        float ay = ccy + (float)Math.Sin(a) * 6f;
+                        float tx = (float)(-Math.Sin(a));
+                        float ty = (float)(Math.Cos(a));
+                        float nx = (float)Math.Cos(a);
+                        float ny = (float)Math.Sin(a);
+                        PointF[] tri = new PointF[]
+                        {
+                            new PointF(ax + tx * 4.2f, ay + ty * 4.2f),
+                            new PointF(ax + nx * 3.2f - tx * 2.2f, ay + ny * 3.2f - ty * 2.2f),
+                            new PointF(ax - nx * 3.2f - tx * 2.2f, ay - ny * 3.2f - ty * 2.2f)
+                        };
+                        g.FillPolygon(b, tri);
+                    }
+                }
+            }
+
+            // meta row
+            string meta;
+            Color metaColor;
+            if (DateTime.Now < skinToastUntil && skinToastName != "")
+            {
+                meta = "主题已切换：" + skinToastName;
+                metaColor = skin.accent;
+            }
+            else if (loading)
+            {
+                meta = "正在更新…";
+                metaColor = skin.secondary;
+            }
+            else if (!string.IsNullOrEmpty(errorMessage))
+            {
+                meta = errorMessage;
+                metaColor = skin.accent;
+            }
+            else if (snapshot != null)
+            {
+                meta = snapshot.dateText + " · " + snapshot.updatedText + " 更新";
+                metaColor = skin.secondary;
+            }
+            else
+            {
+                meta = "等待刷新";
+                metaColor = skin.secondary;
+            }
+            DrawText(g, meta, 11.5f, FontStyle.Regular, metaColor,
+                new RectangleF(x0, 43, right - x0 - 118, 20), StringAlignment.Near, StringAlignment.Center);
+
+            if (snapshot != null && snapshot.aqi.HasValue)
+            {
+                string aqiText = string.Format("AQI {0} {1}", snapshot.aqi.Value, WmoWeather.AqiCategory(snapshot.aqi.Value));
+                float pw2 = 112f;
+                RectangleF pill = new RectangleF(right - pw2, 43, pw2, 20);
+                FillRound(g, pill, 10, Color.FromArgb(40, skin.accent.R, skin.accent.G, skin.accent.B));
+                DrawText(g, aqiText, 10.5f, FontStyle.Bold, skin.accent, pill, StringAlignment.Center, StringAlignment.Center);
+            }
+
+            if (snapshot == null)
+            {
+                string msg = loading ? "正在获取最新天气…" : (string.IsNullOrEmpty(errorMessage) ? "暂无天气数据" : errorMessage);
+                DrawText(g, msg, 16f, FontStyle.Regular, skin.primary,
+                    new RectangleF(x0, 100, CW - x0 * 2, 80), StringAlignment.Center, StringAlignment.Center);
+                DrawText(g, "点击右上角刷新按钮重试，或右键打开菜单", 12f, FontStyle.Regular, skin.secondary,
+                    new RectangleF(x0, 178, CW - x0 * 2, 30), StringAlignment.Center, StringAlignment.Center);
+                DrawFooter(g, skin, x0, right);
+                return;
+            }
+
+            // main block
+            int curTemp = (int)Math.Round(snapshot.currentTemp);
+            DrawText(g, curTemp + "°", 56f, FontStyle.Bold, skin.primary,
+                new RectangleF(x0 - 1, 63, 112, 68), StringAlignment.Near, StringAlignment.Center);
+            DrawWeatherIcon(g, new RectangleF(x0 + 112, 64, 66, 66), snapshot.code, !snapshot.isDay, skin);
+
+            float infoX = x0 + 196;
+            float infoW = right - infoX;
+            DrawText(g, WmoWeather.Text(snapshot.code), 17f, FontStyle.Bold, skin.primary,
+                new RectangleF(infoX, 64, infoW, 24), StringAlignment.Near, StringAlignment.Center);
+            DrawText(g, string.Format(CultureInfo.InvariantCulture, "体感 {0}° · 湿度 {1}%",
+                (int)Math.Round(snapshot.feelsLike), snapshot.humidity),
+                11.5f, FontStyle.Regular, skin.secondary,
+                new RectangleF(infoX, 88, infoW, 18), StringAlignment.Near, StringAlignment.Center);
+            string highLow = "";
+            if (snapshot.daily.Count > 0)
+                highLow = string.Format("最高 {0}° / 最低 {1}°", snapshot.daily[0].high, snapshot.daily[0].low);
+            DrawText(g, highLow, 11.5f, FontStyle.Regular, skin.secondary,
+                new RectangleF(infoX, 105, infoW, 18), StringAlignment.Near, StringAlignment.Center);
+            string wind = string.Format(CultureInfo.InvariantCulture, "{0} {1}级 · {2:0} km/h",
+                WmoWeather.WindDir(snapshot.windDeg), WmoWeather.WindLevel(snapshot.windSpeed), snapshot.windSpeed);
+            DrawText(g, wind, 11.5f, FontStyle.Regular, skin.secondary,
+                new RectangleF(infoX, 122, infoW, 18), StringAlignment.Near, StringAlignment.Center);
+
+            // hourly panel
+            RectangleF hourlyRect = new RectangleF(x0, 143, right - x0, 68);
+            FillRound(g, hourlyRect, 14, skin.panelBg);
+            int hCount = Math.Min(6, snapshot.hourly.Count);
+            if (hCount > 0)
+            {
+                float cellW = (hourlyRect.Width - 12f) / 6f;
+                for (int i = 0; i < hCount; i++)
+                {
+                    HourPoint hp = snapshot.hourly[i];
+                    float cx = hourlyRect.X + 6f + cellW * (i + 0.5f);
+                    DrawText(g, hp.label, 10.5f, FontStyle.Regular, skin.secondary,
+                        new RectangleF(cx - cellW / 2f, 146, cellW, 15), StringAlignment.Center, StringAlignment.Center);
+                    DrawWeatherIcon(g, new RectangleF(cx - 11f, 162, 22, 22), hp.code, hp.night, skin);
+                    DrawText(g, hp.temp + "°", 12.5f, FontStyle.Bold, skin.primary,
+                        new RectangleF(cx - cellW / 2f, 183, cellW, 16), StringAlignment.Center, StringAlignment.Center);
+                    if (hp.precipProb >= 20)
+                    {
+                        DrawText(g, hp.precipProb + "%", 9.5f, FontStyle.Bold, ColorRain,
+                            new RectangleF(cx - cellW / 2f, 197, cellW, 12), StringAlignment.Center, StringAlignment.Center);
+                    }
+                }
+            }
+
+            // daily panel
+            RectangleF dailyRect = new RectangleF(x0, 219, right - x0, 50);
+            FillRound(g, dailyRect, 14, skin.panelBg);
+            int dCount = Math.Min(3, snapshot.daily.Count);
+            if (dCount > 0)
+            {
+                float cellW = dailyRect.Width / 3f;
+                for (int i = 0; i < dCount; i++)
+                {
+                    DayPoint dp = snapshot.daily[i];
+                    float left = dailyRect.X + cellW * i;
+                    if (i > 0)
+                    {
+                        using (Pen p = new Pen(Color.FromArgb(50, skin.primary.R, skin.primary.G, skin.primary.B), 1f))
+                            g.DrawLine(p, left, dailyRect.Y + 12, left, dailyRect.Bottom - 12);
+                    }
+                    DrawText(g, dp.weekday, 12f, FontStyle.Bold, skin.primary,
+                        new RectangleF(left + 10, dailyRect.Y + 1, 42, dailyRect.Height),
+                        StringAlignment.Near, StringAlignment.Center);
+                    DrawWeatherIcon(g, new RectangleF(left + cellW / 2f - 8, dailyRect.Y + 8, 22, 22), dp.code, false, skin);
+                    DrawText(g, string.Format("{0}° / {1}°", dp.low, dp.high), 12f, FontStyle.Regular, skin.secondary,
+                        new RectangleF(left + 60, dailyRect.Y + 1, cellW - 68, dailyRect.Height),
+                        StringAlignment.Far, StringAlignment.Center);
+                }
+            }
+
+            DrawFooter(g, skin, x0, right);
+        }
+
+        private void DrawFooter(Graphics g, Skin skin, float x0, float right)
+        {
+            Color footColor = Color.FromArgb(150, skin.secondary.R, skin.secondary.G, skin.secondary.B);
+            DrawText(g, "天气数据：Open-Meteo · CC BY 4.0", 9.5f, FontStyle.Regular, footColor,
+                new RectangleF(x0, 278, 260, 14), StringAlignment.Near, StringAlignment.Center);
+            DrawText(g, "右键菜单 · 可拖动", 9.5f, FontStyle.Regular, footColor,
+                new RectangleF(right - 140, 278, 140, 14), StringAlignment.Far, StringAlignment.Center);
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            ClampAndUpdateSize(true);
+        }
+    }
+
+    static class Program
+    {
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDPIAware();
+
+        [STAThread]
+        static void Main()
+        {
+            bool created;
+            using (Mutex mutex = new Mutex(true, "QingyuWeatherDesktop_SingleInstance", out created))
+            {
+                if (!created) return;
+                try { SetProcessDPIAware(); } catch { }
+                try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)(3072 | 768 | 192); } catch { }
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new WidgetForm());
+            }
+        }
+    }
+}

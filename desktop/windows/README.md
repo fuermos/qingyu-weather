@@ -1,0 +1,103 @@
+# Windows 桌面组件
+
+适用：**Windows 10 / 11**（.NET Framework 4.x 系统自带，无需安装运行时）。
+
+一个单文件 exe，约 22 MB（内置 SIL OFL 开源字体：思源黑体、霞鹜文楷），不写注册表敏感项；配置保存在 `%APPDATA%\QingyuWeatherDesktop\`，卸载直接删除 exe 即可。
+
+## 功能
+
+- 当前天气：温度、体感、天气现象、湿度、最高/最低、风向风速、US AQI
+- **6 小时逐小时预报**（含降水概率 ≥20% 提示）+ 未来 3 天
+- 窗口：无边框、圆角、透明、不抢焦点、默认置底（在桌面层），可拖动；带系统托盘图标
+- 右上角按钮：`文` 切换字体、`Aa` 调整字号（4 档）、`◐` 切换主题（11 套）、`↻` 手动刷新（刷新时不跳转）
+- 左上角点击城市名循环切换城市
+- 11 套主题：深色玻璃、浅色卡片、暖阳橘、深海蓝、极简灰、赛博霓虹、林境冒险、精灵乐园、史诗符文、粉彩少女、国风青瓷
+  - 后 6 套为原创主题视觉（渐变、网格/光斑/圆点/符文/气泡/水墨山形），**不使用任何第三方 IP 名称、标志或素材**
+- 3 种字体：系统默认（微软雅黑 UI）、思源黑体 Noto Sans SC、霞鹜文楷 LXGW WenKai（后两者内嵌，SIL OFL 1.1）
+- 右键菜单 / 托盘菜单：刷新天气、切换/添加城市（联网地理编码）、主题皮肤、字体、字体大小、刷新间隔（30/60/120 分钟）、窗口置顶显示、开机自动启动、开源许可、隐藏到托盘、退出
+- 自动刷新（默认 30 分钟）；断网保留上次缓存并提示；手动刷新失败保留旧数据
+- 主题切换时状态行短暂显示「主题已切换：xxx」
+
+## 直接下载与自动升级
+
+- 下载：统一 Release `v1.10.0`（与 Android 同一版本）中的 `qingyu-weather-desktop-win-x64-v1.10.0.exe`，双击即可运行，无需安装。旧版 v1.0.0 需手动替换一次，之后可自动升级。
+- 手动检查：右键托盘图标 →「检查更新（当前 vX.Y.Z）」，发现新版本后确认即自动下载、退出、替换当前 exe 并重启（替换由后台 PowerShell 脚本完成，失败会写入 `%APPDATA%\QingyuWeatherDesktop\update_error.log` 并保留旧版）。
+- 自动检查：每天首次启动 6 秒后静默检查一次，有新版本时弹出托盘气泡提示，不打断使用；当天不重复检查（`lastUpdateCheck` 记录在 config.json）。
+- 更新源为 GitHub Releases API 中的统一 `v*` 标签（同时兼容旧 `desktop-v*`），取带 `win` 的 `.exe` 资产；配置与缓存目录不受升级影响。
+- 若 exe 放在无写入权限的目录（如 `C:\Program Files`），自动替换会失败并记录日志，请放到用户目录或手动覆盖。
+
+数据源：Open-Meteo（CC BY 4.0），空气质量为 Open-Meteo Air Quality（US AQI），均无需 API Key。数据仅供参考。
+
+## 构建
+
+在 Windows PowerShell 中：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1
+```
+
+产物：
+- `desktop\windows\dist\QingyuWeatherDesktop.exe`（本地直接运行）
+- `desktop\windows\dist\qingyu-weather-desktop-win-x64-v<VERSION>.exe`（上传到统一 Release 的资产名）
+
+版本号自动读取仓库根目录 `VERSION`（如 `1.10.0`），通过 `csc /version` 注入程序集，托盘菜单与升级检查显示的版本一致。
+
+脚本使用系统自带的 .NET Framework 4.x `csc.exe`，直接把仓库 `app\src\main\res\font` 下的 OFL 字体和 `app\src\main\assets\licenses` 下许可文本内嵌到 exe；无需安装 Visual Studio 或 .NET SDK。
+
+运行：
+
+```powershell
+.\desktop\windows\dist\QingyuWeatherDesktop.exe
+```
+
+或直接双击。开机自启可在右键菜单中勾选「开机自动启动」（写入当前用户注册表 Run 项，不申请管理员权限）。
+
+## 配置与缓存
+
+```
+%APPDATA%\QingyuWeatherDesktop\
+├── config.json                 # 城市、主题、字体、字号、位置、置顶、刷新间隔
+├── cache\cache_<hash>.json     # 最近一次天气 JSON 缓存
+└── last_error.log              # 最近一次刷新失败的错误详情
+```
+
+配置示例：
+
+```json
+{
+  "cities": [
+    { "name": "长沙", "lat": 28.23, "lon": 112.94 },
+    { "name": "北京", "lat": 39.9, "lon": 116.4 }
+  ],
+  "cityIndex": 0,
+  "skinIndex": 0,
+  "fontIndex": 0,
+  "sizeIndex": 1,
+  "x": 0,
+  "y": 0,
+  "hasPosition": false,
+  "alwaysOnTop": false,
+  "refreshMinutes": 30
+}
+```
+
+- `skinIndex`：0–10（顺序见上）
+- `fontIndex`：0 系统默认 / 1 思源黑体 / 2 霞鹜文楷
+- `sizeIndex`：0 小 / 1 标准 / 2 大 / 3 特大；组件整体等比缩放
+- 拖到合适位置会自动写入 `x` / `y` 并置 `hasPosition=true`
+
+## 目录
+
+```
+desktop/windows/
+├── QingyuWeatherWidget.cs
+├── build.ps1
+├── README.md
+└── dist/QingyuWeatherDesktop.exe   # 构建产物
+```
+
+## 许可
+
+- 代码：MIT
+- 内置字体：Noto Sans SC、LXGW WenKai，SIL OFL 1.1（许可全文已内嵌到 exe 资源）
+- 数据：Open-Meteo，CC BY 4.0

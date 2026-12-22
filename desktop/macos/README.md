@@ -1,0 +1,91 @@
+# macOS 桌面组件
+
+适用：**macOS 12 Monterey 及以上**（Apple Silicon / Intel 均可）。单文件 AppKit 应用，无第三方依赖，无 Electron。
+
+## 功能
+
+- 当前天气：温度、体感、天气现象、湿度、最高/最低、风向风速、空气质量 US AQI
+- **6 小时逐小时预报**（含降水概率 ≥20% 提示）+ 未来 3 天
+- 左上角城市切换（预置 8 个国内城市，可编辑配置添加城市）
+- 右上角按钮：`文` 切换字体、`Aa` 调整字号（4 档）、`◐` 切换主题（11 套）、`↻` 手动刷新
+- 11 套主题：深色玻璃、浅色卡片、暖阳橘、深海蓝、极简灰、赛博霓虹、林境冒险、精灵乐园、史诗符文、粉彩少女、国风青瓷
+- 3 种字体：系统默认（苹方）、思源黑体（Noto Sans SC）、霞鹜文楷（LXGW WenKai）；后两者为 SIL OFL 开源字体，已随 App 内嵌
+- 拖动卡片空白处移动；右键或菜单栏「晴屿」图标打开菜单：切换城市/主题/字体/字号、刷新间隔、置顶显示、开机自动启动、开源许可、退出
+- 自动刷新（默认 30 分钟）；断网保留上次缓存；写入失败或接口失败有明确状态提示
+- 桌面层显示（不占 Dock，不随切换空间消失）；可右键选择「窗口置顶显示」
+
+数据源：Open-Meteo（CC BY 4.0）。数据与预报仅供参考，请以当地气象台发布为准。
+
+## 构建
+
+需要 macOS + Xcode Command Line Tools：
+
+```bash
+xcode-select --install   # 如果还没装
+bash desktop/macos/build.sh
+open desktop/macos/dist/QingyuWeather.app
+```
+
+构建脚本会：
+
+1. 用 `swiftc` 编译 `QingyuWeatherWidget.swift`（-O）
+2. 生成 `QingyuWeather.app`（`LSUIElement=true`，不出现在 Dock，仅菜单栏图标）
+3. 从仓库 `app/src/main/res/font/` 复制 OFL 字体到 `Contents/Resources/Fonts/`，并附带许可文本
+4. 尝试 ad-hoc 签名
+
+安装到「应用程序」：
+
+```bash
+cp -R desktop/macos/dist/QingyuWeather.app /Applications/
+```
+
+> 首次打开若被 Gatekeeper 拦截（未做开发者公证）：右键 App → 打开；或执行
+> `xattr -dr com.apple.quarantine /Applications/QingyuWeather.app`。
+
+## 下载与升级
+
+- 下载：统一 Release `v1.10.0`（与 Android 同一 Release）中的 `qingyu-weather-desktop-macos-v1.10.0.zip`，解压后把 `QingyuWeather.app` 拖入「应用程序」。
+- 若 Release 中尚无 macOS zip：可把 `desktop/ci/desktop-release.yml` 复制到 `.github/workflows/release-desktop-assets.yml` 让 GitHub Actions 自动编译并上传到同一个 `vX.Y.Z` Release（见 `desktop/ci/README.md`），或在本地 macOS 执行 `bash desktop/macos/build.sh` 读取根目录 `VERSION` 生成 `dist/qingyu-weather-desktop-macos-v<VERSION>.zip` 后手动上传。
+- 升级：在仓库中执行 `bash desktop/macos/upgrade.sh`，自动拉取最新统一 `v*` Release（兼容旧 `desktop-v*`）中的 macOS 包、退出旧进程并替换到 `~/Applications/QingyuWeather.app` 后重新打开。
+
+## 配置文件
+
+首次运行生成：
+
+```
+~/Library/Application Support/QingyuWeatherDesktop/config.json
+```
+
+```json
+{
+  "cityIndex": 0,
+  "skin": 0,
+  "font": 0,
+  "size": 1,
+  "alwaysOnTop": false,
+  "refreshMinutes": 30,
+  "cities": [
+    { "name": "长沙", "lat": 28.23, "lon": 112.94 }
+  ]
+}
+```
+
+- `cities` 可增减城市（名称、纬度、经度）；`skin` 0–10；`font` 0–2；`size` 0–3
+- `x` / `y` 为拖动后保存的窗口坐标（Cocoa 屏幕坐标，左下角原点）；删除后恢复默认右上角位置
+- 修改配置后退出并重新打开 App 生效
+
+## 目录
+
+```
+desktop/macos/
+├── QingyuWeatherWidget.swift
+├── build.sh
+├── README.md
+└── dist/QingyuWeather.app      # 在 macOS 上构建后生成
+```
+
+## 许可
+
+- 代码：MIT
+- 内置字体：Noto Sans SC、LXGW WenKai，SIL OFL 1.1
+- 数据：Open-Meteo，CC BY 4.0

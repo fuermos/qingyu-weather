@@ -1,0 +1,80 @@
+# 晴屿天气 · 桌面组件（Windows / Ubuntu / macOS）
+
+本目录位于 GitHub 仓库的 **`main` 分支**（v1.10.0 起由 `desktop` 分支合并进来），与 Android 主应用共用同一份设计语言、数据源、开源字体与版本号。
+
+> **发布策略：全平台统一版本、同一个 Release。**
+> 三个平台各自放在独立子目录，互不影响；共享字体与许可文本直接复用 `app/src/main/res/font`。全平台版本号唯一来源是仓库根目录 [`VERSION`](../VERSION)：每次发版只改这一处，打一个 `vX.Y.Z` tag，Android APK 与 Windows / Ubuntu / macOS 桌面安装包都上传到同一个 `vX.Y.Z` Release。桌面端更新器与 Android 更新器都扫描这个统一 Release（同时兼容旧的 `desktop-v*` 标签）。
+
+## 三个平台
+
+| 平台 | 技术方案 | 目录 | 构建方式 | 产物 |
+| --- | --- | --- | --- | --- |
+| Windows 10/11 | C# WinForms 自绘 + 分层窗口（.NET Framework 4.x，无运行时依赖） | `desktop/windows/` | `powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1` | 单文件 `QingyuWeatherDesktop.exe`（约 22 MB，内嵌字体，支持自动升级） |
+| Ubuntu 24.04+（GNOME 45–50） | GNOME Shell 扩展（GJS ESM） | `desktop/ubuntu/` | `bash desktop/ubuntu/install.sh` / `package.sh` | 安装到 `~/.local/share/gnome-shell/extensions/qingyu-weather@fuermos`；发布包为 `qingyu-weather-desktop-ubuntu-v<VERSION>.zip` |
+| macOS 12+ | 单文件 Swift AppKit 自绘（无 Electron） | `desktop/macos/` | `bash desktop/macos/build.sh`（需 Xcode CLT） | `dist/QingyuWeather.app` + `qingyu-weather-desktop-macos-v<VERSION>.zip`（内嵌 OFL 字体） |
+
+各自平台详细说明见对应子目录 README。
+
+## 直接下载安装包与自助升级（统一 Release `v<VERSION>`）
+
+发布页：<https://github.com/fuermos/qingyu-weather/releases>（取最新版本 `vX.Y.Z`，与 Android APK 在同一个 Release）
+
+| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.10.0） | 使用方式 | 升级方式 |
+| --- | --- | --- | --- |
+| Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe`（单文件，双击即用，无需安装） | 双击运行 | 右键托盘图标 →「检查更新」：自动下载新 exe、后台替换并重启；每天首次启动也会静默检查一次，发现新版本用托盘气泡提示 |
+| Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（内含扩展、内置字体、安装与升级脚本） | 解压后 `bash install.sh` | 解压包内 `bash upgrade.sh` 一键拉取最新发布并重装 |
+| macOS 12+ | `qingyu-weather-desktop-macos-v<VERSION>.zip`（由 GitHub Actions 的 macOS 运行器编译打包） | 解压得到 `QingyuWeather.app`，拖入「应用程序」 | 仓库内 `bash desktop/macos/upgrade.sh` 一键下载替换 |
+| Android 8.0+ | `qingyu-weather-v<VERSION>.apk` | 覆盖安装或应用内更新 | 设置 → 应用更新 → 一键升级 |
+
+- 升级不会清除配置与缓存（`config.json` 与天气缓存保留原位置）。
+- Windows 单文件 exe 已内嵌字体与许可，不依赖 .NET 安装包；Ubuntu 包为 GNOME 扩展 + 内置字体，可离线安装。
+- **注意（一次性）**：旧版 Windows 桌面组件 v1.0.0 只认 `desktop-v*` 标签，无法自动发现统一版本；请手动下载一次 v1.10.0 的 Windows exe 覆盖即可，之后都会跟随统一 `v*` Release 自动升级。
+- macOS 包需要 macOS 工具链编译：仓库提供即用型 GitHub Actions 工作流模板 `desktop/ci/desktop-release.yml`。在 GitHub 网页端（或本地）把它复制为 `.github/workflows/release-desktop-assets.yml` 提交后，推送 `v*` tag 或手动触发即可在 macOS 运行器上编译并自动上传到同一个 `vX.Y.Z` Release；也可以按 `desktop/macos/README.md` 在本地 macOS 上执行 `build.sh`。
+
+## 统一功能
+
+- 当前天气：温度、体感、天气现象、湿度、最高/最低、风向风速、US AQI
+- 6 小时逐小时预报（降水概率 ≥20% 提示）+ 未来 3 天预报（**保留小时预测**）
+- 右上角按钮：
+  - `文`：切换字体（系统默认 / 思源黑体 / 霞鹜文楷）
+  - `Aa`：调整字号（小 / 标准 / 大 / 特大）
+  - `◐`：切换主题皮肤（11 套）
+  - `↻`：手动刷新，不跳转其他界面
+- 城市切换（预置 8 个国内城市：长沙、北京、上海、广州、深圳、成都、杭州、武汉；Windows 支持右键添加城市，Ubuntu/macOS 可在配置文件中添加）
+- 自动刷新（默认 30 分钟）+ 断网本地缓存 + 错误提示
+- 拖动卡片空白处移动位置，自动记忆坐标
+- 桌面层显示，不抢焦点；Windows/macOS 支持开机自启开关
+- 轻量：无广告、无追踪、无登录、无第三方闭源 SDK
+
+## 11 套主题皮肤
+
+| # | 名称 | 风格说明 |
+| --- | --- | --- |
+| 0 | 深色玻璃 | 深蓝黑半透明玻璃，桌面百搭 |
+| 1 | 浅色卡片 | 明亮清爽浅色卡片 |
+| 2 | 暖阳橘 | 奶油米色 + 暖橘，适合配霞鹜文楷 |
+| 3 | 深海蓝 | 静谧深海蓝渐变 |
+| 4 | 极简灰 | 中性灰白，极简 |
+| 5 | 赛博霓虹 | 紫黑渐变 + 霓虹网格与斜线，原创赛博风 |
+| 6 | 林境冒险 | 深夜森林绿 + 金色光斑与圆环，原创冒险风 |
+| 7 | 精灵乐园 | 晴空蓝/奶油黄渐变 + 糖果圆点，原创乐园风（不使用精灵球等 IP 元素） |
+| 8 | 史诗符文 | 暗铜棕 + 金色菱形符文，原创史诗奇幻风 |
+| 9 | 粉彩少女 | 粉紫渐变 + 柔光气泡，原创少女风 |
+| 10 | 国风青瓷 | 宣纸米白/青瓷绿 + 水墨远山与淡日，原创国风 |
+
+> 主题名称与视觉均为原创配色与抽象图案；不使用「塞尔达 / 宝可梦 / 魔兽世界」等商标名称、角色、标志或受版权保护素材，避免商业版权与商标风险。
+
+## 数据源与开源合规
+
+- 天气 / 空气质量：**Open-Meteo**（`api.open-meteo.com` / `air-quality-api.open-meteo.com`），CC BY 4.0，非商业免费，无需 Key；所有界面均标注数据来源。
+- 字体：**Noto Sans SC**（思源黑体）、**LXGW WenKai**（霞鹜文楷），SIL OFL 1.1，开源可免费商用；Windows exe 与 macOS App 均内嵌字体并随附许可文本，Ubuntu 安装脚本复制字体与许可到 `~/.local/share/fonts/qingyu-weather/`。
+- 代码：MIT License。
+- 不使用墨迹天气等商业 App 的名称、图标、素材或接口。
+- 所有预报与 AQI 仅供参考，以当地气象台官方发布为准。
+
+## 验证记录
+
+- 2026-12-22：v1.10.0 起桌面端并入 `main`，三个平台与 Android 共用根目录 `VERSION` 与同一个 `v*` Release；Windows 组件更新器同时识别 `v*` 与旧 `desktop-v*`，Ubuntu/macOS `upgrade.sh` 同步放宽匹配；构建脚本统一从 `VERSION` 注入版本号。
+- 2026-12-22：Windows 组件新增「检查更新」自动升级，重新编译并在 Win11 实跑验证；Ubuntu 发布 zip 已打包（内含字体 + install/upgrade 脚本），脚本均通过 `bash -n` 语法检查；macOS 新增 zip 打包与 `upgrade.sh`，由 GitHub Actions 构建。
+- Ubuntu 扩展：`node --check` 语法检查通过；本机无 GNOME 会话，未做 GNOME 运行态验证，安装需要 Ubuntu 24.04+。
+- macOS 应用：本机无 macOS/Swift 工具链，未做编译验证；需在 macOS 上执行 `desktop/macos/build.sh` 构建后运行。

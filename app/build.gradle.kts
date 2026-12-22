@@ -4,6 +4,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// 全平台（Android + Windows/Ubuntu/macOS 桌面组件）共用根目录 VERSION，发版只改这一处。
+val qingyuVersionParts = rootProject.file("VERSION").readText().trim().split(".")
+val qingyuVersionName = qingyuVersionParts.joinToString(".")
+val qingyuVersionCode = (qingyuVersionParts.getOrNull(0)?.toIntOrNull() ?: 0) * 10000 +
+    (qingyuVersionParts.getOrNull(1)?.toIntOrNull() ?: 0) * 100 +
+    (qingyuVersionParts.getOrNull(2)?.toIntOrNull() ?: 0)
+
 android {
     namespace = "com.qingyu.weather"
     compileSdk = 35
@@ -12,8 +19,8 @@ android {
         applicationId = "com.qingyu.weather"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.9.1"
+        versionCode = qingyuVersionCode
+        versionName = qingyuVersionName
         vectorDrawables {
             useSupportLibrary = true
         }

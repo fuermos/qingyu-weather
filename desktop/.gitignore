@@ -1,0 +1,6 @@
+windows/dist/
+windows/preview*.png
+macos/dist/
+*.app
+ubuntu/dist//
+.DS_Store
