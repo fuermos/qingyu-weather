@@ -493,48 +493,53 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     fun setNotifyAlertsEnabled(enabled: Boolean) {
         repo.setNotifyAlertsEnabled(enabled)
         _ui.update { it.copy(notifyAlertsEnabled = enabled) }
-        if (enabled) onNotifySettingEnabled()
+        onNotifySettingsChanged()
     }
 
     fun setNotifyRainEnabled(enabled: Boolean) {
         repo.setNotifyRainEnabled(enabled)
         _ui.update { it.copy(notifyRainEnabled = enabled) }
-        if (enabled) onNotifySettingEnabled()
+        onNotifySettingsChanged()
     }
 
     fun setNotifyChangeEnabled(enabled: Boolean) {
         repo.setNotifyChangeEnabled(enabled)
         _ui.update { it.copy(notifyChangeEnabled = enabled) }
-        if (enabled) onNotifySettingEnabled()
+        onNotifySettingsChanged()
     }
 
     fun setAlertMinLevel(level: String) {
         val normalized = AlertPolicy.normalizeLevel(level)
         repo.setAlertMinLevel(normalized)
         _ui.update { it.copy(alertMinLevel = normalized) }
+        reapplyNotifications()
     }
 
     fun setAlertTypes(types: Set<String>) {
         repo.setAlertTypes(types)
         _ui.update { it.copy(alertTypes = types) }
+        reapplyNotifications()
     }
 
     fun setRainProbThreshold(value: Int) {
         val clamped = value.coerceIn(40, 90)
         repo.setRainProbThreshold(clamped)
         _ui.update { it.copy(rainProbThreshold = clamped) }
+        reapplyNotifications()
     }
 
     fun setChangeTempThreshold(value: Int) {
         val clamped = value.coerceIn(4, 10)
         repo.setChangeTempThreshold(clamped)
         _ui.update { it.copy(changeTempThreshold = clamped) }
+        reapplyNotifications()
     }
 
     fun setChangePrecipThreshold(value: Int) {
         val clamped = value.coerceIn(30, 60)
         repo.setChangePrecipThreshold(clamped)
         _ui.update { it.copy(changePrecipThreshold = clamped) }
+        reapplyNotifications()
     }
 
     fun setVoiceAlertsEnabled(enabled: Boolean) {
@@ -605,16 +610,23 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         _ui.update { it.copy(earthquakeMaxDistanceKm = clamped) }
     }
 
-    private fun onNotifySettingEnabled() {
+    /** 提醒设置变化：立即按缓存数据重算并撤下过期/已关闭通知，同时安排一次后台刷新。 */
+    private fun onNotifySettingsChanged() {
+        NotificationHelper.clearDisabled(app)
         NotificationHelper.ensureChannels(app)
         _ui.value.weather?.let { NotificationHelper.notifyIfNeeded(app, it) }
         WeatherRefreshScheduler.enqueueImmediate(app)
     }
 
-    fun onNotificationPermissionGranted() {
+    /** 只调整等级/类型/阈值时：仅重算现有缓存，不必立刻发起网络请求。 */
+    private fun reapplyNotifications() {
+        NotificationHelper.clearDisabled(app)
         NotificationHelper.ensureChannels(app)
         _ui.value.weather?.let { NotificationHelper.notifyIfNeeded(app, it) }
-        WeatherRefreshScheduler.enqueueImmediate(app)
+    }
+
+    fun onNotificationPermissionGranted() {
+        onNotifySettingsChanged()
     }
 
     fun checkForUpdatesIfStale() {

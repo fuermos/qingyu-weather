@@ -4,8 +4,9 @@ package com.qingyu.weather.widget
  * 桌面小组件字体大小档位（全局生效）。
  *
  * RemoteViews 不能直接改布局里的 textSize，由 [WidgetUpdater] 使用
- * `RemoteViews.setTextViewTextSize(..., COMPLEX_UNIT_SP, 基准字号 × scale)` 逐个控件缩放。
- * 由于组件高度按桌面网格固定，最大档位控制在 120%，避免 4×4 多日行被裁切。
+ * `RemoteViews.setTextViewTextSize(..., COMPLEX_UNIT_DIP, 基准字号 × scale)` 逐个控件缩放。
+ * 由于组件高度按桌面网格固定，最大档位控制在 120%，避免 4×4 多日行被裁切；
+ * 同时组件文字不随系统字体大小放大，防止「特大组件字号 + 系统最大字体」叠加后溢出。
  */
 enum class WidgetFontSize(
     val id: String,

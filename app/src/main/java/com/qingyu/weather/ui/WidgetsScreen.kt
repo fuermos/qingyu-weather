@@ -409,12 +409,11 @@ private fun WidgetSurface(
     else parseHexColor(style.title).copy(alpha = 0.14f)
     val baseTextStyle = LocalTextStyle.current
     val family = remember(font) { previewFontFamily(font) }
-    val context = LocalContext.current
     val density = LocalDensity.current
-    // 预览要还原桌面上的真实字号：只乘「系统字体缩放 × 组件字号」，不叠加 App 自己的字号设置。
-    val systemFontScale = context.resources.configuration.fontScale.takeIf { it > 0f } ?: 1f
-    val previewDensity = remember(density.density, systemFontScale, fontSize) {
-        Density(density.density, systemFontScale * fontSize.scale)
+    // 预览要还原桌面上的真实字号：桌面 RemoteViews 用 dp 字号（不随系统字体放大），
+    // 只乘「组件字号」，不叠加系统字体缩放与 App 自己的字号设置。
+    val previewDensity = remember(density.density, fontSize) {
+        Density(density.density, fontSize.scale)
     }
     CompositionLocalProvider(
         LocalDensity provides previewDensity,

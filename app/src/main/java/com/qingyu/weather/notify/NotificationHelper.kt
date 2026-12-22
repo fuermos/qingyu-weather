@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -65,6 +66,7 @@ object NotificationHelper {
     private const val RAIN_REQUEST_BASE = 7000
     private const val CHANGE_REQUEST_BASE = 7500
     private const val EQ_REQUEST_BASE = 8000
+    private const val EXTRA_CITY_ID = "com.qingyu.weather.extra.CITY_ID"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -139,15 +141,19 @@ object NotificationHelper {
             .apply()
     }
 
-    /** 每次天气刷新成功后调用：新预警、降雨/降雪、天气突变通知与语音。 */
+    /** 每次天气刷新成功后调用：新预警、降雨/降雪、天气突变通知与语音；同时撤下不再命中的旧通知。 */
     fun notifyIfNeeded(context: Context, data: WeatherData) {
         val repo = WeatherRepository(context)
         val alertsEnabled = repo.getNotifyAlertsEnabled()
         val rainEnabled = repo.getNotifyRainEnabled()
         val changeEnabled = repo.getNotifyChangeEnabled()
-        if (!alertsEnabled && !rainEnabled && !changeEnabled) return
         if (!hasPermission(context)) return
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+
+        // 先撤下用户已关闭类别的旧通知（覆盖所有城市），全部关闭时即可直接返回。
+        clearDisabledChannels(manager, alertsEnabled, rainEnabled, changeEnabled)
+        if (!alertsEnabled && !rainEnabled && !changeEnabled) return
 
         try {
             ensureChannels(context)
@@ -155,8 +161,8 @@ object NotificationHelper {
             return
         }
 
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val state = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+        val cityId = data.city.id
 
         // 1) 气象预警（官方预警优先；Open-Meteo 无预警时用数值兜底）
         if (alertsEnabled) {
@@ -170,12 +176,16 @@ object NotificationHelper {
                 repo.getAlertMinLevel(),
                 repo.getAlertTypes()
             )
+            // 当前仍然有效的预警（按等级/类型筛选后）保留通知，其余本城市旧预警通知撤下。
+            val validAlertIds = filtered.map { alertId(alertKey(it)) }.toSet()
+            cancelCityAlerts(manager, cityId, data.city.name, validAlertIds)
+
             val notifiedAlerts = state.getStringSet(KEY_ALERTS, emptySet())
                 ?.toMutableSet() ?: mutableSetOf()
             val newAlerts = filtered.filter { alertKey(it) !in notifiedAlerts }
             if (newAlerts.isNotEmpty()) {
                 newAlerts.forEach { alert ->
-                    val id = ALERT_ID_BASE + (alertKey(alert).hashCode() and 0x3FF)
+                    val id = alertId(alertKey(alert))
                     try {
                         manager.notify(id, buildAlertNotification(context, data, alert))
                     } catch (_: Exception) {
@@ -196,8 +206,10 @@ object NotificationHelper {
         // 2) 短临降雨/降雪（小米源）或逐小时降水概率提醒（Open-Meteo 默认源）
         if (rainEnabled) {
             val minutely = data.minutely
+            var rainActive = false
             if (minutely != null) {
                 if (shouldNotifyRain(minutely)) {
+                    rainActive = true
                     val desc = minutely.description.ifBlank { minutely.shortDescription }
                     notifyRainWithCooldown(context, manager, state, data, desc, desc)
                 }
@@ -206,16 +218,21 @@ object NotificationHelper {
                 if (hour in 8..21) {
                     val reminder = RainReminderAdvisor.findUpcoming(data, repo.getRainProbThreshold())
                     if (reminder != null) {
+                        rainActive = true
                         notifyRainWithCooldown(
                             context, manager, state, data, reminder.text, reminder.key
                         )
                     }
                 }
             }
+            if (!rainActive) {
+                cancelCityChannel(manager, CHANNEL_RAIN, cityId, rainId(cityId))
+            }
         }
 
         // 3) 一天中天气突变（未来 3 小时气温骤变 / 降水概率跃升）
         if (changeEnabled) {
+            var changeActive = false
             val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
             if (hour in 8..21) {
                 val reminder = WeatherChangeAdvisor.findUpcoming(
@@ -224,11 +241,120 @@ object NotificationHelper {
                     repo.getChangePrecipThreshold()
                 )
                 if (reminder != null) {
+                    changeActive = true
                     notifyChangeWithCooldown(context, manager, state, data, reminder)
+                }
+            }
+            if (!changeActive) {
+                cancelCityChannel(manager, CHANNEL_CHANGE, cityId, changeId(cityId))
+            }
+        }
+    }
+
+    /** 撤下当前已关闭提醒类别（预警 / 降雨降雪 / 天气突变）的通知；不影响闹钟与地震速报。 */
+    fun clearDisabled(context: Context) {
+        if (!hasPermission(context)) return
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val repo = WeatherRepository(context)
+        clearDisabledChannels(
+            manager,
+            repo.getNotifyAlertsEnabled(),
+            repo.getNotifyRainEnabled(),
+            repo.getNotifyChangeEnabled()
+        )
+    }
+
+    private fun clearDisabledChannels(
+        manager: NotificationManager,
+        alertsEnabled: Boolean,
+        rainEnabled: Boolean,
+        changeEnabled: Boolean
+    ) {
+        if (alertsEnabled && rainEnabled && changeEnabled) return
+        val active = try {
+            manager.activeNotifications
+        } catch (_: Exception) {
+            null
+        } ?: return
+        for (sbn in active) {
+            val channel = sbn.notification.channelId ?: continue
+            val disabled = (channel == CHANNEL_ALERTS && !alertsEnabled) ||
+                (channel == CHANNEL_RAIN && !rainEnabled) ||
+                (channel == CHANNEL_CHANGE && !changeEnabled)
+            if (disabled) {
+                try {
+                    manager.cancel(sbn.id)
+                } catch (_: Exception) {
                 }
             }
         }
     }
+
+    private fun cancelCityChannel(
+        manager: NotificationManager,
+        channelId: String,
+        cityId: String,
+        legacyId: Int
+    ) {
+        val active = try {
+            manager.activeNotifications
+        } catch (_: Exception) {
+            null
+        } ?: return
+        for (sbn in active) {
+            val notification = sbn.notification
+            if (notification.channelId != channelId) continue
+            val extraCity = notification.extras?.getString(EXTRA_CITY_ID)
+            // 新版本通知带城市 extra；旧版本通知没有 extra，则按旧的固定 ID 匹配。
+            val match = if (extraCity != null) extraCity == cityId else sbn.id == legacyId
+            if (match) {
+                try {
+                    manager.cancel(sbn.id)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private fun cancelCityAlerts(
+        manager: NotificationManager,
+        cityId: String,
+        cityName: String,
+        validIds: Set<Int>
+    ) {
+        val active = try {
+            manager.activeNotifications
+        } catch (_: Exception) {
+            null
+        } ?: return
+        val legacyPrefix = "⚠️ $cityName "
+        for (sbn in active) {
+            val notification = sbn.notification
+            if (notification.channelId != CHANNEL_ALERTS) continue
+            val extras = notification.extras
+            val extraCity = extras?.getString(EXTRA_CITY_ID)
+            val belongs = if (extraCity != null) {
+                extraCity == cityId
+            } else {
+                // v1.9.0 及更早的预警通知没有城市 extra，标题固定以「⚠️ 城市名 」开头。
+                val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+                title.startsWith(legacyPrefix)
+            }
+            if (belongs && sbn.id !in validIds) {
+                try {
+                    manager.cancel(sbn.id)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private fun alertId(key: String): Int = ALERT_ID_BASE + (key.hashCode() and 0x3FF)
+
+    private fun rainId(cityId: String): Int = RAIN_ID_BASE + (cityId.hashCode() and 0x3FF)
+
+    private fun changeId(cityId: String): Int = CHANGE_ID_BASE + (cityId.hashCode() and 0x3FF)
 
     private fun notifyRainWithCooldown(
         context: Context,
@@ -245,8 +371,8 @@ object NotificationHelper {
         val lastKey = state.getString(descKey, null)
         if (!RainReminderCooldown.canNotify(now, lastAt, lastKey, eventKey)) return
         try {
-            val rainId = RAIN_ID_BASE + (data.city.id.hashCode() and 0x3FF)
-            manager.notify(rainId, buildRainNotification(context, data, desc))
+            val id = rainId(data.city.id)
+            manager.notify(id, buildRainNotification(context, data, desc))
             state.edit()
                 .putLong(atKey, now)
                 .putString(descKey, eventKey)
@@ -269,7 +395,7 @@ object NotificationHelper {
         val lastKey = state.getString(keyKey, null)
         if (!RainReminderCooldown.canNotify(now, lastAt, lastKey, reminder.key)) return
         try {
-            val id = CHANGE_ID_BASE + (data.city.id.hashCode() and 0x3FF)
+            val id = changeId(data.city.id)
             manager.notify(id, buildChangeNotification(context, data, reminder.text))
             state.edit()
                 .putLong(atKey, now)
@@ -363,6 +489,7 @@ object NotificationHelper {
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setAutoCancel(true)
             .setContentIntent(contentIntent(context, data.city.id, requestCode))
+            .addExtras(Bundle().apply { putString(EXTRA_CITY_ID, data.city.id) })
             .build()
     }
 
@@ -388,6 +515,7 @@ object NotificationHelper {
                     RAIN_REQUEST_BASE + (data.city.id.hashCode() and 0x3FF)
                 )
             )
+            .addExtras(Bundle().apply { putString(EXTRA_CITY_ID, data.city.id) })
             .build()
     }
 
@@ -411,6 +539,7 @@ object NotificationHelper {
                     CHANGE_REQUEST_BASE + (data.city.id.hashCode() and 0x3FF)
                 )
             )
+            .addExtras(Bundle().apply { putString(EXTRA_CITY_ID, data.city.id) })
             .build()
     }
 

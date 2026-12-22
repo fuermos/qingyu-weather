@@ -182,10 +182,14 @@ object WidgetUpdater {
      * 按全局「组件字体大小」缩放每个控件。
      * 基准字号必须与 res/layout/widget_{mini,compact,small,large,forecast,full}.xml 保持一致
      * （字体变体只替换 fontFamily，不改 textSize）。
+     *
+     * 使用 COMPLEX_UNIT_DIP 而不是 SP：桌面组件高度由启动器网格固定，若再叠加系统「最大字体」
+     * （可达 200%），标题、按钮与多日行会互相重叠/被裁切。组件字号只由 App 内「组件字体大小」
+     * 控制（上限 120%），预览与桌面实际效果保持一致。
      */
     private fun applyTextSize(rv: RemoteViews, kind: WidgetKind, scale: Float) {
         fun s(id: Int, baseSp: Float) {
-            rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, baseSp * scale)
+            rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, baseSp * scale)
         }
         when (kind) {
             WidgetKind.MINI -> {

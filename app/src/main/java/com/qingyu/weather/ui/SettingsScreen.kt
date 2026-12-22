@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -375,7 +376,10 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(12.dp))
-                val skinRows = AppSkin.entries.chunked(2)
+                val fontScale = LocalDensity.current.fontScale
+                // 系统字体放大或 App 特大字号叠加后，双列卡片宽度会挤到换行/截断，改用单列。
+                val skinColumns = if (fontScale >= 1.6f) 1 else 2
+                val skinRows = AppSkin.entries.chunked(skinColumns)
                 skinRows.forEachIndexed { index, rowSkins ->
                     Row(
                         modifier = Modifier
@@ -393,7 +397,7 @@ fun SettingsScreen(
                                     .fillMaxHeight()
                             )
                         }
-                        if (rowSkins.size == 1) {
+                        if (skinColumns == 2 && rowSkins.size == 1) {
                             Spacer(Modifier.weight(1f))
                         }
                     }
@@ -776,6 +780,8 @@ private fun SkinOptionCard(
                     fontSize = 13.5.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     color = titleColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 if (selected) {
