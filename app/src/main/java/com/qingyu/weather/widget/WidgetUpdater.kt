@@ -38,6 +38,8 @@ object WidgetUpdater {
     private const val SLOT_REFRESH = 2
     private const val SLOT_STYLE = 3
     private const val SLOT_FONT = 4
+    /** 超过 3 小时未刷新成功时，组件上的时间改为「缓存 · N小时前」并标红提示。 */
+    private const val STALE_AFTER_MS = 3 * 60 * 60 * 1000L
 
     private val hourIds = intArrayOf(
         R.id.w_hour_1, R.id.w_hour_2, R.id.w_hour_3, R.id.w_hour_4
@@ -168,7 +170,9 @@ object WidgetUpdater {
         } else {
             bindData(rv, kind, data)
         }
-        applyStyle(rv, kind, style)
+        val stale = data != null &&
+            System.currentTimeMillis() - data.fetchedAt >= STALE_AFTER_MS
+        applyStyle(rv, kind, style, stale)
         applyTextSize(rv, kind, fontScale)
         bindClicks(context, widgetId, kind, rv, city?.id)
         return rv
@@ -456,7 +460,11 @@ object WidgetUpdater {
         val clockText = Instant.ofEpochMilli(data.updatedAt)
             .atOffset(ZoneOffset.ofTotalSeconds(data.utcOffsetSeconds))
             .format(DateTimeFormatter.ofPattern("HH:mm", Locale.CHINA))
-        val timeText = "$clockText 更新"
+        val ageMs = (System.currentTimeMillis() - data.fetchedAt).coerceAtLeast(0L)
+        val stale = ageMs >= STALE_AFTER_MS
+        val ageHours = (ageMs / 3_600_000L).coerceAtLeast(1L)
+        val timeText = if (stale) "缓存 · ${ageHours}小时前" else "$clockText 更新"
+        val compactTimeText = if (stale) "${ageHours}小时前" else clockText
         val rainText = data.minutely?.let { m ->
             m.shortDescription.ifBlank { m.description }
         }.orEmpty().ifBlank {
@@ -486,7 +494,7 @@ object WidgetUpdater {
                 rv.setTextViewText(R.id.w_city, cityTitle)
                 rv.setTextViewText(R.id.w_desc, compactDesc(data))
                 rv.setTextViewText(R.id.w_aqi, aqiShort)
-                rv.setTextViewText(R.id.w_time, clockText)
+                rv.setTextViewText(R.id.w_time, compactTimeText)
             }
             WidgetKind.SMALL -> {
                 rv.setTextViewText(R.id.w_city, cityTitle)
@@ -582,7 +590,7 @@ object WidgetUpdater {
         return "${d.weekdayLabel}  $icon ${d.textDay}  $range"
     }
 
-    private fun applyStyle(rv: RemoteViews, kind: WidgetKind, style: WidgetStyle) {
+    private fun applyStyle(rv: RemoteViews, kind: WidgetKind, style: WidgetStyle, stale: Boolean = false) {
         val title = c(style.title)
         val desc = c(style.desc)
         val secondary = c(style.secondary)
@@ -651,6 +659,10 @@ object WidgetUpdater {
                 ).forEach { rv.setTextColor(it, day) }
                 rv.setInt(R.id.w_divider_1, "setBackgroundResource", style.dividerBgRes)
             }
+        }
+        if (stale && kind != WidgetKind.MINI && kind != WidgetKind.SMALL) {
+            val staleColor = if (style.darkBackground) "#FFB4AB" else "#B3261E"
+            rv.setTextColor(R.id.w_time, c(staleColor))
         }
     }
 

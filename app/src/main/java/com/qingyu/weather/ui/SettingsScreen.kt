@@ -503,6 +503,19 @@ fun SettingsScreen(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
         )
 
+        val anyNotifyEnabled = state.notifyAlertsEnabled || state.notifyRainEnabled
+        val requestNotificationPermissionIfNeeded = {
+            if (!hasNotificationPermission &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            ) {
+                try {
+                    notificationPermissionLauncher.launch(
+                        Manifest.permission.POST_NOTIFICATIONS
+                    )
+                } catch (_: Exception) {
+                }
+            }
+        }
         Spacer(Modifier.height(10.dp))
         SectionLabel("通知提醒")
         Surface(
@@ -511,47 +524,30 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "气象预警与降雨提醒",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            "新预警、即将下雨或下雪时提醒一次",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
+                NotificationSwitchRow(
+                    title = "气象预警",
+                    subtitle = "暴雨、暴雪、大风等预警，同一条不重复提醒（小米源提供）",
+                    checked = state.notifyAlertsEnabled,
+                    onCheckedChange = { checked ->
+                        vm.setNotifyAlertsEnabled(checked)
+                        if (checked) requestNotificationPermissionIfNeeded()
                     }
-                    Switch(
-                        checked = state.notifyEnabled,
-                        onCheckedChange = { checked ->
-                            if (checked) {
-                                vm.setNotifyEnabled(true)
-                                if (!hasNotificationPermission &&
-                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                                ) {
-                                    try {
-                                        notificationPermissionLauncher.launch(
-                                            Manifest.permission.POST_NOTIFICATIONS
-                                        )
-                                    } catch (_: Exception) {
-                                    }
-                                }
-                            } else {
-                                vm.setNotifyEnabled(false)
-                            }
-                        }
-                    )
-                }
-                if (state.notifyEnabled &&
+                )
+                Spacer(Modifier.height(12.dp))
+                NotificationSwitchRow(
+                    title = "降雨 / 降雪提醒",
+                    subtitle = "Open-Meteo 未来 3 小时降水概率 ≥60% 时提醒；小米源按分钟级降水",
+                    checked = state.notifyRainEnabled,
+                    onCheckedChange = { checked ->
+                        vm.setNotifyRainEnabled(checked)
+                        if (checked) requestNotificationPermissionIfNeeded()
+                    }
+                )
+                if (anyNotifyEnabled &&
                     !hasNotificationPermission &&
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 ) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         "通知权限尚未开启，系统不会展示提醒。",
                         fontSize = 12.sp,
@@ -559,21 +555,14 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     Button(
-                        onClick = {
-                            try {
-                                notificationPermissionLauncher.launch(
-                                    Manifest.permission.POST_NOTIFICATIONS
-                                )
-                            } catch (_: Exception) {
-                            }
-                        },
+                        onClick = { requestNotificationPermissionIfNeeded() },
                         shape = RoundedCornerShape(14.dp)
                     ) { Text("授予通知权限") }
                 }
-                if (state.notifyEnabled && hasNotificationPermission) {
-                    Spacer(Modifier.height(6.dp))
+                if (anyNotifyEnabled && hasNotificationPermission) {
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        "相同预警不会重复通知；降雨提醒带冷却时间。Open-Meteo 源会根据未来 3 小时降水概率（≥60%）提醒可能降雨/雪，22:00–08:00 不推送概率型降雨提醒；后台刷新间隔会影响提醒及时性。小米源仍使用分钟级降水提醒与国内气象预警。",
+                        "两个开关互相独立。降雨提醒按城市单独冷却：同一城市同一事件 3 小时内不重复，不同事件至少间隔 30 分钟；Open-Meteo 概率型提醒在设备本地时间 22:00–08:00 不推送；预警照常推送。后台刷新间隔会影响提醒及时性。",
                         fontSize = 11.5.sp,
                         lineHeight = 17.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -705,6 +694,34 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun NotificationSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                subtitle,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

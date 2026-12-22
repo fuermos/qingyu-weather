@@ -16,6 +16,7 @@ import com.qingyu.weather.R
 import com.qingyu.weather.data.AlertItem
 import com.qingyu.weather.data.MinutelyData
 import com.qingyu.weather.data.RainReminderAdvisor
+import com.qingyu.weather.data.RainReminderCooldown
 import com.qingyu.weather.data.WeatherData
 import com.qingyu.weather.data.WeatherRepository
 import java.util.Calendar
@@ -24,7 +25,8 @@ import java.util.Calendar
  * 气象预警与降雨/降雪通知。
  * 通知内容来自本次刷新的天气数据；相同预警不会重复提醒。
  * 降雨提醒：小米源使用分钟级降水描述；Open-Meteo 源使用未来 3 小时降水概率（≥60%），
- * 设备本地时间 22:00–08:00 不推送概率型提醒。同一事件 3 小时内不重复，不同事件最短间隔 30 分钟。
+ * 设备本地时间 22:00–08:00 不推送概率型提醒。冷却状态按城市隔离：
+ * 同一城市同一事件 3 小时内不重复，不同事件最短间隔 30 分钟。
  */
 object NotificationHelper {
     private const val CHANNEL_ALERTS = "weather_alerts"
@@ -32,16 +34,15 @@ object NotificationHelper {
 
     private const val STATE_PREFS = "notify_state"
     private const val KEY_ALERTS = "notified_alerts"
-    private const val KEY_RAIN_AT = "last_rain_at"
-    private const val KEY_RAIN_DESC = "last_rain_desc"
+    private const val KEY_RAIN_AT_PREFIX = "last_rain_at_"
+    private const val KEY_RAIN_DESC_PREFIX = "last_rain_desc_"
 
     private const val SETTINGS_PREFS = "app_settings"
     private const val KEY_PERM_ASKED = "notify_perm_asked"
 
     private const val ALERT_ID_BASE = 1000
-    private const val RAIN_ID = 2001
-    private const val RAIN_COOLDOWN_MS = 3 * 60 * 60 * 1000L
-    private const val RAIN_DIFF_COOLDOWN_MS = 30 * 60 * 1000L
+    private const val RAIN_ID_BASE = 3000
+    private const val RAIN_REQUEST_BASE = 7000
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -74,7 +75,8 @@ object NotificationHelper {
 
     fun shouldAskPermission(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
-        if (!WeatherRepository(context).getNotifyEnabled()) return false
+        val repo = WeatherRepository(context)
+        if (!repo.getNotifyAlertsEnabled() && !repo.getNotifyRainEnabled()) return false
         if (hasPermission(context)) return false
         return !context.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY_PERM_ASKED, false)
@@ -90,7 +92,9 @@ object NotificationHelper {
     /** 每次天气刷新成功后调用：有新预警或即将降雨时发通知，并做去重。 */
     fun notifyIfNeeded(context: Context, data: WeatherData) {
         val repo = WeatherRepository(context)
-        if (!repo.getNotifyEnabled()) return
+        val alertsEnabled = repo.getNotifyAlertsEnabled()
+        val rainEnabled = repo.getNotifyRainEnabled()
+        if (!alertsEnabled && !rainEnabled) return
         if (!hasPermission(context)) return
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
 
@@ -104,38 +108,42 @@ object NotificationHelper {
         val state = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
 
         // 气象预警
-        val notifiedAlerts = state.getStringSet(KEY_ALERTS, emptySet())
-            ?.toMutableSet() ?: mutableSetOf()
-        val newAlerts = data.alerts.filter { alertKey(it) !in notifiedAlerts }
-        if (newAlerts.isNotEmpty()) {
-            newAlerts.forEach { alert ->
-                val id = ALERT_ID_BASE + (alertKey(alert).hashCode() and 0x3FF)
-                try {
-                    manager.notify(id, buildAlertNotification(context, data, alert))
-                } catch (_: Exception) {
+        if (alertsEnabled) {
+            val notifiedAlerts = state.getStringSet(KEY_ALERTS, emptySet())
+                ?.toMutableSet() ?: mutableSetOf()
+            val newAlerts = data.alerts.filter { alertKey(it) !in notifiedAlerts }
+            if (newAlerts.isNotEmpty()) {
+                newAlerts.forEach { alert ->
+                    val id = ALERT_ID_BASE + (alertKey(alert).hashCode() and 0x3FF)
+                    try {
+                        manager.notify(id, buildAlertNotification(context, data, alert))
+                    } catch (_: Exception) {
+                    }
+                    notifiedAlerts.add(alertKey(alert))
                 }
-                notifiedAlerts.add(alertKey(alert))
+                val pruned = notifiedAlerts.toList().takeLast(80).toSet()
+                state.edit().putStringSet(KEY_ALERTS, pruned).apply()
             }
-            val pruned = notifiedAlerts.toList().takeLast(80).toSet()
-            state.edit().putStringSet(KEY_ALERTS, pruned).apply()
         }
 
         // 短临降雨 / 降雪（小米源）或逐小时降水概率提醒（Open-Meteo 默认源）
-        val minutely = data.minutely
-        if (minutely != null) {
-            if (shouldNotifyRain(minutely)) {
-                val desc = minutely.description.ifBlank { minutely.shortDescription }
-                notifyRainWithCooldown(context, manager, state, data, desc, desc)
-            }
-        } else {
-            // 夜间 22:00–08:00 不推送概率型降雨提醒，避免打扰休息；气象预警仍正常推送。
-            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-            if (hour in 8..21) {
-                val reminder = RainReminderAdvisor.findUpcoming(data)
-                if (reminder != null) {
-                    notifyRainWithCooldown(
-                        context, manager, state, data, reminder.text, reminder.key
-                    )
+        if (rainEnabled) {
+            val minutely = data.minutely
+            if (minutely != null) {
+                if (shouldNotifyRain(minutely)) {
+                    val desc = minutely.description.ifBlank { minutely.shortDescription }
+                    notifyRainWithCooldown(context, manager, state, data, desc, desc)
+                }
+            } else {
+                // 夜间 22:00–08:00 不推送概率型降雨提醒，避免打扰休息；气象预警仍正常推送。
+                val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                if (hour in 8..21) {
+                    val reminder = RainReminderAdvisor.findUpcoming(data)
+                    if (reminder != null) {
+                        notifyRainWithCooldown(
+                            context, manager, state, data, reminder.text, reminder.key
+                        )
+                    }
                 }
             }
         }
@@ -150,17 +158,17 @@ object NotificationHelper {
         eventKey: String
     ) {
         val now = System.currentTimeMillis()
-        val lastAt = state.getLong(KEY_RAIN_AT, 0L)
-        val lastKey = state.getString(KEY_RAIN_DESC, null)
-        val sameEvent = eventKey == lastKey
-        val canNotify = if (sameEvent) now - lastAt >= RAIN_COOLDOWN_MS
-        else now - lastAt >= RAIN_DIFF_COOLDOWN_MS
-        if (!canNotify) return
+        val atKey = "$KEY_RAIN_AT_PREFIX${data.city.id}"
+        val descKey = "$KEY_RAIN_DESC_PREFIX${data.city.id}"
+        val lastAt = state.getLong(atKey, 0L)
+        val lastKey = state.getString(descKey, null)
+        if (!RainReminderCooldown.canNotify(now, lastAt, lastKey, eventKey)) return
         try {
-            manager.notify(RAIN_ID, buildRainNotification(context, data, desc))
+            val rainId = RAIN_ID_BASE + (data.city.id.hashCode() and 0x3FF)
+            manager.notify(rainId, buildRainNotification(context, data, desc))
             state.edit()
-                .putLong(KEY_RAIN_AT, now)
-                .putString(KEY_RAIN_DESC, eventKey)
+                .putLong(atKey, now)
+                .putString(descKey, eventKey)
                 .apply()
         } catch (_: Exception) {
         }
@@ -237,7 +245,13 @@ object NotificationHelper {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
-            .setContentIntent(contentIntent(context, data.city.id, 6001))
+            .setContentIntent(
+                contentIntent(
+                    context,
+                    data.city.id,
+                    RAIN_REQUEST_BASE + (data.city.id.hashCode() and 0x3FF)
+                )
+            )
             .build()
     }
 }

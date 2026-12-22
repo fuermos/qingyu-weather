@@ -131,11 +131,23 @@ class WeatherRepository(context: Context) {
         settings.edit().putInt(KEY_REFRESH_MINUTES, minutes).apply()
     }
 
-    fun getNotifyEnabled(): Boolean = settings.getBoolean(KEY_NOTIFY_ENABLED, true)
+    /** 气象预警通知开关；旧版单一开关作为默认值迁移。 */
+    fun getNotifyAlertsEnabled(): Boolean =
+        settings.getBoolean(KEY_NOTIFY_ALERTS, legacyNotifyEnabled())
 
-    fun setNotifyEnabled(enabled: Boolean) {
-        settings.edit().putBoolean(KEY_NOTIFY_ENABLED, enabled).apply()
+    fun setNotifyAlertsEnabled(enabled: Boolean) {
+        settings.edit().putBoolean(KEY_NOTIFY_ALERTS, enabled).apply()
     }
+
+    /** 降雨/降雪提醒开关；旧版单一开关作为默认值迁移。 */
+    fun getNotifyRainEnabled(): Boolean =
+        settings.getBoolean(KEY_NOTIFY_RAIN, legacyNotifyEnabled())
+
+    fun setNotifyRainEnabled(enabled: Boolean) {
+        settings.edit().putBoolean(KEY_NOTIFY_RAIN, enabled).apply()
+    }
+
+    private fun legacyNotifyEnabled(): Boolean = settings.getBoolean(KEY_NOTIFY_ENABLED, true)
 
     /** 应用内字体大小档位 id，见 AppFontSize。 */
     fun getAppFontSize(): String = settings.getString(KEY_APP_FONT_SIZE, FONT_SIZE_STANDARD) ?: FONT_SIZE_STANDARD
@@ -200,6 +212,8 @@ class WeatherRepository(context: Context) {
         private const val KEY_TIMEZONE_MODE = "timezone_mode"
         private const val KEY_REFRESH_MINUTES = "refresh_minutes"
         private const val KEY_NOTIFY_ENABLED = "notify_enabled"
+        private const val KEY_NOTIFY_ALERTS = "notify_alerts_enabled"
+        private const val KEY_NOTIFY_RAIN = "notify_rain_enabled"
         private const val KEY_APP_FONT_SIZE = "app_font_size"
         private const val KEY_WIDGET_FONT_SIZE = "widget_font_size"
         const val STYLE_DARK = "dark"

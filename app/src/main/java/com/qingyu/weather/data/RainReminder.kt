@@ -9,6 +9,18 @@ data class RainProbabilityReminder(
     val text: String
 )
 
+/** 单个城市的降雨提醒冷却策略：同一事件 3 小时、不同事件至少间隔 30 分钟。 */
+object RainReminderCooldown {
+    const val SAME_EVENT_MS = 3 * 60 * 60 * 1000L
+    const val DIFFERENT_EVENT_MS = 30 * 60 * 1000L
+
+    fun canNotify(now: Long, lastAt: Long, lastKey: String?, eventKey: String): Boolean {
+        if (lastAt <= 0L) return true
+        val gap = if (eventKey == lastKey) SAME_EVENT_MS else DIFFERENT_EVENT_MS
+        return now - lastAt >= gap
+    }
+}
+
 object RainReminderAdvisor {
     const val PROBABILITY_THRESHOLD = 60
 

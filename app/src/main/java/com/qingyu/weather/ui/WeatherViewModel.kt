@@ -46,7 +46,8 @@ data class WeatherUiState(
     val timeZoneMode: TimeZoneMode = TimeZoneMode.CHINA,
     val themeMode: String = "system",
     val refreshMinutes: Int = 60,
-    val notifyEnabled: Boolean = true,
+    val notifyAlertsEnabled: Boolean = true,
+    val notifyRainEnabled: Boolean = true,
     val appFontSize: String = "standard",
     val widgetFontSize: String = "standard",
     val updateChecking: Boolean = false,
@@ -84,7 +85,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             timeZoneMode = repo.getTimeZoneMode(),
             themeMode = repo.getThemeMode(),
             refreshMinutes = repo.getRefreshMinutes(),
-            notifyEnabled = repo.getNotifyEnabled(),
+            notifyAlertsEnabled = repo.getNotifyAlertsEnabled(),
+            notifyRainEnabled = repo.getNotifyRainEnabled(),
             appFontSize = repo.getAppFontSize(),
             widgetFontSize = repo.getWidgetFontSize()
         )
@@ -114,6 +116,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 weatherByCity = state.weatherByCity.filterKeys { it in cityIds } + cachedByCity,
                 dataSource = repo.getDataSource(),
                 timeZoneMode = repo.getTimeZoneMode(),
+                notifyAlertsEnabled = repo.getNotifyAlertsEnabled(),
+                notifyRainEnabled = repo.getNotifyRainEnabled(),
                 appFontSize = repo.getAppFontSize(),
                 widgetFontSize = repo.getWidgetFontSize()
             )
@@ -433,14 +437,22 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         WidgetUpdater.updateAll(app)
     }
 
-    fun setNotifyEnabled(enabled: Boolean) {
-        repo.setNotifyEnabled(enabled)
-        _ui.update { it.copy(notifyEnabled = enabled) }
-        if (enabled) {
-            NotificationHelper.ensureChannels(app)
-            _ui.value.weather?.let { NotificationHelper.notifyIfNeeded(app, it) }
-            WeatherRefreshScheduler.enqueueImmediate(app)
-        }
+    fun setNotifyAlertsEnabled(enabled: Boolean) {
+        repo.setNotifyAlertsEnabled(enabled)
+        _ui.update { it.copy(notifyAlertsEnabled = enabled) }
+        if (enabled) onNotifySettingEnabled()
+    }
+
+    fun setNotifyRainEnabled(enabled: Boolean) {
+        repo.setNotifyRainEnabled(enabled)
+        _ui.update { it.copy(notifyRainEnabled = enabled) }
+        if (enabled) onNotifySettingEnabled()
+    }
+
+    private fun onNotifySettingEnabled() {
+        NotificationHelper.ensureChannels(app)
+        _ui.value.weather?.let { NotificationHelper.notifyIfNeeded(app, it) }
+        WeatherRefreshScheduler.enqueueImmediate(app)
     }
 
     fun onNotificationPermissionGranted() {
