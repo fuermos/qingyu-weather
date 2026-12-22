@@ -1,0 +1,8 @@
+{
+  "uuid": "qingyu-weather@fuermos",
+  "name": "晴屿天气桌面组件",
+  "description": "无广告、开源的桌面天气组件：6 小时预报、未来 3 天、多城市、11 套主题皮肤、3 种字体、4 档字号，使用 Open-Meteo 开放数据源。",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "url": "https://github.com/fuermos/qingyu-weather",
+  "version": 1
+}

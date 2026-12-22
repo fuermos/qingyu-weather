@@ -1,0 +1,432 @@
+/* 晴屿天气 · GNOME Shell 桌面组件样式（GNOME 45+）
+   所有字体可选：系统默认 / 思源黑体（Noto Sans SC）/ 霞鹜文楷（LXGW WenKai），均为 OFL 开源字体 */
+
+.qy-card {
+    width: 440px;
+    padding: 16px 18px 10px 18px;
+    border-radius: 22px;
+    border: 1px solid transparent;
+    spacing: 8px;
+}
+
+.qy-header {
+    spacing: 4px;
+}
+
+.qy-meta-row {
+    spacing: 8px;
+}
+
+.qy-main {
+    spacing: 12px;
+}
+
+.qy-info {
+    spacing: 1px;
+}
+
+.qy-empty {
+    padding: 34px 0 44px 0;
+    spacing: 8px;
+}
+
+.qy-panel {
+    border-radius: 14px;
+}
+
+.qy-hourly {
+    padding: 8px 6px 6px 6px;
+    spacing: 0;
+}
+
+.qy-hour-cell {
+    spacing: 0;
+}
+
+.qy-daily {
+    padding: 8px 4px 8px 4px;
+    spacing: 0;
+}
+
+.qy-day-cell {
+    spacing: 1px;
+}
+
+.qy-footer-row {
+    spacing: 8px;
+    padding-top: 2px;
+}
+
+.qy-pill {
+    padding: 2px 10px;
+    border-radius: 10px;
+}
+
+.qy-btn {
+    background-color: transparent;
+    border: none;
+    border-radius: 9px;
+    padding: 4px 7px;
+}
+
+.qy-city-btn {
+    padding: 4px 8px;
+}
+
+.qy-icon-btn {
+    min-width: 24px;
+    padding: 4px 7px;
+}
+
+/* 默认（标准字号） */
+.qy-city {
+    font-size: 18px;
+    font-weight: bold;
+}
+
+.qy-btn-text {
+    font-size: 14px;
+    font-weight: bold;
+}
+
+.qy-meta {
+    font-size: 11px;
+}
+
+.qy-pill-text {
+    font-weight: bold;
+}
+
+.qy-temp {
+    font-size: 56px;
+    font-weight: bold;
+}
+
+.qy-icon {
+    font-size: 46px;
+}
+
+.qy-weather {
+    font-size: 17px;
+    font-weight: bold;
+}
+
+.qy-detail {
+    font-size: 11px;
+}
+
+.qy-h-time {
+    font-size: 10px;
+}
+
+.qy-h-icon {
+    font-size: 20px;
+}
+
+.qy-h-temp {
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.qy-h-precip {
+    font-size: 9px;
+    font-weight: bold;
+}
+
+.qy-d-weekday {
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.qy-d-icon {
+    font-size: 18px;
+}
+
+.qy-d-temp {
+    font-size: 11px;
+}
+
+.qy-footer {
+    font-size: 9px;
+}
+
+.qy-empty-title {
+    font-size: 16px;
+    font-weight: bold;
+}
+
+.qy-empty-hint {
+    font-size: 11px;
+}
+
+/* 字号：小 */
+.qy-size-small .qy-city { font-size: 15px; }
+.qy-size-small .qy-btn-text { font-size: 12px; }
+.qy-size-small .qy-meta { font-size: 10px; }
+.qy-size-small .qy-temp { font-size: 46px; }
+.qy-size-small .qy-icon { font-size: 38px; }
+.qy-size-small .qy-weather { font-size: 15px; }
+.qy-size-small .qy-detail { font-size: 10px; }
+.qy-size-small .qy-h-time { font-size: 9px; }
+.qy-size-small .qy-h-icon { font-size: 17px; }
+.qy-size-small .qy-h-temp { font-size: 11px; }
+.qy-size-small .qy-h-precip { font-size: 8px; }
+.qy-size-small .qy-d-weekday { font-size: 11px; }
+.qy-size-small .qy-d-icon { font-size: 16px; }
+.qy-size-small .qy-d-temp { font-size: 10px; }
+.qy-size-small .qy-footer { font-size: 8px; }
+.qy-size-small .qy-empty-title { font-size: 14px; }
+.qy-size-small .qy-empty-hint { font-size: 10px; }
+
+/* 字号：大 */
+.qy-size-large .qy-city { font-size: 19.5px; }
+.qy-size-large .qy-btn-text { font-size: 15px; }
+.qy-size-large .qy-meta { font-size: 11.5px; }
+.qy-size-large .qy-temp { font-size: 62px; }
+.qy-size-large .qy-icon { font-size: 52px; }
+.qy-size-large .qy-weather { font-size: 18.5px; }
+.qy-size-large .qy-detail { font-size: 12px; }
+.qy-size-large .qy-h-time { font-size: 10.5px; }
+.qy-size-large .qy-h-icon { font-size: 22px; }
+.qy-size-large .qy-h-temp { font-size: 13px; }
+.qy-size-large .qy-h-precip { font-size: 9.5px; }
+.qy-size-large .qy-d-weekday { font-size: 13px; }
+.qy-size-large .qy-d-icon { font-size: 20px; }
+.qy-size-large .qy-d-temp { font-size: 12px; }
+.qy-size-large .qy-footer { font-size: 10px; }
+.qy-size-large .qy-empty-title { font-size: 17px; }
+.qy-size-large .qy-empty-hint { font-size: 12px; }
+
+/* 字号：特大 */
+.qy-size-xlarge .qy-city { font-size: 21px; }
+.qy-size-xlarge .qy-btn-text { font-size: 16px; }
+.qy-size-xlarge .qy-meta { font-size: 12px; }
+.qy-size-xlarge .qy-temp { font-size: 68px; }
+.qy-size-xlarge .qy-icon { font-size: 58px; }
+.qy-size-xlarge .qy-weather { font-size: 20px; }
+.qy-size-xlarge .qy-detail { font-size: 13px; }
+.qy-size-xlarge .qy-h-time { font-size: 11px; }
+.qy-size-xlarge .qy-h-icon { font-size: 24px; }
+.qy-size-xlarge .qy-h-temp { font-size: 14px; }
+.qy-size-xlarge .qy-h-precip { font-size: 10px; }
+.qy-size-xlarge .qy-d-weekday { font-size: 14px; }
+.qy-size-xlarge .qy-d-icon { font-size: 22px; }
+.qy-size-xlarge .qy-d-temp { font-size: 12.5px; }
+.qy-size-xlarge .qy-footer { font-size: 10.5px; }
+.qy-size-xlarge .qy-empty-title { font-size: 18px; }
+.qy-size-xlarge .qy-empty-hint { font-size: 12px; }
+
+/* 字体：思源黑体 / Noto Sans SC（OFL） */
+.qy-font-noto .qy-city,
+.qy-font-noto .qy-btn-text,
+.qy-font-noto .qy-meta,
+.qy-font-noto .qy-pill-text,
+.qy-font-noto .qy-temp,
+.qy-font-noto .qy-weather,
+.qy-font-noto .qy-detail,
+.qy-font-noto .qy-h-time,
+.qy-font-noto .qy-h-temp,
+.qy-font-noto .qy-h-precip,
+.qy-font-noto .qy-d-weekday,
+.qy-font-noto .qy-d-temp,
+.qy-font-noto .qy-footer,
+.qy-font-noto .qy-empty-title,
+.qy-font-noto .qy-empty-hint {
+    font-family: "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif;
+}
+
+/* 字体：霞鹜文楷 / LXGW WenKai（OFL） */
+.qy-font-wenkai .qy-city,
+.qy-font-wenkai .qy-btn-text,
+.qy-font-wenkai .qy-meta,
+.qy-font-wenkai .qy-pill-text,
+.qy-font-wenkai .qy-temp,
+.qy-font-wenkai .qy-weather,
+.qy-font-wenkai .qy-detail,
+.qy-font-wenkai .qy-h-time,
+.qy-font-wenkai .qy-h-temp,
+.qy-font-wenkai .qy-h-precip,
+.qy-font-wenkai .qy-d-weekday,
+.qy-font-wenkai .qy-d-temp,
+.qy-font-wenkai .qy-footer,
+.qy-font-wenkai .qy-empty-title,
+.qy-font-wenkai .qy-empty-hint {
+    font-family: "LXGW WenKai", "LXGW WenKai Lite", "Noto Sans CJK SC", sans-serif;
+}
+
+/* ---------------- 皮肤：深色玻璃 ---------------- */
+.qy-skin-dark {
+    background-color: rgba(24, 32, 48, 0.93);
+    border-color: rgba(255, 255, 255, 0.10);
+}
+.qy-skin-dark .qy-primary { color: #ffffff; }
+.qy-skin-dark .qy-secondary { color: rgba(196, 208, 226, 0.86); }
+.qy-skin-dark .qy-warn { color: #ff9e7a; }
+.qy-skin-dark .qy-rain-text { color: #70baff; }
+.qy-skin-dark .qy-panel { background-color: rgba(255, 255, 255, 0.075); }
+.qy-skin-dark .qy-pill { background-color: rgba(112, 178, 255, 0.18); }
+.qy-skin-dark .qy-pill-text { color: #8ec5ff; }
+.qy-skin-dark .qy-btn:hover { background-color: rgba(255, 255, 255, 0.13); }
+.qy-skin-dark .qy-btn:active { background-color: rgba(255, 255, 255, 0.20); }
+
+/* ---------------- 皮肤：浅色卡片 ---------------- */
+.qy-skin-light {
+    background-color: rgba(250, 252, 255, 0.96);
+    border-color: rgba(24, 44, 74, 0.16);
+}
+.qy-skin-light .qy-primary { color: #18263c; }
+.qy-skin-light .qy-secondary { color: rgba(103, 120, 142, 0.95); }
+.qy-skin-light .qy-warn { color: #d3542e; }
+.qy-skin-light .qy-rain-text { color: #2f7fd6; }
+.qy-skin-light .qy-panel { background-color: rgba(20, 50, 100, 0.065); }
+.qy-skin-light .qy-pill { background-color: rgba(62, 124, 255, 0.12); }
+.qy-skin-light .qy-pill-text { color: #2f6fe0; }
+.qy-skin-light .qy-btn:hover { background-color: rgba(20, 50, 100, 0.08); }
+.qy-skin-light .qy-btn:active { background-color: rgba(20, 50, 100, 0.14); }
+
+/* ---------------- 皮肤：暖阳橘 ---------------- */
+.qy-skin-orange {
+    background-color: rgba(255, 244, 228, 0.96);
+    border-color: rgba(196, 124, 40, 0.24);
+}
+.qy-skin-orange .qy-primary { color: #52301a; }
+.qy-skin-orange .qy-secondary { color: rgba(140, 100, 65, 0.95); }
+.qy-skin-orange .qy-warn { color: #c94c20; }
+.qy-skin-orange .qy-rain-text { color: #2e7fc7; }
+.qy-skin-orange .qy-panel { background-color: rgba(240, 138, 45, 0.12); }
+.qy-skin-orange .qy-pill { background-color: rgba(240, 138, 45, 0.18); }
+.qy-skin-orange .qy-pill-text { color: #c56a12; }
+.qy-skin-orange .qy-btn:hover { background-color: rgba(240, 138, 45, 0.14); }
+.qy-skin-orange .qy-btn:active { background-color: rgba(240, 138, 45, 0.22); }
+
+/* ---------------- 皮肤：深海蓝 ---------------- */
+.qy-skin-blue {
+    background-color: rgba(16, 46, 90, 0.94);
+    border-color: rgba(118, 178, 255, 0.26);
+}
+.qy-skin-blue .qy-primary { color: #ffffff; }
+.qy-skin-blue .qy-secondary { color: rgba(196, 216, 244, 0.86); }
+.qy-skin-blue .qy-warn { color: #ffb18f; }
+.qy-skin-blue .qy-rain-text { color: #8ecbff; }
+.qy-skin-blue .qy-panel { background-color: rgba(255, 255, 255, 0.085); }
+.qy-skin-blue .qy-pill { background-color: rgba(120, 185, 255, 0.20); }
+.qy-skin-blue .qy-pill-text { color: #9fd0ff; }
+.qy-skin-blue .qy-btn:hover { background-color: rgba(255, 255, 255, 0.13); }
+.qy-skin-blue .qy-btn:active { background-color: rgba(255, 255, 255, 0.20); }
+
+/* ---------------- 皮肤：极简灰 ---------------- */
+.qy-skin-gray {
+    background-color: rgba(238, 240, 244, 0.96);
+    border-color: rgba(70, 80, 96, 0.16);
+}
+.qy-skin-gray .qy-primary { color: #222830; }
+.qy-skin-gray .qy-secondary { color: rgba(106, 114, 126, 0.95); }
+.qy-skin-gray .qy-warn { color: #c6442a; }
+.qy-skin-gray .qy-rain-text { color: #2e78c8; }
+.qy-skin-gray .qy-panel { background-color: rgba(70, 80, 96, 0.075); }
+.qy-skin-gray .qy-pill { background-color: rgba(76, 92, 114, 0.14); }
+.qy-skin-gray .qy-pill-text { color: #3f5168; }
+.qy-skin-gray .qy-btn:hover { background-color: rgba(70, 80, 96, 0.10); }
+.qy-skin-gray .qy-btn:active { background-color: rgba(70, 80, 96, 0.16); }
+
+/* ---------------- 皮肤：赛博霓虹 ---------------- */
+.qy-skin-cyber {
+    background-gradient-direction: vertical;
+    background-gradient-start: rgba(16, 10, 40, 0.97);
+    background-gradient-end: rgba(58, 10, 80, 0.97);
+    border-color: rgba(255, 90, 225, 0.48);
+}
+.qy-skin-cyber .qy-primary { color: #ffffff; }
+.qy-skin-cyber .qy-secondary { color: rgba(205, 215, 255, 0.90); }
+.qy-skin-cyber .qy-warn { color: #ff8bd8; }
+.qy-skin-cyber .qy-rain-text { color: #6ee7ff; }
+.qy-skin-cyber .qy-panel { background-color: rgba(90, 235, 255, 0.10); }
+.qy-skin-cyber .qy-pill { background-color: rgba(255, 72, 240, 0.22); }
+.qy-skin-cyber .qy-pill-text { color: #ff9bf5; }
+.qy-skin-cyber .qy-btn:hover { background-color: rgba(110, 235, 255, 0.14); }
+.qy-skin-cyber .qy-btn:active { background-color: rgba(255, 90, 225, 0.22); }
+
+/* ---------------- 皮肤：林境冒险 ---------------- */
+.qy-skin-forest {
+    background-gradient-direction: vertical;
+    background-gradient-start: rgba(12, 42, 34, 0.97);
+    background-gradient-end: rgba(22, 66, 44, 0.97);
+    border-color: rgba(206, 176, 104, 0.45);
+}
+.qy-skin-forest .qy-primary { color: #f6faf0; }
+.qy-skin-forest .qy-secondary { color: rgba(190, 218, 192, 0.90); }
+.qy-skin-forest .qy-warn { color: #ffbe8a; }
+.qy-skin-forest .qy-rain-text { color: #9bd8ff; }
+.qy-skin-forest .qy-panel { background-color: rgba(255, 255, 255, 0.08); }
+.qy-skin-forest .qy-pill { background-color: rgba(244, 202, 96, 0.20); }
+.qy-skin-forest .qy-pill-text { color: #f2cc70; }
+.qy-skin-forest .qy-btn:hover { background-color: rgba(255, 255, 255, 0.12); }
+.qy-skin-forest .qy-btn:active { background-color: rgba(244, 202, 96, 0.20); }
+
+/* ---------------- 皮肤：精灵乐园 ---------------- */
+.qy-skin-sprite {
+    background-gradient-direction: vertical;
+    background-gradient-start: rgba(198, 232, 255, 0.97);
+    background-gradient-end: rgba(255, 246, 214, 0.97);
+    border-color: rgba(255, 255, 255, 0.75);
+}
+.qy-skin-sprite .qy-primary { color: #1a3660; }
+.qy-skin-sprite .qy-secondary { color: rgba(76, 102, 140, 0.95); }
+.qy-skin-sprite .qy-warn { color: #d94b57; }
+.qy-skin-sprite .qy-rain-text { color: #2b7bd0; }
+.qy-skin-sprite .qy-panel { background-color: rgba(255, 255, 255, 0.48); }
+.qy-skin-sprite .qy-pill { background-color: rgba(255, 92, 108, 0.16); }
+.qy-skin-sprite .qy-pill-text { color: #d64555; }
+.qy-skin-sprite .qy-btn:hover { background-color: rgba(255, 255, 255, 0.60); }
+.qy-skin-sprite .qy-btn:active { background-color: rgba(255, 92, 108, 0.14); }
+
+/* ---------------- 皮肤：史诗符文 ---------------- */
+.qy-skin-epic {
+    background-gradient-direction: vertical;
+    background-gradient-start: rgba(32, 24, 20, 0.98);
+    background-gradient-end: rgba(62, 36, 18, 0.98);
+    border-color: rgba(214, 166, 84, 0.50);
+}
+.qy-skin-epic .qy-primary { color: #fff2da; }
+.qy-skin-epic .qy-secondary { color: rgba(206, 174, 128, 0.90); }
+.qy-skin-epic .qy-warn { color: #ffb07a; }
+.qy-skin-epic .qy-rain-text { color: #9bd0ff; }
+.qy-skin-epic .qy-panel { background-color: rgba(255, 200, 120, 0.09); }
+.qy-skin-epic .qy-pill { background-color: rgba(255, 176, 72, 0.20); }
+.qy-skin-epic .qy-pill-text { color: #ffc46e; }
+.qy-skin-epic .qy-btn:hover { background-color: rgba(255, 220, 160, 0.12); }
+.qy-skin-epic .qy-btn:active { background-color: rgba(255, 176, 72, 0.20); }
+
+/* ---------------- 皮肤：粉彩少女 ---------------- */
+.qy-skin-pastel {
+    background-gradient-direction: vertical;
+    background-gradient-start: rgba(255, 228, 242, 0.97);
+    background-gradient-end: rgba(238, 228, 255, 0.97);
+    border-color: rgba(255, 255, 255, 0.75);
+}
+.qy-skin-pastel .qy-primary { color: #603660; }
+.qy-skin-pastel .qy-secondary { color: rgba(140, 104, 148, 0.95); }
+.qy-skin-pastel .qy-warn { color: #d44c86; }
+.qy-skin-pastel .qy-rain-text { color: #3b79cc; }
+.qy-skin-pastel .qy-panel { background-color: rgba(255, 255, 255, 0.50); }
+.qy-skin-pastel .qy-pill { background-color: rgba(255, 102, 170, 0.18); }
+.qy-skin-pastel .qy-pill-text { color: #cc4a8f; }
+.qy-skin-pastel .qy-btn:hover { background-color: rgba(255, 255, 255, 0.62); }
+.qy-skin-pastel .qy-btn:active { background-color: rgba(255, 102, 170, 0.16); }
+
+/* ---------------- 皮肤：国风青瓷 ---------------- */
+.qy-skin-classic {
+    background-gradient-direction: vertical;
+    background-gradient-start: rgba(247, 242, 228, 0.98);
+    background-gradient-end: rgba(226, 236, 224, 0.98);
+    border-color: rgba(120, 152, 132, 0.42);
+}
+.qy-skin-classic .qy-primary { color: #2c302a; }
+.qy-skin-classic .qy-secondary { color: rgba(108, 116, 100, 0.95); }
+.qy-skin-classic .qy-warn { color: #b5522f; }
+.qy-skin-classic .qy-rain-text { color: #2e7890; }
+.qy-skin-classic .qy-panel { background-color: rgba(64, 110, 92, 0.10); }
+.qy-skin-classic .qy-pill { background-color: rgba(64, 132, 112, 0.16); }
+.qy-skin-classic .qy-pill-text { color: #346e5c; }
+.qy-skin-classic .qy-btn:hover { background-color: rgba(64, 110, 92, 0.10); }
+.qy-skin-classic .qy-btn:active { background-color: rgba(64, 110, 92, 0.17); }

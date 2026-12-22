@@ -1,0 +1,1257 @@
+// 晴屿天气 · macOS 桌面组件
+// 单文件 AppKit 应用；数据源 Open-Meteo（CC BY 4.0）；代码 MIT；内置字体 SIL OFL
+// 构建：bash build.sh（需要 Xcode Command Line Tools 的 swiftc）
+
+import Cocoa
+import Foundation
+import CoreGraphics
+
+let BASE_W: CGFloat = 440
+let BASE_H: CGFloat = 312
+let CARD_W: CGFloat = 432
+let CARD_H: CGFloat = 300
+
+struct City {
+    var name: String
+    var lat: Double
+    var lon: Double
+}
+
+struct HourPoint {
+    let label: String
+    let temp: Int
+    let code: Int
+    let precipProb: Int
+    let night: Bool
+}
+
+struct DayPoint {
+    let weekday: String
+    let code: Int
+    let high: Int
+    let low: Int
+    let precipProb: Int
+}
+
+struct WeatherSnapshot {
+    let cityName: String
+    let currentTemp: Double
+    let feelsLike: Double
+    let humidity: Int
+    let code: Int
+    let isDay: Bool
+    let windSpeed: Double
+    let windDeg: Double
+    let currentTime: String
+    let updatedText: String
+    let dateText: String
+    let aqi: Int?
+    let hourly: [HourPoint]
+    let daily: [DayPoint]
+}
+
+struct AppConfig {
+    var cities: [City] = [
+        City(name: "长沙", lat: 28.23, lon: 112.94),
+        City(name: "北京", lat: 39.90, lon: 116.40),
+        City(name: "上海", lat: 31.23, lon: 121.47),
+        City(name: "广州", lat: 23.13, lon: 113.26),
+        City(name: "深圳", lat: 22.54, lon: 114.06),
+        City(name: "成都", lat: 30.57, lon: 104.07),
+        City(name: "杭州", lat: 30.27, lon: 120.15),
+        City(name: "武汉", lat: 30.59, lon: 114.31),
+    ]
+    var cityIndex: Int = 0
+    var skin: Int = 0
+    var font: Int = 0
+    var size: Int = 1
+    var x: Double? = nil
+    var y: Double? = nil
+    var alwaysOnTop: Bool = false
+    var refreshMinutes: Int = 30
+}
+
+func rgba(_ r: Int, _ g: Int, _ b: Int, _ a: CGFloat = 1) -> NSColor {
+    return NSColor(srgbRed: CGFloat(r) / 255.0, green: CGFloat(g) / 255.0, blue: CGFloat(b) / 255.0, alpha: a)
+}
+
+struct Skin {
+    let name: String
+    let top: NSColor
+    let bottom: NSColor
+    let border: NSColor
+    let primary: NSColor
+    let secondary: NSColor
+    let accent: NSColor
+    let panel: NSColor
+    let hover: NSColor
+    let pattern: String
+    let patternColor: NSColor
+}
+
+enum Skins {
+    static let all: [Skin] = [
+        Skin(name: "深色玻璃", top: rgba(24, 32, 48, 0.93), bottom: rgba(18, 26, 40, 0.93), border: rgba(255, 255, 255, 0.10), primary: rgba(255, 255, 255), secondary: rgba(196, 208, 226, 0.86), accent: rgba(112, 178, 255), panel: rgba(255, 255, 255, 0.075), hover: rgba(255, 255, 255, 0.13), pattern: "none", patternColor: rgba(255, 255, 255, 0.0)),
+        Skin(name: "浅色卡片", top: rgba(252, 254, 255, 0.96), bottom: rgba(246, 251, 252, 0.96), border: rgba(24, 44, 74, 0.16), primary: rgba(24, 38, 60), secondary: rgba(96, 114, 138), accent: rgba(62, 124, 255), panel: rgba(20, 50, 100, 0.065), hover: rgba(20, 50, 100, 0.08), pattern: "none", patternColor: rgba(255, 255, 255, 0.0)),
+        Skin(name: "暖阳橘", top: rgba(255, 246, 230, 0.96), bottom: rgba(252, 234, 208, 0.96), border: rgba(196, 124, 40, 0.24), primary: rgba(82, 46, 18), secondary: rgba(140, 100, 64), accent: rgba(240, 138, 45), panel: rgba(240, 138, 45, 0.12), hover: rgba(240, 138, 45, 0.14), pattern: "none", patternColor: rgba(255, 255, 255, 0.0)),
+        Skin(name: "深海蓝", top: rgba(16, 46, 90, 0.94), bottom: rgba(10, 32, 68, 0.94), border: rgba(118, 178, 255, 0.28), primary: rgba(255, 255, 255), secondary: rgba(196, 216, 244, 0.86), accent: rgba(88, 168, 255), panel: rgba(255, 255, 255, 0.085), hover: rgba(255, 255, 255, 0.13), pattern: "none", patternColor: rgba(255, 255, 255, 0.0)),
+        Skin(name: "极简灰", top: rgba(242, 244, 248, 0.96), bottom: rgba(232, 235, 241, 0.96), border: rgba(70, 80, 96, 0.16), primary: rgba(34, 40, 48), secondary: rgba(104, 112, 124), accent: rgba(76, 92, 114), panel: rgba(70, 80, 96, 0.075), hover: rgba(70, 80, 96, 0.10), pattern: "none", patternColor: rgba(255, 255, 255, 0.0)),
+        Skin(name: "赛博霓虹", top: rgba(16, 10, 40, 0.97), bottom: rgba(58, 10, 80, 0.97), border: rgba(255, 90, 225, 0.55), primary: rgba(255, 255, 255), secondary: rgba(205, 215, 255, 0.90), accent: rgba(72, 240, 255), panel: rgba(90, 235, 255, 0.10), hover: rgba(120, 235, 255, 0.14), pattern: "grid", patternColor: rgba(72, 235, 255, 0.22)),
+        Skin(name: "林境冒险", top: rgba(12, 42, 34, 0.97), bottom: rgba(22, 66, 44, 0.97), border: rgba(206, 176, 104, 0.48), primary: rgba(246, 250, 240), secondary: rgba(190, 218, 192, 0.90), accent: rgba(244, 202, 96), panel: rgba(255, 255, 255, 0.08), hover: rgba(255, 255, 255, 0.12), pattern: "orbs", patternColor: rgba(246, 210, 120, 0.20)),
+        Skin(name: "精灵乐园", top: rgba(198, 232, 255, 0.97), bottom: rgba(255, 246, 214, 0.97), border: rgba(255, 255, 255, 0.75), primary: rgba(26, 54, 96), secondary: rgba(76, 102, 140), accent: rgba(255, 92, 108), panel: rgba(255, 255, 255, 0.48), hover: rgba(255, 255, 255, 0.60), pattern: "dots", patternColor: rgba(255, 255, 255, 0.52)),
+        Skin(name: "史诗符文", top: rgba(32, 24, 20, 0.98), bottom: rgba(62, 36, 18, 0.98), border: rgba(214, 166, 84, 0.52), primary: rgba(252, 240, 214), secondary: rgba(206, 174, 128, 0.90), accent: rgba(255, 176, 72), panel: rgba(255, 200, 120, 0.09), hover: rgba(255, 220, 160, 0.12), pattern: "runes", patternColor: rgba(255, 190, 90, 0.24)),
+        Skin(name: "粉彩少女", top: rgba(255, 228, 242, 0.97), bottom: rgba(238, 228, 255, 0.97), border: rgba(255, 255, 255, 0.75), primary: rgba(92, 52, 94), secondary: rgba(138, 102, 148), accent: rgba(255, 100, 170), panel: rgba(255, 255, 255, 0.50), hover: rgba(255, 255, 255, 0.62), pattern: "bubbles", patternColor: rgba(255, 170, 220, 0.42)),
+        Skin(name: "国风青瓷", top: rgba(247, 242, 228, 0.98), bottom: rgba(226, 236, 224, 0.98), border: rgba(120, 152, 132, 0.42), primary: rgba(42, 46, 40), secondary: rgba(108, 116, 100), accent: rgba(60, 128, 108), panel: rgba(64, 110, 92, 0.10), hover: rgba(64, 110, 92, 0.10), pattern: "ink", patternColor: rgba(70, 104, 90, 0.22)),
+    ]
+}
+
+func wmoText(_ code: Int) -> String {
+    let map: [Int: String] = [
+        0: "晴", 1: "晴间多云", 2: "多云", 3: "阴", 45: "雾", 48: "雾凇",
+        51: "小毛毛雨", 53: "毛毛雨", 55: "浓毛毛雨", 56: "冻毛毛雨", 57: "强冻毛毛雨",
+        61: "小雨", 63: "中雨", 65: "大雨", 66: "冻雨", 67: "强冻雨",
+        71: "小雪", 73: "中雪", 75: "大雪", 77: "雪粒", 80: "阵雨", 81: "强阵雨",
+        82: "暴雨", 85: "阵雪", 86: "强阵雪", 95: "雷阵雨", 96: "雷暴伴冰雹", 99: "强雷暴伴冰雹",
+    ]
+    return map[code] ?? "多云"
+}
+
+func wmoCategory(_ code: Int) -> String {
+    if code == 0 { return "clear" }
+    if code == 1 || code == 2 { return "partly" }
+    if code == 3 { return "cloudy" }
+    if code == 45 || code == 48 { return "fog" }
+    if [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].contains(code) { return "rain" }
+    if [71, 73, 75, 77, 85, 86].contains(code) { return "snow" }
+    if [95, 96, 99].contains(code) { return "thunder" }
+    return "cloudy"
+}
+
+func weatherEmoji(_ code: Int, _ isNight: Bool) -> String {
+    switch wmoCategory(code) {
+    case "clear": return isNight ? "🌙" : "☀️"
+    case "partly": return isNight ? "☁️" : "🌤️"
+    case "cloudy": return "☁️"
+    case "fog": return "🌫️"
+    case "rain": return "🌧️"
+    case "snow": return "🌨️"
+    case "thunder": return "⛈️"
+    default: return "☁️"
+    }
+}
+
+func aqiCategory(_ aqi: Int) -> String {
+    if aqi <= 50 { return "优" }
+    if aqi <= 100 { return "良" }
+    if aqi <= 150 { return "轻度污染" }
+    if aqi <= 200 { return "中度污染" }
+    if aqi <= 300 { return "重度污染" }
+    return "严重污染"
+}
+
+func windDir(_ deg: Double) -> String {
+    let d = ((deg.truncatingRemainder(dividingBy: 360)) + 360).truncatingRemainder(dividingBy: 360)
+    if d >= 337.5 || d < 22.5 { return "北风" }
+    if d < 67.5 { return "东北风" }
+    if d < 112.5 { return "东风" }
+    if d < 157.5 { return "东南风" }
+    if d < 202.5 { return "南风" }
+    if d < 247.5 { return "西南风" }
+    if d < 292.5 { return "西风" }
+    return "西北风"
+}
+
+func windLevel(_ kmh: Double) -> Int {
+    let steps: [Double] = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118]
+    for (i, s) in steps.enumerated() {
+        if kmh < s { return i }
+    }
+    return 12
+}
+
+func weekdayCn(_ date: Date) -> String {
+    let arr = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+    let idx = Calendar.current.component(.weekday, from: date) - 1
+    return arr[max(0, min(6, idx))]
+}
+
+func numValue(_ v: Any?) -> Double? {
+    if let n = v as? NSNumber { return n.doubleValue }
+    if let d = v as? Double { return d }
+    if let i = v as? Int { return Double(i) }
+    return nil
+}
+
+func intValue(_ v: Any?, _ def: Int = 0) -> Int {
+    return Int((numValue(v) ?? Double(def)).rounded())
+}
+
+func strValue(_ v: Any?, _ def: String = "") -> String {
+    return (v as? String) ?? def
+}
+
+func arrayValue(_ arr: [Any]?, _ idx: Int) -> Any? {
+    guard let arr = arr, idx >= 0, idx < arr.count else { return nil }
+    return arr[idx]
+}
+
+func parseWeather(city: City, weather: [String: Any], air: [String: Any]?) throws -> WeatherSnapshot {
+    guard let cur = weather["current"] as? [String: Any] else {
+        throw NSError(domain: "QingyuWeather", code: 1, userInfo: [NSLocalizedDescriptionKey: "天气数据缺少 current"])
+    }
+    let curTemp = numValue(cur["temperature_2m"]) ?? 0
+    let feels = numValue(cur["apparent_temperature"]) ?? curTemp
+    let humidity = intValue(cur["relative_humidity_2m"])
+    let code = intValue(cur["weather_code"])
+    let isDay = intValue(cur["is_day"], 1) != 0
+    let windSpeed = numValue(cur["wind_speed_10m"]) ?? 0
+    let windDeg = numValue(cur["wind_direction_10m"]) ?? 0
+    let currentTime = strValue(cur["time"])
+
+    var aqi: Int? = nil
+    if let airCur = air?["current"] as? [String: Any], let a = numValue(airCur["us_aqi"]) {
+        aqi = Int(a.rounded())
+    }
+
+    var hourly: [HourPoint] = []
+    if let hourlyDict = weather["hourly"] as? [String: Any],
+       let times = hourlyDict["time"] as? [Any] {
+        let temps = hourlyDict["temperature_2m"] as? [Any]
+        let codes = hourlyDict["weather_code"] as? [Any]
+        let probs = hourlyDict["precipitation_probability"] as? [Any]
+        let prefix = currentTime.count >= 13 ? String(currentTime.prefix(13)) : ""
+        var start = -1
+        for (i, t) in times.enumerated() {
+            let ts = strValue(t)
+            if !prefix.isEmpty && String(ts.prefix(13)) == prefix {
+                start = i
+                break
+            }
+        }
+        if start < 0 { start = 0 }
+        for k in 0..<6 {
+            let idx = start + k
+            if idx >= times.count { break }
+            let t = strValue(times[idx])
+            let hour: Int
+            if t.count >= 13 {
+                hour = Int(String(t.dropFirst(11).prefix(2))) ?? 0
+            } else {
+                hour = 0
+            }
+            hourly.append(HourPoint(
+                label: k == 0 ? "现在" : "\(hour)时",
+                temp: intValue(arrayValue(temps, idx)),
+                code: intValue(arrayValue(codes, idx)),
+                precipProb: intValue(arrayValue(probs, idx)),
+                night: hour < 6 || hour >= 18
+            ))
+        }
+    }
+
+    var daily: [DayPoint] = []
+    if let dailyDict = weather["daily"] as? [String: Any],
+       let times = dailyDict["time"] as? [Any] {
+        let codes = dailyDict["weather_code"] as? [Any]
+        let highs = dailyDict["temperature_2m_max"] as? [Any]
+        let lows = dailyDict["temperature_2m_min"] as? [Any]
+        let probs = dailyDict["precipitation_probability_max"] as? [Any]
+        for i in 0..<3 {
+            if i >= times.count { break }
+            let label = i == 0 ? "今天" : (i == 1 ? "明天" : "后天")
+            daily.append(DayPoint(
+                weekday: label,
+                code: intValue(arrayValue(codes, i)),
+                high: intValue(arrayValue(highs, i)),
+                low: intValue(arrayValue(lows, i)),
+                precipProb: intValue(arrayValue(probs, i))
+            ))
+        }
+    }
+
+    var updatedText = ""
+    var dateText = ""
+    if currentTime.count >= 16 {
+        updatedText = String(currentTime.dropFirst(11).prefix(5))
+    }
+    let datePart = String(currentTime.prefix(10))
+    let pieces = datePart.split(separator: "-")
+    if pieces.count == 3, let y = Int(String(pieces[0])), let m = Int(String(pieces[1])), let d = Int(String(pieces[2])) {
+        var comps = DateComponents()
+        comps.year = y; comps.month = m; comps.day = d
+        if let dt = Calendar.current.date(from: comps) {
+            dateText = "\(m)月\(d)日 \(weekdayCn(dt))"
+        }
+    }
+    if updatedText.isEmpty {
+        let f = DateFormatter(); f.dateFormat = "HH:mm"
+        updatedText = f.string(from: Date())
+    }
+    if dateText.isEmpty {
+        let now = Date()
+        let comps = Calendar.current.dateComponents([.month, .day], from: now)
+        dateText = "\(comps.month ?? 1)月\(comps.day ?? 1)日 \(weekdayCn(now))"
+    }
+
+    return WeatherSnapshot(
+        cityName: city.name, currentTemp: curTemp, feelsLike: feels, humidity: humidity,
+        code: code, isDay: isDay, windSpeed: windSpeed, windDeg: windDeg,
+        currentTime: currentTime, updatedText: updatedText, dateText: dateText,
+        aqi: aqi, hourly: hourly, daily: daily
+    )
+}
+
+final class WidgetWindow: NSWindow {
+    override var canBecomeKey: Bool { return true }
+    override var canBecomeMain: Bool { return false }
+}
+
+struct HitRegion {
+    let id: String
+    let rect: CGRect
+}
+
+final class WidgetView: NSView {
+    weak var controller: WidgetController?
+
+    private var buttons: [HitRegion] = []
+    private var hoverId: String = ""
+    private var pressedId: String = ""
+    private var dragging = false
+    private var dragMoved = false
+    private var dragStartMouse = NSPoint.zero
+    private var dragStartOrigin = NSPoint.zero
+    private var tracking: NSTrackingArea?
+
+    override var isFlipped: Bool { return true }
+    override var acceptsFirstResponder: Bool { return true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { return true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let t = tracking { removeTrackingArea(t) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    private func logicalPoint(_ event: NSEvent) -> CGPoint {
+        let p = convert(event.locationInWindow, from: nil)
+        let z = controller?.zoom ?? 1
+        return CGPoint(x: p.x / z, y: p.y / z)
+    }
+
+    private func hitTest(_ p: CGPoint) -> HitRegion? {
+        for b in buttons {
+            if b.rect.contains(p) { return b }
+        }
+        return nil
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let id = hitTest(logicalPoint(event))?.id ?? ""
+        if id != hoverId {
+            hoverId = id
+            NSCursor.pointingHand.set()
+            needsDisplay = true
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if hoverId != "" {
+            hoverId = ""
+            NSCursor.arrow.set()
+            needsDisplay = true
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let p = logicalPoint(event)
+        if let hit = hitTest(p) {
+            pressedId = hit.id
+            needsDisplay = true
+            return
+        }
+        dragging = true
+        dragMoved = false
+        dragStartMouse = NSEvent.mouseLocation
+        dragStartOrigin = window?.frame.origin ?? .zero
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard dragging, let win = window else { return }
+        let cur = NSEvent.mouseLocation
+        let dx = cur.x - dragStartMouse.x
+        let dy = cur.y - dragStartMouse.y
+        if abs(dx) + abs(dy) > 2 { dragMoved = true }
+        if dragMoved {
+            let origin = controller?.clampOrigin(CGPoint(x: dragStartOrigin.x + dx, y: dragStartOrigin.y + dy), size: win.frame.size) ?? CGPoint(x: dragStartOrigin.x + dx, y: dragStartOrigin.y + dy)
+            win.setFrameOrigin(origin)
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if !pressedId.isEmpty {
+            let p = logicalPoint(event)
+            let id = pressedId
+            pressedId = ""
+            needsDisplay = true
+            if hitTest(p)?.id == id {
+                controller?.handleButton(id)
+            }
+            return
+        }
+        if dragging {
+            dragging = false
+            if dragMoved {
+                controller?.savePositionFromWindow()
+                needsDisplay = true
+            }
+        }
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        controller?.showContextMenu(event: event, for: self)
+    }
+
+    private func roundRect(_ rect: CGRect, radius: CGFloat) -> CGPath {
+        return CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+    }
+
+    private func fillRound(_ ctx: CGContext, _ rect: CGRect, radius: CGFloat, color: NSColor) {
+        ctx.saveGState()
+        ctx.setFillColor(color.cgColor)
+        ctx.addPath(roundRect(rect, radius: radius))
+        ctx.fillPath()
+        ctx.restoreGState()
+    }
+
+    private func strokeRound(_ ctx: CGContext, _ rect: CGRect, radius: CGFloat, color: NSColor, width: CGFloat) {
+        ctx.saveGState()
+        ctx.setStrokeColor(color.cgColor)
+        ctx.setLineWidth(width)
+        ctx.addPath(roundRect(rect, radius: radius))
+        ctx.strokePath()
+        ctx.restoreGState()
+    }
+
+    private func makeFont(_ size: CGFloat, bold: Bool, fontIndex: Int?) -> NSFont {
+        let idx = fontIndex ?? -1
+        if idx >= 0 {
+            var families: [String] = []
+            if idx == 1 { families = ["Noto Sans SC Medium", "Noto Sans SC", "Noto Sans CJK SC"] }
+            else if idx == 2 { families = ["LXGW WenKai Lite", "LXGW WenKai", "霞鹜文楷 轻便版"] }
+            for fam in families {
+                let traits: NSFontTraitMask = bold ? [.boldFontMask] : []
+                if let f = NSFontManager.shared.font(withFamily: fam, traits: traits, weight: bold ? 9 : 5, size: size) {
+                    return f
+                }
+                if let f = NSFontManager.shared.font(withFamily: fam, traits: [], weight: 5, size: size) {
+                    return f
+                }
+            }
+        }
+        return NSFont.systemFont(ofSize: size, weight: bold ? .semibold : .regular)
+    }
+
+    private func drawText(_ text: String, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat,
+                          size: CGFloat, bold: Bool = false, color: NSColor,
+                          align: NSTextAlignment = .left, fontIndex: Int? = nil) {
+        if text.isEmpty { return }
+        let para = NSMutableParagraphStyle()
+        para.alignment = align
+        para.lineBreakMode = .byTruncatingTail
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: makeFont(size, bold: bold, fontIndex: fontIndex),
+            .foregroundColor: color,
+            .paragraphStyle: para,
+        ]
+        let ns = text as NSString
+        let measured = ns.size(withAttributes: attrs)
+        let drawY = y + (h - measured.height) / 2.0
+        ns.draw(in: NSRect(x: x, y: drawY, width: w, height: measured.height + 2), withAttributes: attrs)
+    }
+
+    private func drawPattern(_ ctx: CGContext, skin: Skin) {
+        if skin.pattern == "none" { return }
+        let pc = skin.patternColor
+        ctx.saveGState()
+        switch skin.pattern {
+        case "grid":
+            ctx.setStrokeColor(pc.cgColor)
+            ctx.setLineWidth(1)
+            var x: CGFloat = 14
+            while x < CARD_W { ctx.move(to: CGPoint(x: x, y: 0)); ctx.addLine(to: CGPoint(x: x, y: CARD_H)); x += 28 }
+            var y: CGFloat = 12
+            while y < CARD_H { ctx.move(to: CGPoint(x: 0, y: y)); ctx.addLine(to: CGPoint(x: CARD_W, y: y)); y += 24 }
+            ctx.strokePath()
+            ctx.setStrokeColor(rgba(255, 72, 240, 0.42).cgColor)
+            ctx.setLineWidth(1.4)
+            ctx.move(to: CGPoint(x: CARD_W - 150, y: 0))
+            ctx.addLine(to: CGPoint(x: CARD_W - 70, y: 78))
+            ctx.addLine(to: CGPoint(x: CARD_W - 118, y: 78))
+            ctx.strokePath()
+        case "orbs":
+            ctx.setFillColor(pc.cgColor)
+            ctx.fillEllipse(in: CGRect(x: CARD_W - 190, y: -80, width: 260, height: 260))
+            ctx.setFillColor(rgba(246, 210, 120, 0.10).cgColor)
+            ctx.fillEllipse(in: CGRect(x: CARD_W - 290, y: CARD_H - 150, width: 190, height: 190))
+            ctx.fillEllipse(in: CGRect(x: -70, y: CARD_H - 130, width: 150, height: 150))
+            ctx.setStrokeColor(rgba(246, 210, 120, 0.32).cgColor)
+            ctx.setLineWidth(1.4)
+            ctx.strokeEllipse(in: CGRect(x: CARD_W - 172, y: -62, width: 224, height: 224))
+        case "dots":
+            ctx.setFillColor(rgba(255, 255, 255, 0.20).cgColor)
+            ctx.fillEllipse(in: CGRect(x: CARD_W - 170, y: -70, width: 230, height: 230))
+            ctx.fillEllipse(in: CGRect(x: -80, y: CARD_H - 170, width: 210, height: 210))
+            ctx.setFillColor(pc.cgColor)
+            var row = 0
+            var y: CGFloat = 18
+            while y < CARD_H - 12 {
+                let offset: CGFloat = row % 2 == 0 ? 0 : 17
+                var x: CGFloat = 16 + offset
+                while x < CARD_W - 8 {
+                    ctx.fillEllipse(in: CGRect(x: x, y: y, width: 4.4, height: 4.4))
+                    x += 34
+                }
+                row += 1
+                y += 30
+            }
+        case "runes":
+            ctx.setStrokeColor(pc.cgColor)
+            ctx.setLineWidth(1.6)
+            let cx = CARD_W - 70
+            let cy: CGFloat = 72
+            let diamond: [CGPoint] = [CGPoint(x: cx, y: cy - 42), CGPoint(x: cx + 36, y: cy), CGPoint(x: cx, y: cy + 42), CGPoint(x: cx - 36, y: cy)]
+            ctx.addLines(between: diamond); ctx.closePath(); ctx.strokePath()
+            let inner: [CGPoint] = [CGPoint(x: cx, y: cy - 24), CGPoint(x: cx + 20, y: cy), CGPoint(x: cx, y: cy + 24), CGPoint(x: cx - 20, y: cy)]
+            ctx.addLines(between: inner); ctx.closePath(); ctx.strokePath()
+            ctx.move(to: CGPoint(x: cx, y: cy - 42)); ctx.addLine(to: CGPoint(x: cx, y: cy + 42))
+            ctx.move(to: CGPoint(x: cx - 36, y: cy)); ctx.addLine(to: CGPoint(x: cx + 36, y: cy))
+            for i in 0..<3 {
+                let x = 28 + CGFloat(i) * 26
+                let y = CARD_H - 64 - CGFloat(i) * 18
+                ctx.move(to: CGPoint(x: x, y: y)); ctx.addLine(to: CGPoint(x: x + 12, y: y - 12)); ctx.addLine(to: CGPoint(x: x + 24, y: y))
+            }
+            ctx.strokePath()
+        case "bubbles":
+            ctx.setFillColor(rgba(255, 170, 220, 0.22).cgColor)
+            ctx.fillEllipse(in: CGRect(x: CARD_W - 150, y: -55, width: 210, height: 210))
+            ctx.fillEllipse(in: CGRect(x: -70, y: CARD_H - 150, width: 170, height: 170))
+            ctx.setStrokeColor(rgba(255, 150, 210, 0.55).cgColor)
+            ctx.setLineWidth(1.5)
+            ctx.strokeEllipse(in: CGRect(x: CARD_W - 138, y: 30, width: 44, height: 44))
+            ctx.strokeEllipse(in: CGRect(x: CARD_W - 188, y: 96, width: 26, height: 26))
+            ctx.strokeEllipse(in: CGRect(x: 34, y: CARD_H - 132, width: 38, height: 38))
+            ctx.strokeEllipse(in: CGRect(x: 96, y: CARD_H - 96, width: 18, height: 18))
+        case "ink":
+            ctx.setFillColor(rgba(60, 128, 108, 0.14).cgColor)
+            ctx.fillEllipse(in: CGRect(x: CARD_W - 128, y: 30, width: 76, height: 76))
+            ctx.setFillColor(pc.cgColor)
+            ctx.move(to: CGPoint(x: 0, y: CARD_H - 86))
+            ctx.addCurve(to: CGPoint(x: 226, y: CARD_H - 108), control1: CGPoint(x: 82, y: CARD_H - 142), control2: CGPoint(x: 138, y: CARD_H - 62))
+            ctx.addCurve(to: CGPoint(x: CARD_W, y: CARD_H - 132), control1: CGPoint(x: 292, y: CARD_H - 144), control2: CGPoint(x: 340, y: CARD_H - 198))
+            ctx.addLine(to: CGPoint(x: CARD_W, y: CARD_H)); ctx.addLine(to: CGPoint(x: 0, y: CARD_H)); ctx.closePath(); ctx.fillPath()
+            ctx.setStrokeColor(rgba(70, 104, 90, 0.22).cgColor)
+            ctx.setLineWidth(1.2)
+            ctx.move(to: CGPoint(x: 38, y: CARD_H - 44)); ctx.addLine(to: CGPoint(x: 124, y: CARD_H - 44))
+            ctx.move(to: CGPoint(x: 56, y: CARD_H - 34)); ctx.addLine(to: CGPoint(x: 110, y: CARD_H - 34))
+            ctx.strokePath()
+        default:
+            break
+        }
+        ctx.restoreGState()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext, let c = controller else { return }
+        let zoom = c.zoom
+        ctx.saveGState()
+        ctx.scaleBy(x: zoom, y: zoom)
+        ctx.setShouldAntialias(true)
+        drawWidget(ctx, c)
+        ctx.restoreGState()
+    }
+
+    private func drawWidget(_ ctx: CGContext, _ c: WidgetController) {
+        buttons.removeAll()
+        let skin = c.skins[c.config.skin]
+
+        // 阴影 + 卡片
+        fillRound(ctx, CGRect(x: 2, y: 4, width: CARD_W, height: CARD_H), radius: 21, color: rgba(0, 0, 0, 0.22))
+        fillRound(ctx, CGRect(x: 1, y: 2, width: CARD_W, height: CARD_H), radius: 20, color: rgba(0, 0, 0, 0.12))
+        let cardRect = CGRect(x: 0, y: 0, width: CARD_W, height: CARD_H)
+        let cardPath = roundRect(cardRect, radius: 20)
+        ctx.saveGState()
+        ctx.addPath(cardPath)
+        ctx.clip()
+        let colors = [skin.top.cgColor, skin.bottom.cgColor] as CFArray
+        if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0.0, 1.0]) {
+            ctx.drawLinearGradient(grad, start: CGPoint(x: 0, y: 0), end: CGPoint(x: 0, y: CARD_H), options: [])
+        }
+        drawPattern(ctx, skin: skin)
+        ctx.restoreGState()
+        strokeRound(ctx, cardRect.insetBy(dx: 0.5, dy: 0.5), radius: 20, color: skin.border, width: 1)
+
+        let x0: CGFloat = 18
+        let right = CARD_W - 18
+        let city = c.currentCity()
+        let fontIndex = c.config.font
+
+        // 顶部按钮
+        let btnSize: CGFloat = 28
+        let gap: CGFloat = 6
+        var bx: [CGFloat] = [0, 0, 0, 0]
+        for i in 0..<4 { bx[i] = right - CGFloat(4 - i) * btnSize - CGFloat(3 - i) * gap }
+        let cityRect = CGRect(x: x0, y: 11, width: bx[0] - x0 - 8, height: 30)
+        buttons.append(HitRegion(id: "city", rect: cityRect))
+        if hoverId == "city" || pressedId == "city" { fillRound(ctx, cityRect, radius: 9, color: skin.hover) }
+        drawText("\(city.name)  ▾", x: cityRect.minX + 8, y: cityRect.minY, w: cityRect.width - 8, h: cityRect.height, size: 18, bold: true, color: skin.primary, align: .left, fontIndex: fontIndex)
+
+        let ids = ["font", "size", "skin", "refresh"]
+        let glyphs = ["文", "Aa", "◐", "↻"]
+        for i in 0..<4 {
+            let br = CGRect(x: bx[i], y: 12, width: btnSize, height: btnSize)
+            buttons.append(HitRegion(id: ids[i], rect: br))
+            if hoverId == ids[i] || pressedId == ids[i] { fillRound(ctx, br, radius: 9, color: skin.hover) }
+            let color: NSColor = (ids[i] == "refresh" && c.loading) ? skin.accent : skin.primary
+            let glyphSize: CGFloat = ids[i] == "size" ? 13 : (ids[i] == "font" ? 14 : 16)
+            drawText(glyphs[i], x: br.minX, y: br.minY, w: br.width, h: br.height, size: glyphSize, bold: ids[i] != "skin" && ids[i] != "refresh", color: color, align: .center, fontIndex: nil)
+        }
+
+        // 日期 / 状态
+        var meta = "等待刷新"
+        var metaColor = skin.secondary
+        if Date() < c.skinToastUntil && !c.skinToastName.isEmpty {
+            meta = "主题已切换：\(c.skinToastName)"; metaColor = skin.accent
+        } else if c.loading {
+            meta = "正在更新…"
+        } else if !c.errorMsg.isEmpty {
+            meta = c.errorMsg; metaColor = skin.accent
+        } else if let snap = c.snap {
+            meta = "\(snap.dateText) · \(snap.updatedText) 更新"
+        }
+        drawText(meta, x: x0, y: 43, w: right - x0 - 118, h: 20, size: 11.5, color: metaColor, align: .left, fontIndex: fontIndex)
+
+        if let snap = c.snap, let aqi = snap.aqi {
+            let pillRect = CGRect(x: right - 112, y: 43, width: 112, height: 20)
+            fillRound(ctx, pillRect, radius: 10, color: skin.accent.withAlphaComponent(0.17))
+            drawText("AQI \(aqi) \(aqiCategory(aqi))", x: pillRect.minX, y: pillRect.minY, w: pillRect.width, h: pillRect.height, size: 10.5, bold: true, color: skin.accent, align: .center, fontIndex: fontIndex)
+        }
+
+        guard let snap = c.snap else {
+            let msg = c.loading ? "正在获取最新天气…" : (c.errorMsg.isEmpty ? "暂无天气数据" : c.errorMsg)
+            drawText(msg, x: x0, y: 100, w: CARD_W - x0 * 2, h: 80, size: 16, color: skin.primary, align: .center, fontIndex: fontIndex)
+            drawText("点击右上角 ↻ 刷新按钮重试，或右键打开菜单", x: x0, y: 178, w: CARD_W - x0 * 2, h: 30, size: 12, color: skin.secondary, align: .center, fontIndex: fontIndex)
+            drawFooter(ctx, skin: skin, x0: x0, right: right, fontIndex: fontIndex)
+            return
+        }
+
+        // 当前天气
+        drawText("\(Int(snap.currentTemp.rounded()))°", x: x0 - 1, y: 63, w: 112, h: 68, size: 56, bold: true, color: skin.primary, align: .left, fontIndex: fontIndex)
+        drawText(weatherEmoji(snap.code, !snap.isDay), x: x0 + 112, y: 64, w: 66, h: 66, size: 44, color: skin.primary, align: .center, fontIndex: nil)
+        let infoX = x0 + 196
+        let infoW = right - infoX
+        drawText(wmoText(snap.code), x: infoX, y: 64, w: infoW, h: 24, size: 17, bold: true, color: skin.primary, align: .left, fontIndex: fontIndex)
+        drawText("体感 \(Int(snap.feelsLike.rounded()))° · 湿度 \(snap.humidity)%", x: infoX, y: 88, w: infoW, h: 18, size: 11.5, color: skin.secondary, align: .left, fontIndex: fontIndex)
+        if let d0 = snap.daily.first {
+            drawText("最高 \(d0.high)° / 最低 \(d0.low)°", x: infoX, y: 105, w: infoW, h: 18, size: 11.5, color: skin.secondary, align: .left, fontIndex: fontIndex)
+        }
+        drawText("\(windDir(snap.windDeg)) \(windLevel(snap.windSpeed))级 · \(Int(snap.windSpeed.rounded())) km/h", x: infoX, y: 122, w: infoW, h: 18, size: 11.5, color: skin.secondary, align: .left, fontIndex: fontIndex)
+
+        // 逐小时
+        let hourlyRect = CGRect(x: x0, y: 143, width: right - x0, height: 68)
+        fillRound(ctx, hourlyRect, radius: 14, color: skin.panel)
+        let hCount = min(6, snap.hourly.count)
+        if hCount > 0 {
+            let cellW = (hourlyRect.width - 12) / 6
+            for i in 0..<hCount {
+                let hp = snap.hourly[i]
+                let cx = hourlyRect.minX + 6 + cellW * (CGFloat(i) + 0.5)
+                drawText(hp.label, x: cx - cellW / 2, y: 146, w: cellW, h: 15, size: 10.5, color: skin.secondary, align: .center, fontIndex: fontIndex)
+                drawText(weatherEmoji(hp.code, hp.night), x: cx - 14, y: 158, w: 28, h: 26, size: 20, color: skin.primary, align: .center, fontIndex: nil)
+                drawText("\(hp.temp)°", x: cx - cellW / 2, y: 183, w: cellW, h: 16, size: 12.5, bold: true, color: skin.primary, align: .center, fontIndex: fontIndex)
+                if hp.precipProb >= 20 {
+                    drawText("\(hp.precipProb)%", x: cx - cellW / 2, y: 197, w: cellW, h: 12, size: 9.5, bold: true, color: skin.accent, align: .center, fontIndex: fontIndex)
+                }
+            }
+        }
+
+        // 未来三天
+        let dailyRect = CGRect(x: x0, y: 219, width: right - x0, height: 50)
+        fillRound(ctx, dailyRect, radius: 14, color: skin.panel)
+        let dCount = min(3, snap.daily.count)
+        if dCount > 0 {
+            let cellW = dailyRect.width / 3
+            for i in 0..<dCount {
+                let dp = snap.daily[i]
+                let left = dailyRect.minX + cellW * CGFloat(i)
+                if i > 0 {
+                    ctx.saveGState()
+                    ctx.setStrokeColor(skin.primary.withAlphaComponent(0.16).cgColor)
+                    ctx.setLineWidth(1)
+                    ctx.move(to: CGPoint(x: left, y: dailyRect.minY + 12))
+                    ctx.addLine(to: CGPoint(x: left, y: dailyRect.maxY - 12))
+                    ctx.strokePath()
+                    ctx.restoreGState()
+                }
+                drawText(dp.weekday, x: left + 10, y: dailyRect.minY + 1, w: 42, h: dailyRect.height, size: 12, bold: true, color: skin.primary, align: .left, fontIndex: fontIndex)
+                drawText(weatherEmoji(dp.code, false), x: left + cellW / 2 - 13, y: dailyRect.minY + 8, w: 26, h: 26, size: 18, color: skin.primary, align: .center, fontIndex: nil)
+                drawText("\(dp.low)° / \(dp.high)°", x: left + 60, y: dailyRect.minY + 1, w: cellW - 68, h: dailyRect.height, size: 12, color: skin.secondary, align: .right, fontIndex: fontIndex)
+            }
+        }
+
+        drawFooter(ctx, skin: skin, x0: x0, right: right, fontIndex: fontIndex)
+    }
+
+    private func drawFooter(_ ctx: CGContext, skin: Skin, x0: CGFloat, right: CGFloat, fontIndex: Int) {
+        let foot = skin.secondary.withAlphaComponent(0.72)
+        drawText("天气数据：Open-Meteo · CC BY 4.0", x: x0, y: 278, w: 260, h: 14, size: 9.5, color: foot, align: .left, fontIndex: fontIndex)
+        drawText("主题：\(controller?.skins[controller?.config.skin ?? 0].name ?? "") · 右键菜单", x: right - 190, y: 278, w: 190, h: 14, size: 9.5, color: foot, align: .right, fontIndex: fontIndex)
+    }
+}
+
+final class WidgetController: NSObject, NSMenuDelegate {
+    let skins = Skins.all
+    let sizeScales: [CGFloat] = [0.9, 1.0, 1.1, 1.2]
+    let sizeNames = ["小", "标准", "大", "特大"]
+    let fontNames = ["系统默认", "思源黑体", "霞鹜文楷"]
+
+    var config = AppConfig()
+    var snap: WeatherSnapshot?
+    var loading = false
+    var errorMsg = ""
+    var serial = 0
+    var skinToastName = ""
+    var skinToastUntil = Date.distantPast
+
+    let appDir: URL
+    let configURL: URL
+    let cacheDir: URL
+    var window: WidgetWindow!
+    var view: WidgetView!
+    var statusItem: NSStatusItem!
+    var menu: NSMenu!
+    var refreshTimer: Timer?
+    var toastTimer: Timer?
+
+    var zoom: CGFloat {
+        let idx = max(0, min(sizeScales.count - 1, config.size))
+        return sizeScales[idx]
+    }
+
+    override init() {
+        let fm = FileManager.default
+        let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("QingyuWeatherDesktop", isDirectory: true)
+        appDir = base
+        configURL = base.appendingPathComponent("config.json")
+        cacheDir = base.appendingPathComponent("cache", isDirectory: true)
+        super.init()
+        try? fm.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+        loadConfig()
+        if !fm.fileExists(atPath: configURL.path) { saveConfig() }
+        setupWindow()
+        setupStatusItem()
+        snap = loadCacheForCity(currentCity())
+        startTimer()
+        refresh()
+    }
+
+    // ---------------- config ----------------
+
+    func currentCity() -> City {
+        let idx = max(0, min(config.cities.count - 1, config.cityIndex))
+        return config.cities[idx]
+    }
+
+    func loadConfig() {
+        guard let data = try? Data(contentsOf: configURL),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        var cfg = AppConfig()
+        if let rawCities = obj["cities"] as? [[String: Any]] {
+            let parsed = rawCities.compactMap { d -> City? in
+                guard let name = d["name"] as? String, let lat = numValue(d["lat"]), let lon = numValue(d["lon"]) else { return nil }
+                return City(name: name, lat: lat, lon: lon)
+            }
+            if !parsed.isEmpty { cfg.cities = parsed }
+        }
+        cfg.cityIndex = max(0, min(cfg.cities.count - 1, intValue(obj["cityIndex"])))
+        cfg.skin = max(0, min(skins.count - 1, intValue(obj["skin"])))
+        cfg.font = max(0, min(fontNames.count - 1, intValue(obj["font"])))
+        cfg.size = max(0, min(sizeScales.count - 1, intValue(obj["size"], 1)))
+        cfg.alwaysOnTop = (obj["alwaysOnTop"] as? Bool) ?? false
+        let minutes = intValue(obj["refreshMinutes"], 30)
+        cfg.refreshMinutes = [30, 60, 120].contains(minutes) ? minutes : 30
+        if let nx = numValue(obj["x"]), let ny = numValue(obj["y"]) {
+            cfg.x = nx; cfg.y = ny
+        }
+        config = cfg
+    }
+
+    func saveConfig() {
+        var dict: [String: Any] = [
+            "cityIndex": config.cityIndex,
+            "skin": config.skin,
+            "font": config.font,
+            "size": config.size,
+            "alwaysOnTop": config.alwaysOnTop,
+            "refreshMinutes": config.refreshMinutes,
+            "cities": config.cities.map { ["name": $0.name, "lat": $0.lat, "lon": $0.lon] },
+        ]
+        if let x = config.x { dict["x"] = x }
+        if let y = config.y { dict["y"] = y }
+        if let data = try? JSONSerialization.data(withJSONObject: dict, options: [.prettyPrinted, .sortedKeys]) {
+            try? FileManager.default.createDirectory(at: appDir, withIntermediateDirectories: true)
+            try? data.write(to: configURL, options: .atomic)
+        }
+    }
+
+    // ---------------- cache / network ----------------
+
+    func cacheURL(for city: City) -> URL {
+        let key = String(format: "%.4f_%.4f", city.lat, city.lon).replacingOccurrences(of: "-", with: "m").replacingOccurrences(of: ".", with: "_")
+        return cacheDir.appendingPathComponent("cache_\(key).json")
+    }
+
+    func loadCacheForCity(_ city: City) -> WeatherSnapshot? {
+        guard let data = try? Data(contentsOf: cacheURL(for: city)),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let wx = obj["weather"] as? [String: Any] else { return nil }
+        let air = obj["air"] as? [String: Any]
+        return try? parseWeather(city: city, weather: wx, air: air)
+    }
+
+    func saveCache(city: City, weather: [String: Any], air: [String: Any]?) {
+        var obj: [String: Any] = ["savedAt": Date().timeIntervalSince1970, "weather": weather]
+        if let air = air { obj["air"] = air }
+        if let data = try? JSONSerialization.data(withJSONObject: obj) {
+            try? data.write(to: cacheURL(for: city), options: .atomic)
+        }
+    }
+
+    func refresh() {
+        if loading { return }
+        loading = true
+        errorMsg = ""
+        let serialNow = serial + 1
+        serial = serialNow
+        let city = currentCity()
+        view?.needsDisplay = true
+        let lat = String(format: "%.4f", city.lat)
+        let lon = String(format: "%.4f", city.lon)
+        let weatherStr = "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,is_day&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=4&wind_speed_unit=kmh"
+        let airStr = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=\(lat)&longitude=\(lon)&current=us_aqi&timezone=auto"
+        guard let weatherURL = URL(string: weatherStr), let airURL = URL(string: airStr) else {
+            loading = false; errorMsg = "请求地址无效"; view?.needsDisplay = true; return
+        }
+        fetchJSON(weatherURL) { weather, err in
+            if serialNow != self.serial { return }
+            guard err == nil, let weather = weather else {
+                DispatchQueue.main.async {
+                    if serialNow != self.serial { return }
+                    self.loading = false
+                    self.errorMsg = self.snap != nil ? "更新失败，已保留上次数据" : "获取天气失败，请检查网络后重试"
+                    self.view?.needsDisplay = true
+                }
+                return
+            }
+            self.fetchJSON(airURL) { air, _ in
+                DispatchQueue.main.async {
+                    if serialNow != self.serial { return }
+                    do {
+                        let fresh = try parseWeather(city: city, weather: weather, air: air)
+                        self.snap = fresh
+                        self.errorMsg = ""
+                        self.saveCache(city: city, weather: weather, air: air)
+                    } catch {
+                        self.errorMsg = self.snap != nil ? "更新失败，已保留上次数据" : "天气数据解析失败"
+                    }
+                    self.loading = false
+                    self.view?.needsDisplay = true
+                }
+            }
+        }
+    }
+
+    func fetchJSON(_ url: URL, completion: @escaping ([String: Any]?, Error?) -> Void) {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 15
+        cfg.timeoutIntervalForResource = 20
+        let session = URLSession(configuration: cfg)
+        var req = URLRequest(url: url)
+        req.setValue("QingyuWeatherMac/1.0 (https://github.com/fuermos/qingyu-weather)", forHTTPHeaderField: "User-Agent")
+        session.dataTask(with: req) { data, resp, err in
+            defer { session.finishTasksAndInvalidate() }
+            if let err = err { completion(nil, err); return }
+            if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
+                completion(nil, NSError(domain: "QingyuWeather", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode)"]))
+                return
+            }
+            guard let data = data, let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                completion(nil, NSError(domain: "QingyuWeather", code: 2, userInfo: [NSLocalizedDescriptionKey: "数据解析失败"]))
+                return
+            }
+            completion(obj, nil)
+        }.resume()
+    }
+
+    // ---------------- window ----------------
+
+    func desktopLevel() -> NSWindow.Level {
+        return NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1)
+    }
+
+    func setupWindow() {
+        let size = CGSize(width: BASE_W * zoom, height: BASE_H * zoom)
+        window = WidgetWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = false
+        window.isMovable = false
+        window.isMovableByWindowBackground = false
+        window.hidesOnDeactivate = false
+        window.isReleasedWhenClosed = false
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        window.level = config.alwaysOnTop ? .floating : desktopLevel()
+        view = WidgetView(frame: NSRect(origin: .zero, size: size))
+        view.controller = self
+        window.contentView = view
+        if let sx = config.x, let sy = config.y {
+            let p = clampOrigin(CGPoint(x: sx, y: sy), size: size)
+            window.setFrameOrigin(p)
+        } else {
+            placeDefault()
+        }
+        window.orderFrontRegardless()
+        view.needsDisplay = true
+    }
+
+    func placeDefault() {
+        guard let scr = NSScreen.main else { return }
+        let vf = scr.visibleFrame
+        let size = window.frame.size
+        let p = clampOrigin(CGPoint(x: vf.maxX - size.width - 36, y: vf.maxY - size.height - 56), size: size)
+        window.setFrameOrigin(p)
+    }
+
+    func clampOrigin(_ origin: CGPoint, size: CGSize) -> CGPoint {
+        let screen = window?.screen ?? NSScreen.main ?? NSScreen.screens.first
+        guard let scr = screen else { return origin }
+        let vf = scr.visibleFrame
+        let x = max(vf.minX, min(vf.maxX - size.width, origin.x))
+        let y = max(vf.minY, min(vf.maxY - size.height, origin.y))
+        return CGPoint(x: x, y: y)
+    }
+
+    func savePositionFromWindow() {
+        guard let frame = window?.frame else { return }
+        config.x = Double(frame.origin.x)
+        config.y = Double(frame.origin.y)
+        saveConfig()
+    }
+
+    func applySize() {
+        guard window != nil else { return }
+        let size = CGSize(width: BASE_W * zoom, height: BASE_H * zoom)
+        let oldFrame = window.frame
+        var newFrame = NSRect(x: oldFrame.minX, y: oldFrame.maxY - size.height, width: size.width, height: size.height)
+        let origin = clampOrigin(newFrame.origin, size: size)
+        newFrame.origin = origin
+        window.setFrame(newFrame, display: true)
+        view?.needsDisplay = true
+    }
+
+    func applyZOrder() {
+        guard window != nil else { return }
+        window.level = config.alwaysOnTop ? .floating : desktopLevel()
+        window.orderFrontRegardless()
+    }
+
+    // ---------------- status / menu ----------------
+
+    func setupStatusItem() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.button?.title = "晴屿"
+        menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
+        rebuildMenu()
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        rebuildMenu()
+    }
+
+    func addMenuItem(_ menu: NSMenu, _ title: String, _ action: Selector, _ tag: Int = 0, state: Bool = false) {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.tag = tag
+        item.state = state ? .on : .off
+        menu.addItem(item)
+    }
+
+    func rebuildMenu() {
+        guard let menu = menu else { return }
+        menu.removeAllItems()
+        addMenuItem(menu, "刷新天气", #selector(refreshClicked(_:)))
+        addMenuItem(menu, window.isVisible ? "隐藏组件" : "显示组件", #selector(toggleVisibility(_:)))
+        menu.addItem(.separator())
+
+        let cityMenu = NSMenu()
+        for (i, c) in config.cities.enumerated() {
+            let item = NSMenuItem(title: c.name, action: #selector(selectCityFromMenu(_:)), keyEquivalent: "")
+            item.target = self; item.tag = i; item.state = i == config.cityIndex ? .on : .off
+            cityMenu.addItem(item)
+        }
+        let cityItem = NSMenuItem(title: "切换城市", action: nil, keyEquivalent: "")
+        cityItem.submenu = cityMenu
+        menu.addItem(cityItem)
+
+        let skinMenu = NSMenu()
+        for (i, s) in skins.enumerated() {
+            let item = NSMenuItem(title: s.name, action: #selector(selectSkinFromMenu(_:)), keyEquivalent: "")
+            item.target = self; item.tag = i; item.state = i == config.skin ? .on : .off
+            skinMenu.addItem(item)
+        }
+        let skinItem = NSMenuItem(title: "主题皮肤", action: nil, keyEquivalent: "")
+        skinItem.submenu = skinMenu
+        menu.addItem(skinItem)
+
+        let fontMenu = NSMenu()
+        for (i, name) in fontNames.enumerated() {
+            let item = NSMenuItem(title: name, action: #selector(selectFontFromMenu(_:)), keyEquivalent: "")
+            item.target = self; item.tag = i; item.state = i == config.font ? .on : .off
+            fontMenu.addItem(item)
+        }
+        let fontItem = NSMenuItem(title: "字体", action: nil, keyEquivalent: "")
+        fontItem.submenu = fontMenu
+        menu.addItem(fontItem)
+
+        let sizeMenu = NSMenu()
+        for (i, name) in sizeNames.enumerated() {
+            let item = NSMenuItem(title: name, action: #selector(selectSizeFromMenu(_:)), keyEquivalent: "")
+            item.target = self; item.tag = i; item.state = i == config.size ? .on : .off
+            sizeMenu.addItem(item)
+        }
+        let sizeItem = NSMenuItem(title: "字体大小", action: nil, keyEquivalent: "")
+        sizeItem.submenu = sizeMenu
+        menu.addItem(sizeItem)
+
+        let intervalMenu = NSMenu()
+        let minuteOptions = [30, 60, 120]
+        let labels = ["每 30 分钟", "每 1 小时", "每 2 小时"]
+        for (i, m) in minuteOptions.enumerated() {
+            let item = NSMenuItem(title: labels[i], action: #selector(selectIntervalFromMenu(_:)), keyEquivalent: "")
+            item.target = self; item.tag = m; item.state = m == config.refreshMinutes ? .on : .off
+            intervalMenu.addItem(item)
+        }
+        let intervalItem = NSMenuItem(title: "刷新间隔", action: nil, keyEquivalent: "")
+        intervalItem.submenu = intervalMenu
+        menu.addItem(intervalItem)
+
+        menu.addItem(.separator())
+        addMenuItem(menu, "窗口置顶显示", #selector(toggleTop(_:)), state: config.alwaysOnTop)
+        addMenuItem(menu, "开机自动启动", #selector(toggleStartup(_:)), state: isStartupEnabled())
+        menu.addItem(.separator())
+        addMenuItem(menu, "开源许可与数据来源", #selector(showAbout(_:)))
+        addMenuItem(menu, "退出", #selector(quitApp(_:)))
+    }
+
+    func showContextMenu(event: NSEvent, for view: NSView) {
+        rebuildMenu()
+        NSMenu.popUpContextMenu(menu, with: event, for: view)
+    }
+
+    // ---------------- actions ----------------
+
+    func handleButton(_ id: String) {
+        switch id {
+        case "refresh": refresh()
+        case "city": cycleCity()
+        case "skin": cycleSkin()
+        case "font": cycleFont()
+        case "size": cycleSize()
+        default: break
+        }
+    }
+
+    func cycleCity() {
+        if config.cities.count <= 1 { return }
+        serial += 1
+        loading = false
+        errorMsg = ""
+        config.cityIndex = (config.cityIndex + 1) % config.cities.count
+        saveConfig()
+        snap = loadCacheForCity(currentCity())
+        view?.needsDisplay = true
+        refresh()
+    }
+
+    func cycleSkin() {
+        selectSkin((config.skin + 1) % skins.count)
+    }
+
+    func cycleFont() {
+        config.font = (config.font + 1) % fontNames.count
+        saveConfig()
+        view?.needsDisplay = true
+    }
+
+    func cycleSize() {
+        config.size = (config.size + 1) % sizeScales.count
+        saveConfig()
+        applySize()
+        clampWindow()
+    }
+
+    func selectSkin(_ idx: Int) {
+        guard idx >= 0, idx < skins.count else { return }
+        config.skin = idx
+        skinToastName = skins[idx].name
+        skinToastUntil = Date().addingTimeInterval(2.3)
+        toastTimer?.invalidate()
+        toastTimer = Timer.scheduledTimer(withTimeInterval: 2.3, repeats: false) { [weak self] _ in
+            self?.view?.needsDisplay = true
+        }
+        saveConfig()
+        view?.needsDisplay = true
+    }
+
+    func clampWindow() {
+        guard let window = window else { return }
+        let p = clampOrigin(window.frame.origin, size: window.frame.size)
+        window.setFrameOrigin(p)
+    }
+
+    @objc func refreshClicked(_ sender: Any?) { refresh() }
+
+    @objc func toggleVisibility(_ sender: Any?) {
+        guard let window = window else { return }
+        if window.isVisible { window.orderOut(nil) } else { window.orderFrontRegardless() }
+    }
+
+    @objc func selectCityFromMenu(_ sender: NSMenuItem) {
+        guard sender.tag >= 0, sender.tag < config.cities.count else { return }
+        serial += 1
+        loading = false
+        errorMsg = ""
+        config.cityIndex = sender.tag
+        saveConfig()
+        snap = loadCacheForCity(currentCity())
+        view?.needsDisplay = true
+        refresh()
+    }
+
+    @objc func selectSkinFromMenu(_ sender: NSMenuItem) { selectSkin(sender.tag) }
+
+    @objc func selectFontFromMenu(_ sender: NSMenuItem) {
+        config.font = sender.tag
+        saveConfig()
+        view?.needsDisplay = true
+    }
+
+    @objc func selectSizeFromMenu(_ sender: NSMenuItem) {
+        config.size = sender.tag
+        saveConfig()
+        applySize()
+        clampWindow()
+    }
+
+    @objc func selectIntervalFromMenu(_ sender: NSMenuItem) {
+        config.refreshMinutes = sender.tag
+        saveConfig()
+        startTimer()
+    }
+
+    @objc func toggleTop(_ sender: Any?) {
+        config.alwaysOnTop = !config.alwaysOnTop
+        saveConfig()
+        applyZOrder()
+    }
+
+    @objc func showAbout(_ sender: Any?) {
+        let alert = NSAlert()
+        alert.messageText = "晴屿天气桌面组件"
+        alert.informativeText = "开源 MIT License\n\n天气与空气质量数据：Open-Meteo（CC BY 4.0）\n内置字体：Noto Sans SC、LXGW WenKai（SIL OFL 1.1）\n\n数据与预报仅供参考，请以当地气象台发布为准。\n许可全文随应用包附带。"
+        alert.addButton(withTitle: "好")
+        alert.runModal()
+    }
+
+    @objc func quitApp(_ sender: Any?) {
+        saveConfig()
+        NSApp.terminate(nil)
+    }
+
+    // ---------------- startup / timer ----------------
+
+    var launchAgentURL: URL {
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/com.qingyu.weather.desktop.plist")
+    }
+
+    func isStartupEnabled() -> Bool {
+        return FileManager.default.fileExists(atPath: launchAgentURL.path)
+    }
+
+    func runLaunchctl(_ args: [String]) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        p.arguments = args
+        try? p.run()
+    }
+
+    @objc func toggleStartup(_ sender: Any?) {
+        let enable = !isStartupEnabled()
+        if enable {
+            let exe = Bundle.main.executablePath ?? CommandLine.arguments.first ?? "/Applications/QingyuWeather.app/Contents/MacOS/QingyuWeatherDesktop"
+            let plist: [String: Any] = [
+                "Label": "com.qingyu.weather.desktop",
+                "ProgramArguments": [exe, "--autostart"],
+                "RunAtLoad": true,
+                "ProcessType": "Interactive",
+            ]
+            if let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) {
+                try? FileManager.default.createDirectory(at: launchAgentURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? data.write(to: launchAgentURL)
+                runLaunchctl(["load", "-w", launchAgentURL.path])
+            }
+        } else {
+            if FileManager.default.fileExists(atPath: launchAgentURL.path) {
+                runLaunchctl(["unload", "-w", launchAgentURL.path])
+                try? FileManager.default.removeItem(at: launchAgentURL)
+            }
+        }
+    }
+
+    func startTimer() {
+        refreshTimer?.invalidate()
+        let minutes = [30, 60, 120].contains(config.refreshMinutes) ? config.refreshMinutes : 30
+        refreshTimer = Timer.scheduledTimer(withTimeInterval: Double(minutes) * 60, repeats: true) { [weak self] _ in
+            self?.refresh()
+        }
+    }
+
+    func shutdown() {
+        saveConfig()
+        refreshTimer?.invalidate()
+        toastTimer?.invalidate()
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var controller: WidgetController?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        controller = WidgetController()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        controller?.shutdown()
+    }
+}
+
+let app = NSApplication.shared
+let appDelegate = AppDelegate()
+app.delegate = appDelegate
+app.setActivationPolicy(.accessory)
+app.run()
