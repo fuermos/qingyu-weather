@@ -153,10 +153,17 @@ class BootReceiver : BroadcastReceiver() {
             WidgetUpdater.updateAll(context)
             return
         }
+        if (action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED) {
+            // 手动改时间或时区后重新计算下一次天气闹钟
+            com.qingyu.weather.alarm.WeatherAlarmScheduler.sync(context)
+            return
+        }
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val repo = WeatherRepository(context)
         WeatherRefreshScheduler.schedule(context, repo.getRefreshMinutes())
         WidgetUpdater.updateAll(context)
         WeatherRefreshScheduler.enqueueImmediate(context)
+        com.qingyu.weather.alarm.WeatherAlarmScheduler.sync(context)
+        EarthquakeScheduler.sync(context)
     }
 }

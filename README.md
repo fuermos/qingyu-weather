@@ -4,12 +4,12 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.7.0`（versionCode 14）
+- 当前版本：`v1.8.0`（versionCode 15）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
 
-> v1.7.0：一组轻量优化——桌面组件数据超过 3 小时未刷新时显示「缓存 · N小时前」并标红；降雨提醒冷却按城市隔离（多个城市不再互相压住提醒）；气象预警与降雨/降雪提醒拆成两个独立开关（自动继承旧版单开关设置）；补充 JVM 单元测试覆盖时区/夏令时解析、散步建议与降雨概率提醒。
+> v1.8.0：首页日期增加农历；提醒体系升级为三档独立开关与可调阈值（极端天气预警类型/等级、雨雪概率阈值、天气突变温差/降水跃升）；新增天气闹钟（系统 TTS 默认 / Edge TTS 在线音色可选 + 试听 + 精确闹钟权限引导）；新增默认关闭的「地震速报（信息参考）」（USGS 公开目录）；Open-Meteo 源增加极端天气数值兜底并明确标注「数值参考」。JVM 单元测试增至 16 项（另含 1 项默认跳过的联网 Edge TTS 手动验证）。
 
 ---
 
@@ -19,7 +19,7 @@
 
 | 模块 | 展示内容 |
 | --- | --- |
-| 动态天气头图 | 城市切换入口、当前温度、天气现象、体感温度、今日高低温、AQI 胶囊、日期/更新时间；渐变随天气现象与昼夜变化；日期与更新时间按城市时区计算，超过 30 分钟的缓存标注「缓存 · N 分钟前/小时前/天前」；Open-Meteo 源显示 US AQI，小米源显示 AQI；多城市时底部显示圆点指示，可点击跳转 |
+| 动态天气头图 | 城市切换入口、当前温度、天气现象、体感温度、今日高低温、AQI 胶囊、日期/农历/更新时间；渐变随天气现象与昼夜变化；日期与更新时间按城市时区计算，超过 30 分钟的缓存标注「缓存 · N 分钟前/小时前/天前」；Open-Meteo 源显示 US AQI，小米源显示 AQI；多城市时底部显示圆点指示，可点击跳转 |
 | 气象预警 | 按等级配色（蓝/黄/橙/红），展示预警标题、等级与详情，最多显示 3 条（小米源） |
 | 一键添加组件入口 | 未添加小组件时显示完整引导卡片；检测到桌面已有组件后自动收起为紧凑单行「📌 桌面小组件 / 管理 / 再添加 ›」，把首页空间留给天气内容 |
 | 逐小时预报 | 横向滑动 24 小时：时间、天气图标、温度（首格为“现在”）；Open-Meteo 源在降水概率 ≥20% 的时段显示蓝色 💧百分比 |
@@ -80,7 +80,23 @@
 - **切换方式**：设置 → 天气数据源，选择后当前城市、后台任务与桌面组件会改用新数据源并自动刷新；首页底部会显示当前数据来源与许可说明。
 - **城市搜索与定位**：Open-Meteo 模式使用 Open-Meteo Geocoding 与系统 Geocoder（定位失败时回退为“当前位置”并按经纬度获取天气）；小米天气模式使用其城市搜索与经纬度反查。
 
-### 预警与降雨通知
+### 三档提醒、语音播报与地震速报（v1.8.0）
+
+设置页「通知提醒」包含三类互相独立的开关，均可单独开启，并复用同一套通知渠道、去重与冷却逻辑：
+
+| 提醒 | 默认 | 可调项 | 说明 |
+| --- | --- | --- | --- |
+| 极端天气预警 | 开 | 最低等级（蓝/黄/橙/红，默认橙）；类型多选（暴雨/暴雪/大风/高温/寒潮/雷电/冰雹/大雾/道路结冰/其他，全选=全部） | 小米源按官方预警等级过滤；Open-Meteo 源无官方预警时用数值兜底（高温 35/37/40°C、寒潮 -5/-10/-15°C、大风 39/62/89 km/h、暴雨/暴雪/雷电按天气代码分级），标题和内容明确标注「数值参考」「非官方」 |
+| 降雨 / 降雪提醒 | 开 | Open-Meteo 降水概率阈值 40%–90%（默认 60%，步进 10%） | 小米源仍按分钟级降水；Open-Meteo 概率型提醒在设备本地时间 22:00–08:00 静音；同一城市同一事件 3 小时内不重复、不同事件间隔 30 分钟 |
+| 一天中天气突变提醒 | 开 | 未来 3 小时温差 4/6/8/10°C（默认 6°C）；降水概率跃升 +30/+40/+50/+60%（默认 +40%） | 当前已经在降水时不再用「降水概率跃升」重复提醒；22:00–08:00 静音；与降雨提醒按城市共用冷却策略但独立计数 |
+
+- **通知权限**：Android 13+ 需要通知权限；设置页会提示并一键请求。极端预警与地震速报不受 22:00–08:00 夜间静音限制（降雨概率型与天气突变提醒会静音）。
+- **语音播报**：总开关「语音播报极端预警与地震速报」默认开启，使用闹钟音量播放；极端预警新触发时播报预警标题，地震速报触发时播报震级、地点与距离。天气突变与雨雪提醒以文字通知为主，不语音播报。
+- **语音引擎**：默认「系统语音（离线，音色随系统 TTS 设置）」；可选「Edge 在线音色」（晓晓 / 晓伊 / 云希 / 云健），支持试听。Edge TTS 为非官方在线接口，需要联网，可能限流或变更；失败时自动回退系统 TTS，短句音频缓存在应用缓存目录；开启后播报文本会发送到微软服务。设置页有明确说明。
+- **天气闹钟**：设置页可开启、选择时间（24 小时制）、重复（每天 / 工作日 / 周末）；到点先尝试刷新当前城市（最多等 12 秒），再用语音播报「问候 + 城市 + 今日天气 + 高低温 + 降水/预警」，同时弹出静音高优先级通知。使用独立「天气闹钟」渠道与闹钟音量；系统 TTS 不可用时会响默认闹铃 6 秒兜底。Android 12+ 精确闹钟需要「闹钟和提醒」权限，设置页提供一键跳转，未授权时自动退化为近似触发（可能延迟几分钟）。关机/重启/改时间/改时区后会自动重排下一次闹钟。
+- **地震速报（信息参考）**：默认关闭。数据来自美国地质调查局 USGS 公开 GeoJSON（2.5_day，约 15 分钟更新），App 每 15 分钟检查一次；只对当前城市生效，默认最低震级 M5.0、最大距离 500 km（震级 4.0–7.0 步进 0.5；距离 100–1000 km 步进 100 km）；首次运行只检查最近 15 分钟事件，之后只提醒新事件且同一事件 ID 不重复。它不是官方地震预警，不提供提前倒计时；中国地震台网无公开开放 API，国内小地震可能漏报，请以官方发布为准。
+
+### 预警与降雨通知（v1.7 基础说明）
 
 - 新出现的气象预警会发高优先级通知（同一条预警去重，不重复打扰；小米源）。
 - 降雨/降雪提醒：
@@ -107,6 +123,8 @@
 | 天气内容 | 实况、15 日预报、24 小时逐小时（Open-Meteo 含降水概率）、空气质量（Open-Meteo 为 US AQI 参考值）、日出日落、风力/湿度/气压/能见度/紫外线；小米天气源额外提供国内 AQI、分钟级降水与气象预警 |
 | 城市与定位 | Open-Meteo Geocoding 或小米城市搜索；定位使用系统原生 LocationManager + Geocoder（不依赖 Google 服务） |
 | 生活指数 / 散步建议 | 根据实况与预报本地计算，不依赖第三方生活指数接口；散步建议时段在本地按逐小时天气、气温、风力、降水概率、AQI 与日出日落筛选 |
+| 地震速报 | 美国地质调查局 USGS 公开 Earthquake GeoJSON：`earthquake.usgs.gov`；仅在用户手动开启后每 15 分钟请求一次，默认关闭；不是官方预警，仅供参考 |
+| 语音合成 | 默认使用设备本地系统 TTS；可选 Edge TTS 在线接口 `speech.platform.bing.com`（非官方接口，可能限流/变更），开启后播报文本会发送到微软服务；不打包任何语音模型 |
 | 更新检查 | `api.github.com` 的仓库 Releases 接口，APK 从 GitHub Release 下载 |
 | 隐私 | 无广告 SDK、无统计 SDK、无账号；城市、缓存与设置仅保存在本机 SharedPreferences；获取天气时会将经纬度发送至所选数据源 |
 
@@ -114,7 +132,9 @@
 
 ## 免责声明
 
-- 本项目为个人学习与自用的开源项目，与 Open-Meteo、小米、彩云天气、中国气象局、中国环境监测总站等机构无关联、无合作、无授权关系。
+- 本项目为个人学习与自用的开源项目，与 Open-Meteo、小米、彩云天气、中国气象局、中国环境监测总站、USGS、微软等机构无关联、无合作、无授权关系。
+- 地震速报不是地震预警：数据来自 USGS 公开目录，存在延迟与覆盖限制；极端天气数值兜底为本地算法参考，均不构成防灾减灾依据，请以中国气象局、中国地震台网等官方发布为准。
+- Edge TTS 为非官方在线接口，仅在用户主动选择并联网时调用；其可用性、音色与隐私政策由微软服务决定，本项目不提供任何服务等级保证。
 - Open-Meteo 数据按 CC BY 4.0 许可署名使用，仅限非商业用途；如需商业使用，请自行向 Open-Meteo 取得商业授权。小米天气接口来自第三方非官方接口，如需公开运营、上架应用商店或商业使用，请自行取得合法授权并完成相关备案与合规手续。
 - 本项目不提供公众气象预报或灾害性天气警报发布服务，所有预警、预报与生活指数信息仅供参考，请以中国气象局及当地气象台官方发布为准。
 - 本项目无广告 SDK、无统计 SDK、无账号体系；定位权限仅用于获取当前城市天气，城市、缓存与设置仅保存在本机。
@@ -133,14 +153,21 @@ app/src/main/java/com/qingyu/weather
 │   ├── WeatherParser.kt         # 小米天气 weather/all JSON 解析
 │   ├── WeatherRepository.kt     # SharedPreferences 存储、缓存、组件映射与样式/字体/字号、设置
 │   ├── LifeIndices.kt           # 本地生活指数计算
-│   ├── RainReminder.kt          # Open-Meteo 逐小时降水概率提醒（未来 3 小时）
+│   ├── RainReminder.kt          # Open-Meteo 逐小时降水概率提醒（可调阈值，未来 3 小时）
+│   ├── AlertPolicy.kt           # 预警等级/类型过滤策略 + Open-Meteo 数值兜底预警
+│   ├── WeatherChangeAdvisor.kt  # 未来 3 小时温差/降水概率跃升检测
+│   ├── LunarCalendar.kt         # 农历日期显示（lunar-java，MIT）
+│   ├── Earthquake.kt            # USGS 地震目录解析、距离计算与文案
 │   └── WalkingAdvice.kt         # 本地散步建议时段计算（结合日出日落 / 逐小时 / 降水概率 / AQI）
+├── alarm/                       # 天气闹钟调度（AlarmManager）与触发接收器（刷新 + 通知 + TTS）
+├── tts/                         # 系统 TTS / Edge TTS 客户端（MIT 移植 Sec-MS-GEC v2）、语音播报文本
 ├── ui/
 │   ├── WeatherApp.kt            # 页面路由 + 通知权限引导
 │   ├── WeatherViewModel.kt      # 状态、刷新、通知与更新编排
 │   ├── HomeScreen.kt            # 首页（多城市 HorizontalPager + 圆点指示 + 天气模块）
 │   ├── CitiesScreen.kt          # 城市管理/首次引导（天气卡片、编辑排序、删除确认、刷新全部）
 │   ├── SettingsScreen.kt        # 设置（更新、通知、数据源、时间显示、外观、字体大小、刷新、组件说明）
+│   ├── ReminderSettingsSection.kt # 三档提醒阈值、语音引擎/试听、天气闹钟与地震速报设置
 │   ├── WidgetsScreen.kt         # 桌面组件面板（配色/字体/字号预览 + 一键添加）
 │   └── theme/                   # 主题、应用字号档位与天气配色
 ├── widget/                      # 6 个 Provider、RemoteViews 组装、配色/字体/字号、配置页、一键固定
@@ -148,7 +175,7 @@ app/src/main/java/com/qingyu/weather
 ├── assets/licenses/             # 3 款字体的 OFL 授权全文
 ├── notify/NotificationHelper.kt # 预警与降雨通知、去重、权限工具
 ├── update/                      # GitHub Release 检查、APK 下载与安装
-└── work/WeatherRefresh.kt       # WorkManager 定时刷新、开机/更新/深浅色变化广播
+└── work/                        # WeatherRefresh.kt（定时刷新/开机广播）、EarthquakeWork.kt（USGS 15 分钟轮询）
 ```
 
 ## 本地构建
@@ -164,13 +191,13 @@ sdk.dir=/path/to/android-sdk
 ```bash
 ./gradlew assembleDebug
 ./gradlew assembleRelease
-./gradlew testDebugUnitTest   # JVM 单元测试：时区/夏令时解析、散步建议、降雨概率提醒与冷却策略
+./gradlew testDebugUnitTest   # JVM 单元测试：农历、预警策略、极端天气兜底、天气突变、降雨阈值、地震解析、闹钟调度、播报文案、Edge TTS token、时区/夏令时解析、散步建议、降雨冷却
 ```
 
 - Wrapper 默认从腾讯云镜像下载 Gradle 8.14.3；如网络环境不同，可改 `gradle/wrapper/gradle-wrapper.properties`。
 - `settings.gradle.kts` 配置了阿里云 Maven 镜像 + google()/mavenCentral()，国内网络可直接解析依赖。
 - 构建系统为 Windows 且挂载了慢速网络盘时，可加 `--no-watch-fs` 关闭 Gradle 文件系统监听。
-- 发布到 GitHub Release 的 APK 命名示例：`qingyu-weather-v1.7.0.apk`。
+- 发布到 GitHub Release 的 APK 命名示例：`qingyu-weather-v1.8.0.apk`。
 - 说明：为保证字体授权链路清晰，三款开源字体直接内置官方原版文件（未做裁剪或改名），因此 APK 体积会比 v1.2.0 大约增加 15 MB。
 
 ## 协议与第三方依赖
@@ -179,7 +206,11 @@ sdk.dir=/path/to/android-sdk
 - **天气数据许可**：Open-Meteo 数据采用 CC BY 4.0 许可，使用时需保留“Weather data by Open-Meteo.com”署名，免费 API 仅限非商业用途；商业使用需向 Open-Meteo 购买商业授权。本项目不转授任何天气数据权利。
 - 本项目**没有复制 Breezy Weather 源码**。Breezy Weather 采用 LGPL-3.0；如果后续直接移植它的代码，需要遵守 LGPL-3.0 并开源相应修改。当前仅参考其公开的数据源接口参数与思路，不构成派生作品。
 - 主要依赖协议：AndroidX / Jetpack Compose / WorkManager / OkHttp / Kotlin 均为 Apache License 2.0；系统 Emoji 由设备字体渲染。
-- 仅用于本地单元测试、不会打包进 APK 的依赖：JUnit 4（EPL 1.0）与 org.json（JSON License）。
+- **农历库**：`cn.6tail:lunar:1.7.9`（lunar-java）采用 MIT License；纯 Java 约 220 KB，不增加字体/资源体积；许可全文随 APK 打包在 `assets/licenses/MIT-lunar-java.txt`。
+- **Edge TTS Sec-MS-GEC v2 算法**：移植自 `io.github.whitemagic2014:tts-edge-java` 1.3.4（MIT License，https://github.com/whitemagic2014/tts-edge-java）的 `EdgeGec.java` 与 `EdgeTtsClock.java` 思路，已在源码头部保留 MIT 署名，许可全文随 APK 打包在 `assets/licenses/MIT-tts-edge-java.txt`；未引入其 fastjson 等额外依赖，使用项目现有 OkHttp WebSocket。未复制 LGPL 许可的 edge-tts DRM 实现。
+- **地震数据**：USGS 公开 Earthquake GeoJSON（美国联邦政府作品，公有领域；使用时应注明数据来源 USGS）。
+- **语音合成服务**：Edge TTS 为微软非官方在线接口，不属于开源依赖，不打包语音模型；默认离线系统 TTS 作为兜底。
+- 仅用于本地单元测试、不会打包进 APK 的依赖：JUnit 4（EPL 1.0）与 org.json（JSON License）。另有 1 项默认 `@Ignore` 的联网 Edge TTS 手动验证测试 `LiveEdgeTtsTest`，不参与常规构建。
 - **内置字体协议（均为 SIL OFL 1.1，可免费商用）**：
   - Noto Sans SC Medium（思源黑体，Google / Adobe）— 原版 OTF，未修改；授权见 `assets/licenses/OFL-NotoSansSC.txt`。
   - LXGW WenKai Lite Regular（霞鹜文楷轻便版，LXGW）— 原版 TTF，未修改、未使用保留字体名另作派生；授权见 `assets/licenses/OFL-LXGWWenKai.txt`。

@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.qingyu.weather.alarm.WeatherAlarmScheduler
+import com.qingyu.weather.data.AlertPolicy
 import com.qingyu.weather.data.City
 import com.qingyu.weather.data.WeatherData
 import com.qingyu.weather.data.WeatherProvider
@@ -11,9 +13,12 @@ import com.qingyu.weather.data.WeatherRepository
 import com.qingyu.weather.data.WeatherSource
 import com.qingyu.weather.data.TimeZoneMode
 import com.qingyu.weather.notify.NotificationHelper
+import com.qingyu.weather.tts.TtsPlayer
+import com.qingyu.weather.tts.WeatherBroadcastText
 import com.qingyu.weather.update.UpdateChecker
 import com.qingyu.weather.update.UpdateInfo
 import com.qingyu.weather.widget.WidgetUpdater
+import com.qingyu.weather.work.EarthquakeScheduler
 import com.qingyu.weather.work.WeatherRefreshScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -48,6 +53,22 @@ data class WeatherUiState(
     val refreshMinutes: Int = 60,
     val notifyAlertsEnabled: Boolean = true,
     val notifyRainEnabled: Boolean = true,
+    val notifyChangeEnabled: Boolean = true,
+    val alertMinLevel: String = "orange",
+    val alertTypes: Set<String> = emptySet(),
+    val rainProbThreshold: Int = 60,
+    val changeTempThreshold: Int = 6,
+    val changePrecipThreshold: Int = 40,
+    val voiceAlertsEnabled: Boolean = true,
+    val ttsEngine: String = "system",
+    val ttsVoice: String = "zh-CN-XiaoxiaoNeural",
+    val alarmEnabled: Boolean = false,
+    val alarmHour: Int = 7,
+    val alarmMinute: Int = 0,
+    val alarmRepeat: String = "daily",
+    val earthquakeEnabled: Boolean = false,
+    val earthquakeMinMag: Float = 5.0f,
+    val earthquakeMaxDistanceKm: Int = 500,
     val appFontSize: String = "standard",
     val widgetFontSize: String = "standard",
     val updateChecking: Boolean = false,
@@ -87,6 +108,22 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             refreshMinutes = repo.getRefreshMinutes(),
             notifyAlertsEnabled = repo.getNotifyAlertsEnabled(),
             notifyRainEnabled = repo.getNotifyRainEnabled(),
+            notifyChangeEnabled = repo.getNotifyChangeEnabled(),
+            alertMinLevel = repo.getAlertMinLevel(),
+            alertTypes = repo.getAlertTypes(),
+            rainProbThreshold = repo.getRainProbThreshold(),
+            changeTempThreshold = repo.getChangeTempThreshold(),
+            changePrecipThreshold = repo.getChangePrecipThreshold(),
+            voiceAlertsEnabled = repo.getVoiceAlertsEnabled(),
+            ttsEngine = repo.getTtsEngine(),
+            ttsVoice = repo.getTtsVoice(),
+            alarmEnabled = repo.getAlarmEnabled(),
+            alarmHour = repo.getAlarmHour(),
+            alarmMinute = repo.getAlarmMinute(),
+            alarmRepeat = repo.getAlarmRepeat(),
+            earthquakeEnabled = repo.getEarthquakeEnabled(),
+            earthquakeMinMag = repo.getEarthquakeMinMagnitude(),
+            earthquakeMaxDistanceKm = repo.getEarthquakeMaxDistanceKm(),
             appFontSize = repo.getAppFontSize(),
             widgetFontSize = repo.getWidgetFontSize()
         )
@@ -118,6 +155,22 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 timeZoneMode = repo.getTimeZoneMode(),
                 notifyAlertsEnabled = repo.getNotifyAlertsEnabled(),
                 notifyRainEnabled = repo.getNotifyRainEnabled(),
+                notifyChangeEnabled = repo.getNotifyChangeEnabled(),
+                alertMinLevel = repo.getAlertMinLevel(),
+                alertTypes = repo.getAlertTypes(),
+                rainProbThreshold = repo.getRainProbThreshold(),
+                changeTempThreshold = repo.getChangeTempThreshold(),
+                changePrecipThreshold = repo.getChangePrecipThreshold(),
+                voiceAlertsEnabled = repo.getVoiceAlertsEnabled(),
+                ttsEngine = repo.getTtsEngine(),
+                ttsVoice = repo.getTtsVoice(),
+                alarmEnabled = repo.getAlarmEnabled(),
+                alarmHour = repo.getAlarmHour(),
+                alarmMinute = repo.getAlarmMinute(),
+                alarmRepeat = repo.getAlarmRepeat(),
+                earthquakeEnabled = repo.getEarthquakeEnabled(),
+                earthquakeMinMag = repo.getEarthquakeMinMagnitude(),
+                earthquakeMaxDistanceKm = repo.getEarthquakeMaxDistanceKm(),
                 appFontSize = repo.getAppFontSize(),
                 widgetFontSize = repo.getWidgetFontSize()
             )
@@ -447,6 +500,109 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         repo.setNotifyRainEnabled(enabled)
         _ui.update { it.copy(notifyRainEnabled = enabled) }
         if (enabled) onNotifySettingEnabled()
+    }
+
+    fun setNotifyChangeEnabled(enabled: Boolean) {
+        repo.setNotifyChangeEnabled(enabled)
+        _ui.update { it.copy(notifyChangeEnabled = enabled) }
+        if (enabled) onNotifySettingEnabled()
+    }
+
+    fun setAlertMinLevel(level: String) {
+        val normalized = AlertPolicy.normalizeLevel(level)
+        repo.setAlertMinLevel(normalized)
+        _ui.update { it.copy(alertMinLevel = normalized) }
+    }
+
+    fun setAlertTypes(types: Set<String>) {
+        repo.setAlertTypes(types)
+        _ui.update { it.copy(alertTypes = types) }
+    }
+
+    fun setRainProbThreshold(value: Int) {
+        val clamped = value.coerceIn(40, 90)
+        repo.setRainProbThreshold(clamped)
+        _ui.update { it.copy(rainProbThreshold = clamped) }
+    }
+
+    fun setChangeTempThreshold(value: Int) {
+        val clamped = value.coerceIn(4, 10)
+        repo.setChangeTempThreshold(clamped)
+        _ui.update { it.copy(changeTempThreshold = clamped) }
+    }
+
+    fun setChangePrecipThreshold(value: Int) {
+        val clamped = value.coerceIn(30, 60)
+        repo.setChangePrecipThreshold(clamped)
+        _ui.update { it.copy(changePrecipThreshold = clamped) }
+    }
+
+    fun setVoiceAlertsEnabled(enabled: Boolean) {
+        repo.setVoiceAlertsEnabled(enabled)
+        _ui.update { it.copy(voiceAlertsEnabled = enabled) }
+    }
+
+    fun setTtsEngine(engine: String) {
+        val normalized = if (engine == "edge") "edge" else "system"
+        repo.setTtsEngine(normalized)
+        _ui.update { it.copy(ttsEngine = normalized) }
+    }
+
+    fun setTtsVoice(voice: String) {
+        val normalized = com.qingyu.weather.tts.EdgeTtsOptions.normalizeVoice(voice)
+        repo.setTtsVoice(normalized)
+        _ui.update { it.copy(ttsVoice = normalized) }
+    }
+
+    fun previewVoice() {
+        TtsPlayer.speak(app, WeatherBroadcastText.PREVIEW_TEXT, asAlarm = false)
+    }
+
+    fun setAlarmEnabled(enabled: Boolean) {
+        repo.setAlarmEnabled(enabled)
+        _ui.update { it.copy(alarmEnabled = enabled) }
+        NotificationHelper.ensureChannels(app)
+        WeatherAlarmScheduler.sync(app)
+    }
+
+    fun setAlarmTime(hour: Int, minute: Int) {
+        repo.setAlarmTime(hour, minute)
+        _ui.update { it.copy(alarmHour = hour.coerceIn(0, 23), alarmMinute = minute.coerceIn(0, 59)) }
+        if (_ui.value.alarmEnabled) WeatherAlarmScheduler.sync(app)
+    }
+
+    fun setAlarmRepeat(repeat: String) {
+        val normalized = when (repeat) {
+            WeatherAlarmScheduler.REPEAT_WEEKDAYS -> WeatherAlarmScheduler.REPEAT_WEEKDAYS
+            WeatherAlarmScheduler.REPEAT_WEEKEND -> WeatherAlarmScheduler.REPEAT_WEEKEND
+            else -> WeatherAlarmScheduler.REPEAT_DAILY
+        }
+        repo.setAlarmRepeat(normalized)
+        _ui.update { it.copy(alarmRepeat = normalized) }
+        if (_ui.value.alarmEnabled) WeatherAlarmScheduler.sync(app)
+    }
+
+    fun onAlarmPermissionMaybeChanged() {
+        if (_ui.value.alarmEnabled) WeatherAlarmScheduler.sync(app)
+    }
+
+    fun setEarthquakeEnabled(enabled: Boolean) {
+        repo.setEarthquakeEnabled(enabled)
+        _ui.update { it.copy(earthquakeEnabled = enabled) }
+        NotificationHelper.ensureChannels(app)
+        EarthquakeScheduler.sync(app)
+    }
+
+    fun setEarthquakeMinMagnitude(value: Float) {
+        val clamped = (value.coerceIn(4.0f, 7.0f) * 10f).toInt() / 10f
+        repo.setEarthquakeMinMagnitude(clamped)
+        _ui.update { it.copy(earthquakeMinMag = clamped) }
+    }
+
+    fun setEarthquakeMaxDistanceKm(value: Int) {
+        val clamped = (value.coerceIn(100, 1000) / 100) * 100
+        repo.setEarthquakeMaxDistanceKm(clamped)
+        _ui.update { it.copy(earthquakeMaxDistanceKm = clamped) }
     }
 
     private fun onNotifySettingEnabled() {

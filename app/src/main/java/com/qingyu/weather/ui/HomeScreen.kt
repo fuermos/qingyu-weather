@@ -481,7 +481,10 @@ private fun HeroSection(
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${localDate.monthValue}月${localDate.dayOfMonth}日 ${weekdayCn(localDate.dayOfWeek)}",
+                    com.qingyu.weather.data.LunarCalendar.dateLine(
+                        localDate,
+                        weekdayCn(localDate.dayOfWeek)
+                    ),
                     color = Color.White.copy(alpha = 0.82f),
                     fontSize = 12.sp
                 )

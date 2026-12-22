@@ -1,6 +1,7 @@
 package com.qingyu.weather.notify
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -14,35 +15,56 @@ import androidx.core.content.ContextCompat
 import com.qingyu.weather.MainActivity
 import com.qingyu.weather.R
 import com.qingyu.weather.data.AlertItem
+import com.qingyu.weather.data.AlertPolicy
+import com.qingyu.weather.data.EarthquakeApi
+import com.qingyu.weather.data.ExtremeWeatherAdvisor
 import com.qingyu.weather.data.MinutelyData
+import com.qingyu.weather.data.QuakeHit
 import com.qingyu.weather.data.RainReminderAdvisor
 import com.qingyu.weather.data.RainReminderCooldown
+import com.qingyu.weather.data.WeatherChangeAdvisor
+import com.qingyu.weather.data.WeatherChangeReminder
 import com.qingyu.weather.data.WeatherData
 import com.qingyu.weather.data.WeatherRepository
+import com.qingyu.weather.data.WeatherSource
+import com.qingyu.weather.tts.TtsPlayer
 import java.util.Calendar
+import kotlin.math.roundToInt
 
 /**
- * 气象预警与降雨/降雪通知。
- * 通知内容来自本次刷新的天气数据；相同预警不会重复提醒。
- * 降雨提醒：小米源使用分钟级降水描述；Open-Meteo 源使用未来 3 小时降水概率（≥60%），
- * 设备本地时间 22:00–08:00 不推送概率型提醒。冷却状态按城市隔离：
- * 同一城市同一事件 3 小时内不重复，不同事件最短间隔 30 分钟。
+ * 通知体系：
+ * - 气象预警（按最低等级 + 类型过滤；Open-Meteo 源用数值兜底并标注参考）
+ * - 降雨/降雪提醒（小米源分钟级；Open-Meteo 源按可调降水概率阈值，22:00–08:00 静音）
+ * - 天气突变提醒（未来 3 小时温差/降水概率跃升，22:00–08:00 静音）
+ * - 天气闹钟（静音通知 + 语音播报）
+ * - 地震速报（信息参考，非官方预警，默认关闭）
  */
 object NotificationHelper {
     private const val CHANNEL_ALERTS = "weather_alerts"
     private const val CHANNEL_RAIN = "weather_rain"
+    private const val CHANNEL_CHANGE = "weather_change"
+    private const val CHANNEL_ALARM = "weather_alarm"
+    private const val CHANNEL_EARTHQUAKE = "weather_earthquake"
 
     private const val STATE_PREFS = "notify_state"
     private const val KEY_ALERTS = "notified_alerts"
     private const val KEY_RAIN_AT_PREFIX = "last_rain_at_"
     private const val KEY_RAIN_DESC_PREFIX = "last_rain_desc_"
+    private const val KEY_CHANGE_AT_PREFIX = "last_change_at_"
+    private const val KEY_CHANGE_KEY_PREFIX = "last_change_key_"
 
     private const val SETTINGS_PREFS = "app_settings"
     private const val KEY_PERM_ASKED = "notify_perm_asked"
 
     private const val ALERT_ID_BASE = 1000
     private const val RAIN_ID_BASE = 3000
+    private const val CHANGE_ID_BASE = 3500
+    private const val EQ_ID_BASE = 4500
+    private const val ALARM_ID = 3900
+    private const val ALARM_REQUEST = 6500
     private const val RAIN_REQUEST_BASE = 7000
+    private const val CHANGE_REQUEST_BASE = 7500
+    private const val EQ_REQUEST_BASE = 8000
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -52,7 +74,7 @@ object NotificationHelper {
             "气象预警",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "暴雨、暴雪、道路结冰、大风等气象预警"
+            description = "暴雨、暴雪、道路结冰、大风等气象预警；等级与类型可在设置中筛选"
         }
         val rainChannel = NotificationChannel(
             CHANNEL_RAIN,
@@ -61,8 +83,34 @@ object NotificationHelper {
         ).apply {
             description = "即将降雨或降雪时提醒；Open-Meteo 源按未来 3 小时降水概率（22:00–08:00 静音）"
         }
+        val changeChannel = NotificationChannel(
+            CHANNEL_CHANGE,
+            "天气突变提醒",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "未来 3 小时气温骤变或降水概率跃升时提醒（22:00–08:00 静音）"
+        }
+        val alarmChannel = NotificationChannel(
+            CHANNEL_ALARM,
+            "天气闹钟",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "天气闹钟播报时的静音通知，语音由系统 TTS / Edge TTS 播放"
+            setSound(null, null)
+            enableVibration(true)
+        }
+        val eqChannel = NotificationChannel(
+            CHANNEL_EARTHQUAKE,
+            "地震速报（信息参考）",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "USGS 公开地震目录速报；非官方地震预警，仅供参考"
+        }
         manager.createNotificationChannel(alertChannel)
         manager.createNotificationChannel(rainChannel)
+        manager.createNotificationChannel(changeChannel)
+        manager.createNotificationChannel(alarmChannel)
+        manager.createNotificationChannel(eqChannel)
     }
 
     fun hasPermission(context: Context): Boolean {
@@ -76,7 +124,9 @@ object NotificationHelper {
     fun shouldAskPermission(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
         val repo = WeatherRepository(context)
-        if (!repo.getNotifyAlertsEnabled() && !repo.getNotifyRainEnabled()) return false
+        val anyEnabled = repo.getNotifyAlertsEnabled() || repo.getNotifyRainEnabled() ||
+            repo.getNotifyChangeEnabled() || repo.getAlarmEnabled() || repo.getEarthquakeEnabled()
+        if (!anyEnabled) return false
         if (hasPermission(context)) return false
         return !context.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY_PERM_ASKED, false)
@@ -89,12 +139,13 @@ object NotificationHelper {
             .apply()
     }
 
-    /** 每次天气刷新成功后调用：有新预警或即将降雨时发通知，并做去重。 */
+    /** 每次天气刷新成功后调用：新预警、降雨/降雪、天气突变通知与语音。 */
     fun notifyIfNeeded(context: Context, data: WeatherData) {
         val repo = WeatherRepository(context)
         val alertsEnabled = repo.getNotifyAlertsEnabled()
         val rainEnabled = repo.getNotifyRainEnabled()
-        if (!alertsEnabled && !rainEnabled) return
+        val changeEnabled = repo.getNotifyChangeEnabled()
+        if (!alertsEnabled && !rainEnabled && !changeEnabled) return
         if (!hasPermission(context)) return
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
 
@@ -107,11 +158,21 @@ object NotificationHelper {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val state = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
 
-        // 气象预警
+        // 1) 气象预警（官方预警优先；Open-Meteo 无预警时用数值兜底）
         if (alertsEnabled) {
+            val sourceAlerts = when {
+                data.alerts.isNotEmpty() -> data.alerts
+                data.source == WeatherSource.OPEN_METEO -> ExtremeWeatherAdvisor.find(data)
+                else -> emptyList()
+            }
+            val filtered = AlertPolicy.filter(
+                sourceAlerts,
+                repo.getAlertMinLevel(),
+                repo.getAlertTypes()
+            )
             val notifiedAlerts = state.getStringSet(KEY_ALERTS, emptySet())
                 ?.toMutableSet() ?: mutableSetOf()
-            val newAlerts = data.alerts.filter { alertKey(it) !in notifiedAlerts }
+            val newAlerts = filtered.filter { alertKey(it) !in notifiedAlerts }
             if (newAlerts.isNotEmpty()) {
                 newAlerts.forEach { alert ->
                     val id = ALERT_ID_BASE + (alertKey(alert).hashCode() and 0x3FF)
@@ -123,10 +184,16 @@ object NotificationHelper {
                 }
                 val pruned = notifiedAlerts.toList().takeLast(80).toSet()
                 state.edit().putStringSet(KEY_ALERTS, pruned).apply()
+                if (repo.getVoiceAlertsEnabled()) {
+                    val speech = "${data.city.name}气象提醒，" +
+                        newAlerts.joinToString("；") { AlertPolicy.alertText(it) } +
+                        "。请注意防范。"
+                    TtsPlayer.speakAlert(context, speech)
+                }
             }
         }
 
-        // 短临降雨 / 降雪（小米源）或逐小时降水概率提醒（Open-Meteo 默认源）
+        // 2) 短临降雨/降雪（小米源）或逐小时降水概率提醒（Open-Meteo 默认源）
         if (rainEnabled) {
             val minutely = data.minutely
             if (minutely != null) {
@@ -135,15 +202,29 @@ object NotificationHelper {
                     notifyRainWithCooldown(context, manager, state, data, desc, desc)
                 }
             } else {
-                // 夜间 22:00–08:00 不推送概率型降雨提醒，避免打扰休息；气象预警仍正常推送。
                 val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
                 if (hour in 8..21) {
-                    val reminder = RainReminderAdvisor.findUpcoming(data)
+                    val reminder = RainReminderAdvisor.findUpcoming(data, repo.getRainProbThreshold())
                     if (reminder != null) {
                         notifyRainWithCooldown(
                             context, manager, state, data, reminder.text, reminder.key
                         )
                     }
+                }
+            }
+        }
+
+        // 3) 一天中天气突变（未来 3 小时气温骤变 / 降水概率跃升）
+        if (changeEnabled) {
+            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            if (hour in 8..21) {
+                val reminder = WeatherChangeAdvisor.findUpcoming(
+                    data,
+                    repo.getChangeTempThreshold(),
+                    repo.getChangePrecipThreshold()
+                )
+                if (reminder != null) {
+                    notifyChangeWithCooldown(context, manager, state, data, reminder)
                 }
             }
         }
@@ -174,6 +255,58 @@ object NotificationHelper {
         }
     }
 
+    private fun notifyChangeWithCooldown(
+        context: Context,
+        manager: NotificationManager,
+        state: android.content.SharedPreferences,
+        data: WeatherData,
+        reminder: WeatherChangeReminder
+    ) {
+        val now = System.currentTimeMillis()
+        val atKey = "$KEY_CHANGE_AT_PREFIX${data.city.id}"
+        val keyKey = "$KEY_CHANGE_KEY_PREFIX${data.city.id}"
+        val lastAt = state.getLong(atKey, 0L)
+        val lastKey = state.getString(keyKey, null)
+        if (!RainReminderCooldown.canNotify(now, lastAt, lastKey, reminder.key)) return
+        try {
+            val id = CHANGE_ID_BASE + (data.city.id.hashCode() and 0x3FF)
+            manager.notify(id, buildChangeNotification(context, data, reminder.text))
+            state.edit()
+                .putLong(atKey, now)
+                .putString(keyKey, reminder.key)
+                .apply()
+        } catch (_: Exception) {
+        }
+    }
+
+    /** 地震速报：语音（如开启）+ 通知（如有通知权限）。 */
+    fun notifyEarthquake(context: Context, repo: WeatherRepository, cityName: String, cityId: String, hit: QuakeHit) {
+        if (repo.getVoiceAlertsEnabled()) {
+            TtsPlayer.speakAlert(context, EarthquakeApi.formatSpeech(cityName, hit))
+        }
+        if (!hasPermission(context)) return
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        try {
+            ensureChannels(context)
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            val id = EQ_ID_BASE + (hit.event.id.hashCode() and 0x3FF)
+            manager.notify(id, buildEarthquakeNotification(context, cityName, cityId, hit))
+        } catch (_: Exception) {
+        }
+    }
+
+    /** 天气闹钟弹出静音高优先级通知；语音由调用方播放。 */
+    fun notifyWeatherAlarm(context: Context, data: WeatherData?, text: String) {
+        if (!hasPermission(context)) return
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        try {
+            ensureChannels(context)
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            manager.notify(ALARM_ID, buildWeatherAlarmNotification(context, data, text))
+        } catch (_: Exception) {
+        }
+    }
+
     private fun alertKey(alert: AlertItem): String =
         "${alert.title}|${alert.level}|${alert.pubTime}"
 
@@ -194,7 +327,7 @@ object NotificationHelper {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra(MainActivity.EXTRA_CITY_ID, cityId)
+            if (cityId.isNotBlank()) putExtra(MainActivity.EXTRA_CITY_ID, cityId)
         }
         return PendingIntent.getActivity(
             context,
@@ -208,13 +341,16 @@ object NotificationHelper {
         context: Context,
         data: WeatherData,
         alert: AlertItem
-    ): android.app.Notification {
+    ): Notification {
+        val numeric = alert.title.contains("数值参考")
         val title = buildString {
             append("⚠️ ")
             append(data.city.name)
             append(" ")
             append(alert.title)
-            if (alert.level.isNotBlank()) append("（${alert.level}预警）")
+            if (!numeric && alert.level.isNotBlank() && !alert.title.contains("预警")) {
+                append("（${alert.level}预警）")
+            }
         }
         val detail = alert.detail.ifBlank { "请关注当地气象台发布的最新预警信息，注意出行安全。" }
         val requestCode = 5000 + (alertKey(alert).hashCode() and 0x3FF)
@@ -234,7 +370,7 @@ object NotificationHelper {
         context: Context,
         data: WeatherData,
         desc: String
-    ): android.app.Notification {
+    ): Notification {
         val isSnow = desc.contains("雪") && !desc.contains("雨")
         val title = if (isSnow) "❄️ ${data.city.name} 降雪提醒" else "☔ ${data.city.name} 降雨提醒"
         return NotificationCompat.Builder(context, CHANNEL_RAIN)
@@ -252,6 +388,71 @@ object NotificationHelper {
                     RAIN_REQUEST_BASE + (data.city.id.hashCode() and 0x3FF)
                 )
             )
+            .build()
+    }
+
+    private fun buildChangeNotification(
+        context: Context,
+        data: WeatherData,
+        desc: String
+    ): Notification {
+        return NotificationCompat.Builder(context, CHANNEL_CHANGE)
+            .setSmallIcon(R.drawable.ic_stat_weather)
+            .setContentTitle("🌡️ ${data.city.name} 天气突变提醒")
+            .setContentText(desc)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(desc))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(
+                contentIntent(
+                    context,
+                    data.city.id,
+                    CHANGE_REQUEST_BASE + (data.city.id.hashCode() and 0x3FF)
+                )
+            )
+            .build()
+    }
+
+    private fun buildEarthquakeNotification(
+        context: Context,
+        cityName: String,
+        cityId: String,
+        hit: QuakeHit
+    ): Notification {
+        val desc = EarthquakeApi.formatText(cityName, hit)
+        val dist = hit.distanceKm.roundToInt()
+        val mag = String.format(java.util.Locale.CHINA, "%.1f", hit.event.magnitude)
+        return NotificationCompat.Builder(context, CHANNEL_EARTHQUAKE)
+            .setSmallIcon(R.drawable.ic_stat_weather)
+            .setContentTitle("🌐 地震速报（信息参考）· M$mag · 距${cityName}约 ${dist}km")
+            .setContentText(desc)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(desc))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setAutoCancel(true)
+            .setContentIntent(
+                contentIntent(context, cityId, EQ_REQUEST_BASE + (hit.event.id.hashCode() and 0x3FF))
+            )
+            .build()
+    }
+
+    private fun buildWeatherAlarmNotification(
+        context: Context,
+        data: WeatherData?,
+        text: String
+    ): Notification {
+        val cityId = data?.city?.id.orEmpty()
+        val cityName = data?.city?.name ?: "晴屿天气"
+        return NotificationCompat.Builder(context, CHANNEL_ALARM)
+            .setSmallIcon(R.drawable.ic_stat_weather)
+            .setContentTitle("⏰ 天气闹钟 · $cityName")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent(context, cityId, ALARM_REQUEST))
             .build()
     }
 }

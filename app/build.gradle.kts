@@ -12,8 +12,8 @@ android {
         applicationId = "com.qingyu.weather"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.7.0"
+        versionCode = 15
+        versionName = "1.8.0"
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -67,6 +67,8 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
+    // 农历计算（MIT License，纯 Java 约 220 KB，不增加字体/资源体积）
+    implementation("cn.6tail:lunar:1.7.9")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

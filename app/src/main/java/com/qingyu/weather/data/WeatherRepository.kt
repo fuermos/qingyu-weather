@@ -147,6 +147,128 @@ class WeatherRepository(context: Context) {
         settings.edit().putBoolean(KEY_NOTIFY_RAIN, enabled).apply()
     }
 
+    /** 一天中天气突变提醒开关。 */
+    fun getNotifyChangeEnabled(): Boolean =
+        settings.getBoolean(KEY_NOTIFY_CHANGE, legacyNotifyEnabled())
+
+    fun setNotifyChangeEnabled(enabled: Boolean) {
+        settings.edit().putBoolean(KEY_NOTIFY_CHANGE, enabled).apply()
+    }
+
+    /** 极端天气预警最低等级：blue / yellow / orange / red，默认橙色。 */
+    fun getAlertMinLevel(): String =
+        AlertPolicy.normalizeLevel(settings.getString(KEY_ALERT_MIN_LEVEL, "orange"))
+
+    fun setAlertMinLevel(level: String) {
+        settings.edit().putString(KEY_ALERT_MIN_LEVEL, AlertPolicy.normalizeLevel(level)).apply()
+    }
+
+    /** 选中的极端天气类型；空集合表示全部类型。 */
+    fun getAlertTypes(): Set<String> {
+        val raw = settings.getString(KEY_ALERT_TYPES, "") ?: ""
+        return raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+
+    fun setAlertTypes(types: Set<String>) {
+        settings.edit().putString(KEY_ALERT_TYPES, types.sorted().joinToString(",")).apply()
+    }
+
+    /** Open-Meteo 未来 3 小时降水概率提醒阈值（40–90，步进 10）。 */
+    fun getRainProbThreshold(): Int =
+        settings.getInt(KEY_RAIN_PROB_THRESHOLD, 60).coerceIn(40, 90)
+
+    fun setRainProbThreshold(value: Int) {
+        settings.edit().putInt(KEY_RAIN_PROB_THRESHOLD, value.coerceIn(40, 90)).apply()
+    }
+
+    fun getChangeTempThreshold(): Int =
+        settings.getInt(KEY_CHANGE_TEMP_THRESHOLD, WeatherChangeAdvisor.DEFAULT_TEMP_DELTA)
+            .coerceIn(4, 10)
+
+    fun setChangeTempThreshold(value: Int) {
+        settings.edit().putInt(KEY_CHANGE_TEMP_THRESHOLD, value.coerceIn(4, 10)).apply()
+    }
+
+    fun getChangePrecipThreshold(): Int =
+        settings.getInt(KEY_CHANGE_PRECIP_THRESHOLD, WeatherChangeAdvisor.DEFAULT_PRECIP_JUMP)
+            .coerceIn(30, 60)
+
+    fun setChangePrecipThreshold(value: Int) {
+        settings.edit().putInt(KEY_CHANGE_PRECIP_THRESHOLD, value.coerceIn(30, 60)).apply()
+    }
+
+    /** 极端预警、地震速报的语音播报总开关（天气闹钟始终语音）。 */
+    fun getVoiceAlertsEnabled(): Boolean = settings.getBoolean(KEY_VOICE_ALERTS, true)
+
+    fun setVoiceAlertsEnabled(enabled: Boolean) {
+        settings.edit().putBoolean(KEY_VOICE_ALERTS, enabled).apply()
+    }
+
+    /** 语音引擎：system 或 edge。 */
+    fun getTtsEngine(): String = settings.getString(KEY_TTS_ENGINE, "system") ?: "system"
+
+    fun setTtsEngine(engine: String) {
+        settings.edit().putString(KEY_TTS_ENGINE, if (engine == "edge") "edge" else "system").apply()
+    }
+
+    fun getTtsVoice(): String =
+        settings.getString(KEY_TTS_VOICE, "zh-CN-XiaoxiaoNeural") ?: "zh-CN-XiaoxiaoNeural"
+
+    fun setTtsVoice(voice: String) {
+        settings.edit().putString(KEY_TTS_VOICE, voice).apply()
+    }
+
+    // ---------- Weather alarm ----------
+
+    fun getAlarmEnabled(): Boolean = settings.getBoolean(KEY_ALARM_ENABLED, false)
+
+    fun setAlarmEnabled(enabled: Boolean) {
+        settings.edit().putBoolean(KEY_ALARM_ENABLED, enabled).apply()
+    }
+
+    fun getAlarmHour(): Int = settings.getInt(KEY_ALARM_HOUR, 7).coerceIn(0, 23)
+
+    fun getAlarmMinute(): Int = settings.getInt(KEY_ALARM_MINUTE, 0).coerceIn(0, 59)
+
+    fun setAlarmTime(hour: Int, minute: Int) {
+        settings.edit()
+            .putInt(KEY_ALARM_HOUR, hour.coerceIn(0, 23))
+            .putInt(KEY_ALARM_MINUTE, minute.coerceIn(0, 59))
+            .apply()
+    }
+
+    /** 重复模式：daily / weekdays / weekend。 */
+    fun getAlarmRepeat(): String =
+        settings.getString(KEY_ALARM_REPEAT, "daily")?.takeIf {
+            it == "daily" || it == "weekdays" || it == "weekend"
+        } ?: "daily"
+
+    fun setAlarmRepeat(repeat: String) {
+        settings.edit().putString(KEY_ALARM_REPEAT, repeat).apply()
+    }
+
+    // ---------- Earthquake (USGS, default off) ----------
+
+    fun getEarthquakeEnabled(): Boolean = settings.getBoolean(KEY_EQ_ENABLED, false)
+
+    fun setEarthquakeEnabled(enabled: Boolean) {
+        settings.edit().putBoolean(KEY_EQ_ENABLED, enabled).apply()
+    }
+
+    fun getEarthquakeMinMagnitude(): Float =
+        settings.getFloat(KEY_EQ_MIN_MAG, 5.0f).coerceIn(4.0f, 7.0f)
+
+    fun setEarthquakeMinMagnitude(value: Float) {
+        settings.edit().putFloat(KEY_EQ_MIN_MAG, value.coerceIn(4.0f, 7.0f)).apply()
+    }
+
+    fun getEarthquakeMaxDistanceKm(): Int =
+        settings.getInt(KEY_EQ_MAX_DIST, 500).coerceIn(100, 1000)
+
+    fun setEarthquakeMaxDistanceKm(value: Int) {
+        settings.edit().putInt(KEY_EQ_MAX_DIST, value.coerceIn(100, 1000)).apply()
+    }
+
     private fun legacyNotifyEnabled(): Boolean = settings.getBoolean(KEY_NOTIFY_ENABLED, true)
 
     /** 应用内字体大小档位 id，见 AppFontSize。 */
@@ -214,6 +336,22 @@ class WeatherRepository(context: Context) {
         private const val KEY_NOTIFY_ENABLED = "notify_enabled"
         private const val KEY_NOTIFY_ALERTS = "notify_alerts_enabled"
         private const val KEY_NOTIFY_RAIN = "notify_rain_enabled"
+        private const val KEY_NOTIFY_CHANGE = "notify_change_enabled"
+        private const val KEY_ALERT_MIN_LEVEL = "alert_min_level"
+        private const val KEY_ALERT_TYPES = "alert_types"
+        private const val KEY_RAIN_PROB_THRESHOLD = "rain_prob_threshold"
+        private const val KEY_CHANGE_TEMP_THRESHOLD = "change_temp_threshold"
+        private const val KEY_CHANGE_PRECIP_THRESHOLD = "change_precip_threshold"
+        private const val KEY_VOICE_ALERTS = "voice_alerts_enabled"
+        private const val KEY_TTS_ENGINE = "tts_engine"
+        private const val KEY_TTS_VOICE = "tts_voice"
+        private const val KEY_ALARM_ENABLED = "alarm_enabled"
+        private const val KEY_ALARM_HOUR = "alarm_hour"
+        private const val KEY_ALARM_MINUTE = "alarm_minute"
+        private const val KEY_ALARM_REPEAT = "alarm_repeat"
+        private const val KEY_EQ_ENABLED = "earthquake_enabled"
+        private const val KEY_EQ_MIN_MAG = "earthquake_min_mag"
+        private const val KEY_EQ_MAX_DIST = "earthquake_max_distance_km"
         private const val KEY_APP_FONT_SIZE = "app_font_size"
         private const val KEY_WIDGET_FONT_SIZE = "widget_font_size"
         const val STYLE_DARK = "dark"

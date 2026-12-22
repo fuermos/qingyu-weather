@@ -503,7 +503,6 @@ fun SettingsScreen(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
         )
 
-        val anyNotifyEnabled = state.notifyAlertsEnabled || state.notifyRainEnabled
         val requestNotificationPermissionIfNeeded = {
             if (!hasNotificationPermission &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -517,59 +516,12 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(10.dp))
-        SectionLabel("通知提醒")
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                NotificationSwitchRow(
-                    title = "气象预警",
-                    subtitle = "暴雨、暴雪、大风等预警，同一条不重复提醒（小米源提供）",
-                    checked = state.notifyAlertsEnabled,
-                    onCheckedChange = { checked ->
-                        vm.setNotifyAlertsEnabled(checked)
-                        if (checked) requestNotificationPermissionIfNeeded()
-                    }
-                )
-                Spacer(Modifier.height(12.dp))
-                NotificationSwitchRow(
-                    title = "降雨 / 降雪提醒",
-                    subtitle = "Open-Meteo 未来 3 小时降水概率 ≥60% 时提醒；小米源按分钟级降水",
-                    checked = state.notifyRainEnabled,
-                    onCheckedChange = { checked ->
-                        vm.setNotifyRainEnabled(checked)
-                        if (checked) requestNotificationPermissionIfNeeded()
-                    }
-                )
-                if (anyNotifyEnabled &&
-                    !hasNotificationPermission &&
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                ) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "通知权限尚未开启，系统不会展示提醒。",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Button(
-                        onClick = { requestNotificationPermissionIfNeeded() },
-                        shape = RoundedCornerShape(14.dp)
-                    ) { Text("授予通知权限") }
-                }
-                if (anyNotifyEnabled && hasNotificationPermission) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "两个开关互相独立。降雨提醒按城市单独冷却：同一城市同一事件 3 小时内不重复，不同事件至少间隔 30 分钟；Open-Meteo 概率型提醒在设备本地时间 22:00–08:00 不推送；预警照常推送。后台刷新间隔会影响提醒及时性。",
-                        fontSize = 11.5.sp,
-                        lineHeight = 17.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
+        ReminderSettingsSection(
+            state = state,
+            vm = vm,
+            hasNotificationPermission = hasNotificationPermission,
+            requestNotificationPermissionIfNeeded = requestNotificationPermissionIfNeeded
+        )
 
         Spacer(Modifier.height(18.dp))
         SectionLabel("桌面小组件")
@@ -726,7 +678,7 @@ private fun NotificationSwitchRow(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+fun SectionLabel(text: String) {
     Text(
         text = text,
         fontSize = 13.sp,

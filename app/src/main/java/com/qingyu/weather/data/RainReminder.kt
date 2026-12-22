@@ -24,8 +24,12 @@ object RainReminderCooldown {
 object RainReminderAdvisor {
     const val PROBABILITY_THRESHOLD = 60
 
-    fun findUpcoming(data: WeatherData): RainProbabilityReminder? {
+    fun findUpcoming(
+        data: WeatherData,
+        threshold: Int = PROBABILITY_THRESHOLD
+    ): RainProbabilityReminder? {
         if (data.minutely != null) return null
+        val minProb = threshold.coerceIn(1, 100)
         val currentCode = data.current.code
         if (WeatherCodes.isRainy(currentCode) || WeatherCodes.isSnowy(currentCode) ||
             WeatherCodes.isThunder(currentCode)
@@ -34,7 +38,7 @@ object RainReminderAdvisor {
         // hourly[0] 是当前小时；只检查接下来 3 个整点。
         val upcoming = data.hourly.drop(1).take(3)
         if (upcoming.isEmpty()) return null
-        val hit = upcoming.firstOrNull { (it.precipProb ?: 0) >= PROBABILITY_THRESHOLD } ?: return null
+        val hit = upcoming.firstOrNull { (it.precipProb ?: 0) >= minProb } ?: return null
         val probability = hit.precipProb ?: return null
         val snow = WeatherCodes.isSnowy(hit.code)
         val type = if (snow) "降雪" else "降雨"
