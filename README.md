@@ -4,10 +4,12 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.10.1`（全平台统一版本，Android versionCode = 11001；版本号唯一来源为根目录 [`VERSION`](VERSION)）
+- 当前版本：`v1.10.2`（全平台统一版本，Android versionCode = 11002；版本号唯一来源为根目录 [`VERSION`](VERSION)）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
+
+> v1.10.2：Windows 桌面组件城市切换改为**下拉菜单**——点击左上角城市名不再循环切换，而是弹出城市列表（当前城市带勾选），同时集成「自动定位」「启动时自动定位」与「添加城市…」。定位改为**系统定位（Wi‑Fi/GPS）优先，不可用时回退国内 IP 库**（太平洋电脑网 / vore.top / ipwho.is），提高深圳等城市识别准确度。**城市搜索支持全国所有城市、县级市与区县**（如「宁乡」）：Windows 与 Android Open‑Meteo 模式统一改用 Photon（OpenStreetMap）搜索并按城市/区县精确排序，Open‑Meteo Geocoding 仅作兜底；手动选城后关闭启动自动定位，不再覆盖用户选择。
 
 > v1.10.1：Windows 桌面组件新增 **IP 自动定位**——启动时默认通过 `ipwho.is` 中文接口获取当前城市并自动切换（仅城市级、无需 Key、不读取系统定位权限）；右键菜单「切换城市」新增「自动定位（IP）」与「启动时自动定位（IP）」开关，定位失败保留当前城市。
 
@@ -73,7 +75,7 @@
 | 平台 | Release 资产 | 说明 |
 | --- | --- | --- |
 | Android 8.0+ | `qingyu-weather-v<VERSION>.apk` | 主应用，应用内检查更新读取最新 Release 的 APK |
-| Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe` | 单文件 exe，启动时 IP 自动定位，托盘「检查更新」自动替换升级 |
+| Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe` | 单文件 exe，启动时系统定位优先（不可用回退 IP），托盘「检查更新」自动替换升级 |
 | Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip` | GNOME 扩展 + 内置字体 + `install.sh` / `upgrade.sh` |
 | macOS 12+ | `qingyu-weather-desktop-macos-v<VERSION>.zip` | 由 GitHub Actions macOS 运行器编译并上传到同一 Release |
 
@@ -125,7 +127,7 @@
 - **默认数据源：Open-Meteo**（`open_meteo`）：无需 API Key，非商业使用免费，天气数据采用 CC BY 4.0 许可并保留 Open-Meteo 署名；提供实况、逐小时、15 日预报、日出日落、风力/湿度/气压/能见度/紫外线与空气质量（US AQI 参考值）。不提供中国气象预警与分钟级降水。
 - **可选数据源：小米天气**（`xiaomi`）：国内聚合源，含气象预警、分钟级降水与国内 AQI；但接口并非官方开放 API，仅供个人学习与自用，请勿商用。
 - **切换方式**：设置 → 天气数据源，选择后当前城市、后台任务与桌面组件会改用新数据源并自动刷新；首页底部会显示当前数据来源与许可说明。
-- **城市搜索与定位**：Open-Meteo 模式使用 Open-Meteo Geocoding 与系统 Geocoder（定位失败时回退为“当前位置”并按经纬度获取天气）；小米天气模式使用其城市搜索与经纬度反查。
+- **城市搜索与定位**：Open-Meteo 模式的城市搜索优先使用 Photon（`photon.komoot.io`，数据 © OpenStreetMap contributors，ODbL），支持全国城市、县级市与区县并按 city/county/district 精确排序，Open-Meteo Geocoding 仅作兜底；定位使用系统 GPS / 网络定位 + 系统 Geocoder（失败时回退为“当前位置”并按经纬度获取天气）；小米天气模式使用其城市搜索与经纬度反查。
 
 ### 三档提醒、语音播报与地震速报（v1.8.0）
 
@@ -166,10 +168,10 @@
 
 | 项目 | 说明 |
 | --- | --- |
-| 默认数据源 | Open-Meteo 开放天气接口：`api.open-meteo.com`、`air-quality-api.open-meteo.com`、`geocoding-api.open-meteo.com`；非商业使用免费、无需 Key，需保留 Open-Meteo 署名（CC BY 4.0） |
+| 默认数据源 | Open-Meteo 开放天气接口：`api.open-meteo.com`、`air-quality-api.open-meteo.com`；非商业使用免费、无需 Key，需保留 Open-Meteo 署名（CC BY 4.0）。城市搜索优先 Photon / OpenStreetMap（`photon.komoot.io`，ODbL），Open-Meteo Geocoding（`geocoding-api.open-meteo.com`）仅作兜底 |
 | 可选数据源 | 小米天气接口 `weatherapi.market.xiaomi.com/wtr-v3/`，聚合北京市气象局、彩云天气、中国环境监测总站（CNEMC）；非官方开放 API，仅个人学习自用 |
 | 天气内容 | 实况、15 日预报、24 小时逐小时（Open-Meteo 含降水概率）、空气质量（Open-Meteo 为 US AQI 参考值）、日出日落、风力/湿度/气压/能见度/紫外线；小米天气源额外提供国内 AQI、分钟级降水与气象预警 |
-| 城市与定位 | Open-Meteo Geocoding 或小米城市搜索；定位使用系统原生 LocationManager + Geocoder（不依赖 Google 服务） |
+| 城市与定位 | 城市搜索：Photon（OpenStreetMap）优先，Open-Meteo Geocoding 或小米城市搜索兜底；Android 定位使用系统原生 LocationManager + Geocoder（不依赖 Google 服务） |
 | 生活指数 / 散步建议 | 根据实况与预报本地计算，不依赖第三方生活指数接口；散步建议时段在本地按逐小时天气、气温、风力、降水概率、AQI 与日出日落筛选 |
 | 地震速报 | 美国地质调查局 USGS 公开 Earthquake GeoJSON：`earthquake.usgs.gov`；仅在用户手动开启后每 15 分钟请求一次，默认关闭；不是官方预警，仅供参考 |
 | 语音合成 | 默认使用设备本地系统 TTS；可选 Edge TTS 在线接口 `speech.platform.bing.com`（非官方接口，可能限流/变更），开启后播报文本会发送到微软服务；不打包任何语音模型 |
@@ -247,7 +249,7 @@ sdk.dir=/path/to/android-sdk
 - Wrapper 默认从腾讯云镜像下载 Gradle 8.14.3；如网络环境不同，可改 `gradle/wrapper/gradle-wrapper.properties`。
 - `settings.gradle.kts` 配置了阿里云 Maven 镜像 + google()/mavenCentral()，国内网络可直接解析依赖。
 - 构建系统为 Windows 且挂载了慢速网络盘时，可加 `--no-watch-fs` 关闭 Gradle 文件系统监听。
-- 发版前更新根目录 `VERSION`（如 `1.10.1`），Android `versionName/versionCode`、Windows exe 版本、Ubuntu/macOS 包名都会自动同步。
+- 发版前更新根目录 `VERSION`（如 `1.10.2`），Android `versionName/versionCode`、Windows exe 版本、Ubuntu/macOS 包名都会自动同步。
 - 统一 Release 资产命名：`qingyu-weather-v<VERSION>.apk`、`qingyu-weather-desktop-win-x64-v<VERSION>.exe`、`qingyu-weather-desktop-ubuntu-v<VERSION>.zip`、`qingyu-weather-desktop-macos-v<VERSION>.zip`。
 - 说明：为保证字体授权链路清晰，三款开源字体直接内置官方原版文件（未做裁剪或改名），因此 APK 体积会比 v1.2.0 大约增加 15 MB。
 

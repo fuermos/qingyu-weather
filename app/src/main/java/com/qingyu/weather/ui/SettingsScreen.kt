@@ -633,7 +633,7 @@ fun SettingsScreen(
                 Text(
                     when (state.dataSource) {
                         WeatherSource.OPEN_METEO ->
-                            "Open-Meteo 开放天气接口（api.open-meteo.com / air-quality-api.open-meteo.com / geocoding-api.open-meteo.com），天气数据来自 ECMWF、GFS、ICON 等数值预报模式，空气质量为 US AQI 参考值。非商业使用免费、无需 API Key，按 CC BY 4.0 许可需保留 Open-Meteo 署名；商业使用需另行取得授权。本应用与 Open-Meteo 无关联。"
+                            "Open-Meteo 开放天气接口（api.open-meteo.com / air-quality-api.open-meteo.com），天气数据来自 ECMWF、GFS、ICON 等数值预报模式，空气质量为 US AQI 参考值。非商业使用免费、无需 API Key，按 CC BY 4.0 许可需保留 Open-Meteo 署名；商业使用需另行取得授权。城市搜索优先使用 Photon（photon.komoot.io，数据 © OpenStreetMap contributors，ODbL 许可），支持全国城市、县级市与区县，Open-Meteo Geocoding 仅作兜底。本应用与上述服务无关联。"
                         WeatherSource.XIAOMI ->
                             "小米天气接口（weatherapi.market.xiaomi.com），聚合北京市气象局、彩云天气与中国环境监测总站数据。实况、15 日预报、逐小时预报、空气质量、分钟级降水与气象预警均来自该源。本应用与上述机构无关联，接口并非官方开放 API，仅供个人学习与自用，请勿用于商业用途。"
                     },

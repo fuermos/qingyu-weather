@@ -28,6 +28,7 @@ import kotlin.math.roundToInt
  */
 object OpenMeteoWeatherApi {
     private const val GEO_BASE = "https://geocoding-api.open-meteo.com/v1/"
+    private const val PHOTON_SEARCH = "https://photon.komoot.io/api/"
     private const val FORECAST_BASE = "https://api.open-meteo.com/v1/forecast"
     private const val AIR_BASE = "https://air-quality-api.open-meteo.com/v1/air-quality"
     private const val CHINA_TIMEZONE = "Asia/Shanghai"
@@ -47,6 +48,65 @@ object OpenMeteoWeatherApi {
     suspend fun searchCity(query: String): List<City> = withContext(Dispatchers.IO) {
         val q = query.trim()
         if (q.isEmpty()) return@withContext emptyList()
+        // Photon 基于 OpenStreetMap，支持中国县级市 / 区县（如宁乡市）及中文拼音；
+        // Open-Meteo Geocoding 在中文区县覆盖和重名排序上不可靠，仅作兜底。
+        val photon = searchCityPhoton(q)
+        if (photon.isNotEmpty()) return@withContext photon
+        searchCityOpenMeteo(q)
+    }
+
+    private fun searchCityPhoton(q: String): List<City> {
+        val url = PHOTON_SEARCH.toHttpUrl().newBuilder()
+            .addQueryParameter("q", q)
+            .addQueryParameter("limit", "15")
+            .addQueryParameter("osm_tag", "place")
+            .build()
+        val root = try {
+            JSONObject(get(url.toString()))
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        val arr = root.optJSONArray("features") ?: return emptyList()
+        val ranked = ArrayList<RankedCity>()
+        val seen = HashSet<String>()
+        for (i in 0 until arr.length()) {
+            val f = arr.optJSONObject(i) ?: continue
+            val props = f.optJSONObject("properties") ?: continue
+            val geom = f.optJSONObject("geometry") ?: continue
+            val coords = geom.optJSONArray("coordinates") ?: continue
+            val lon = coords.optDoubleOrNull(0) ?: continue
+            val lat = coords.optDoubleOrNull(1) ?: continue
+            val rawName = props.optString("name").trim()
+            if (rawName.isEmpty()) continue
+            val osmValue = props.optString("osm_value", "").lowercase(Locale.US)
+            val score = photonPlaceScore(rawName, q, osmValue, i)
+            if (score < 0) continue
+            val name = cleanCityName(rawName)
+            val state = props.optString("state", "")
+            val country = props.optString("country", "")
+            val affiliation = listOf(state, country)
+                .filter { it.isNotBlank() }
+                .distinct()
+                .joinToString(" · ")
+            val key = coordKey(lat, lon)
+            if (!seen.add(key)) continue
+            val city = City(
+                id = key,
+                name = name,
+                affiliation = affiliation,
+                lat = lat,
+                lon = lon,
+                locationKey = key
+            )
+            ranked.add(RankedCity(city, score, i))
+        }
+        return ranked
+            .sortedWith(compareByDescending<RankedCity> { it.score }.thenBy { it.order })
+            .take(12)
+            .map { it.city }
+    }
+
+    private fun searchCityOpenMeteo(q: String): List<City> {
         val terms = LinkedHashSet<String>()
         terms.add(q)
         if (q.length <= 4 && q.none { it in "市县区州盟" }) terms.add(q + "市")
@@ -70,7 +130,7 @@ object OpenMeteoWeatherApi {
                 val o = arr.optJSONObject(i) ?: continue
                 val lat = o.optDoubleOrNull("latitude") ?: continue
                 val lon = o.optDoubleOrNull("longitude") ?: continue
-                val name = o.optString("name").ifBlank { q }
+                val name = cleanCityName(o.optString("name").ifBlank { q })
                 val admin1 = o.optString("admin1", "")
                 val country = o.optString("country", "")
                 val affiliation = listOf(admin1, country)
@@ -91,7 +151,37 @@ object OpenMeteoWeatherApi {
                 if (old == null || pop > old.second) byId[key] = city to pop
             }
         }
-        byId.values.sortedByDescending { it.second }.take(12).map { it.first }
+        return byId.values.sortedByDescending { it.second }.take(12).map { it.first }
+    }
+
+    private fun photonPlaceScore(rawName: String, query: String, osmValue: String, index: Int): Double {
+        var baseScore = when (osmValue) {
+            "city" -> 90.0
+            "county" -> 80.0
+            "district" -> 70.0
+            "town" -> 55.0
+            "village" -> 35.0
+            "suburb", "quarter", "neighbourhood", "locality" -> 25.0
+            "hamlet" -> 20.0
+            "province", "state", "region", "country", "continent",
+            "island", "islet", "archipelago", "sea", "ocean" -> return -1.0
+            else -> 15.0
+        }
+        val q = query.trim()
+        val n = rawName.trim()
+        baseScore += when {
+            n == q -> 40.0
+            n == q + "市" || n == q + "区" -> 35.0
+            n.startsWith(q) -> 10.0
+            else -> 0.0
+        }
+        baseScore += maxOf(0, 15 - index) * 0.1
+        return baseScore
+    }
+
+    private fun cleanCityName(raw: String): String {
+        val name = raw.trim()
+        return if (name.length > 1 && name.endsWith("市")) name.dropLast(1) else name
     }
 
     suspend fun geoCity(context: Context, lat: Double, lon: Double): City? = withContext(Dispatchers.IO) {
@@ -427,6 +517,8 @@ object OpenMeteoWeatherApi {
             }
         }
     }
+
+    private data class RankedCity(val city: City, val score: Double, val order: Int)
 
     private fun coordKey(lat: Double, lon: Double): String =
         "om:" + String.format(Locale.US, "%.4f,%.4f", lat, lon)

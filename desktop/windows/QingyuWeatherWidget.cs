@@ -16,6 +16,10 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 using Microsoft.VisualBasic;
+#if SYSTEM_LOCATION
+using Windows.Devices.Geolocation;
+using Windows.Foundation;
+#endif
 
 namespace QingyuWeatherDesktop
 {
@@ -653,7 +657,7 @@ namespace QingyuWeatherDesktop
             ApplyZOrder();
             UpdateLayered();
             RefreshWeather(false);
-            if (config.autoLocate) LocateByIp(false);
+            if (config.autoLocate) LocateCurrentCity(false);
         }
 
         // ---------------- config / cache ----------------
@@ -869,29 +873,7 @@ namespace QingyuWeatherDesktop
                 menu.Items.Add("显示组件", null, delegate { ShowWidget(); });
 
             ToolStripMenuItem cityMenu = new ToolStripMenuItem("切换城市");
-            ToolStripMenuItem locateItem = new ToolStripMenuItem(locating ? "正在通过 IP 定位…" : "自动定位（IP）");
-            locateItem.Enabled = !locating;
-            locateItem.Click += delegate { LocateByIp(true); };
-            cityMenu.DropDownItems.Add(locateItem);
-            ToolStripMenuItem autoLocateItem = new ToolStripMenuItem("启动时自动定位（IP）");
-            autoLocateItem.Checked = config.autoLocate;
-            autoLocateItem.Click += delegate
-            {
-                config.autoLocate = !config.autoLocate;
-                SaveConfig();
-            };
-            cityMenu.DropDownItems.Add(autoLocateItem);
-            cityMenu.DropDownItems.Add(new ToolStripSeparator());
-            for (int i = 0; i < config.cities.Count; i++)
-            {
-                int idx = i;
-                ToolStripMenuItem item = new ToolStripMenuItem(config.cities[i].name);
-                item.Checked = idx == config.cityIndex;
-                item.Click += delegate { SwitchCity(idx); };
-                cityMenu.DropDownItems.Add(item);
-            }
-            cityMenu.DropDownItems.Add(new ToolStripSeparator());
-            cityMenu.DropDownItems.Add("添加城市…", null, delegate { AddCityDialog(); });
+            PopulateCityMenu(cityMenu.DropDownItems);
             menu.Items.Add(cityMenu);
 
             ToolStripMenuItem skinMenu = new ToolStripMenuItem("主题皮肤");
@@ -979,7 +961,8 @@ namespace QingyuWeatherDesktop
                     "晴屿天气桌面组件（MIT License）\n\n" +
                     "天气数据：Open-Meteo（CC BY 4.0，非商业使用免费）\n" +
                     "空气质量：Open-Meteo Air Quality（US AQI 参考值）\n" +
-                    "IP 定位：ipwho.is（仅启动或手动点击时请求，定位精度到城市级）\n" +
+                    "IP 定位兜底：太平洋电脑网 IP 库 / vore.top / ipwho.is（仅系统定位不可用时使用，城市级精度）\n" +
+                    "城市搜索与逆地理编码：Photon / OpenStreetMap（© OpenStreetMap contributors，ODbL）\n" +
                     "内置字体：思源黑体 Noto Sans SC、霞鹜文楷 LXGW WenKai（均为 SIL OFL 1.1）\n\n" +
                     "数据与预报仅供参考，请以当地气象台发布为准。\n" +
                     "许可全文随程序内嵌，也可在仓库 app/src/main/assets/licenses 查看。",
@@ -993,6 +976,45 @@ namespace QingyuWeatherDesktop
                 if (tray != null) tray.Visible = false;
                 Application.Exit();
             });
+        }
+
+        private void PopulateCityMenu(ToolStripItemCollection items)
+        {
+            ToolStripMenuItem locateItem = new ToolStripMenuItem(locating ? "正在定位…" : "自动定位当前位置");
+            locateItem.Enabled = !locating;
+            locateItem.Click += delegate { LocateCurrentCity(true); };
+            items.Add(locateItem);
+            ToolStripMenuItem autoLocateItem = new ToolStripMenuItem("启动时自动定位");
+            autoLocateItem.Checked = config.autoLocate;
+            autoLocateItem.Click += delegate
+            {
+                config.autoLocate = !config.autoLocate;
+                SaveConfig();
+            };
+            items.Add(autoLocateItem);
+            items.Add(new ToolStripSeparator());
+            for (int i = 0; i < config.cities.Count; i++)
+            {
+                int idx = i;
+                ToolStripMenuItem item = new ToolStripMenuItem(config.cities[i].name);
+                item.Checked = idx == config.cityIndex;
+                item.Click += delegate { SwitchCity(idx); };
+                items.Add(item);
+            }
+            items.Add(new ToolStripSeparator());
+            items.Add(new ToolStripMenuItem("添加城市…", null, delegate { AddCityDialog(); }));
+        }
+
+        private void ShowCityDropdown()
+        {
+            ContextMenuStrip popup = new ContextMenuStrip();
+            PopulateCityMenu(popup.Items);
+            popup.Closed += delegate { popup.Dispose(); ApplyZOrder(); };
+            float s = TotalScale;
+            Point origin = PointToScreen(new Point((int)(18 * s), (int)(44 * s)));
+            Rectangle wa = Screen.FromControl(this).WorkingArea;
+            int px = Math.Max(wa.Left + 4, Math.Min(origin.X, wa.Right - 180));
+            popup.Show(new Point(px, origin.Y), ToolStripDropDownDirection.BelowRight);
         }
 
         private void ApplySkin(int idx)
@@ -1014,7 +1036,7 @@ namespace QingyuWeatherDesktop
 
         // ---------------- actions ----------------
 
-        private void SwitchCity(int idx)
+        private void SwitchCity(int idx, bool manualSelection = true)
         {
             if (idx < 0 || idx >= config.cities.Count) return;
             requestSerial++;
@@ -1022,6 +1044,8 @@ namespace QingyuWeatherDesktop
             animTimer.Stop();
             errorMessage = null;
             config.cityIndex = idx;
+            // 用户手动选城后关闭启动自动定位，避免下次启动又被不准确的 IP 结果覆盖。
+            if (manualSelection) config.autoLocate = false;
             SaveConfig();
             snapshot = null;
             LoadCachedWeather();
@@ -1029,6 +1053,7 @@ namespace QingyuWeatherDesktop
             RefreshWeather(false);
         }
 
+        // 保留用于兼容旧快捷键调用；城市标题点击已改为下拉菜单。
         private void CycleCity()
         {
             if (config.cities.Count <= 1) return;
@@ -1037,7 +1062,7 @@ namespace QingyuWeatherDesktop
 
         private void AddCityDialog()
         {
-            string query = Interaction.InputBox("输入城市名（例如：长沙、北京、上海）：", "添加城市", "", -1, -1);
+            string query = Interaction.InputBox("输入城市 / 区县名（例如：宁乡、长沙、北京、上海）：", "添加城市（支持全国城市与区县）", "", -1, -1);
             if (query == null) return;
             query = query.Trim();
             if (query.Length == 0) return;
@@ -1046,24 +1071,18 @@ namespace QingyuWeatherDesktop
             {
                 try
                 {
-                    string url = "https://geocoding-api.open-meteo.com/v1/search?name=" +
-                        Uri.EscapeDataString(query) + "&count=1&language=zh&format=json";
-                    string json = DownloadString(url);
-                    Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
-                    object[] results = root != null && root.ContainsKey("results") ? root["results"] as object[] : null;
-                    if (results == null || results.Length == 0) throw new Exception("没有找到该城市，请换个名称试试");
-                    Dictionary<string, object> first = results[0] as Dictionary<string, object>;
-                    if (first == null) throw new Exception("城市数据格式异常");
-                    string name = first.ContainsKey("name") ? Convert.ToString(first["name"]) : query;
-                    double lat = Convert.ToDouble(first["latitude"], CultureInfo.InvariantCulture);
-                    double lon = Convert.ToDouble(first["longitude"], CultureInfo.InvariantCulture);
+                    string name;
+                    double lat, lon;
+                    if (!TrySearchCity(query, out name, out lat, out lon))
+                        throw new Exception("没有找到该城市，请换个名称试试（支持中文城市 / 区县名或拼音）");
                     SafeInvoke(delegate
                     {
                         if (serial != requestSerial) return;
                         int existing = -1;
                         for (int i = 0; i < config.cities.Count; i++)
                         {
-                            if (config.cities[i].name == name)
+                            CityConfig c = config.cities[i];
+                            if (c.name == name || (Math.Abs(c.lat - lat) < 0.25 && Math.Abs(c.lon - lon) < 0.25))
                             {
                                 existing = i;
                                 break;
@@ -1102,38 +1121,45 @@ namespace QingyuWeatherDesktop
             UpdateLayered();
         }
 
-        private void LocateByIp(bool userInitiated)
+        private void LocateCurrentCity(bool userInitiated)
         {
             if (locating) return;
             locating = true;
-            if (userInitiated) ShowToast("正在通过 IP 定位…", 5000);
+            if (userInitiated) ShowToast("正在定位…", 6000);
             ThreadPool.QueueUserWorkItem(delegate
             {
                 string name = "";
                 double lat = 0;
                 double lon = 0;
+                string source = "";
                 string error = null;
-                try
+                double slat, slon;
+                string systemError;
+                if (TryGetSystemLocation(out slat, out slon, out systemError))
                 {
-                    string json = DownloadString("https://ipwho.is/?lang=zh-CN");
-                    Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
-                    if (root == null) throw new Exception("定位数据格式异常");
-                    if (root.ContainsKey("success") && !Convert.ToBoolean(root["success"]))
-                        throw new Exception(root.ContainsKey("message") ? Convert.ToString(root["message"]) : "IP 定位服务返回失败");
-                    if (!root.ContainsKey("latitude") || !root.ContainsKey("longitude"))
-                        throw new Exception("未获取到经纬度");
-                    lat = Convert.ToDouble(root["latitude"], CultureInfo.InvariantCulture);
-                    lon = Convert.ToDouble(root["longitude"], CultureInfo.InvariantCulture);
-                    name = root.ContainsKey("city") ? Convert.ToString(root["city"]) : "";
-                    if (string.IsNullOrEmpty(name) && root.ContainsKey("region")) name = Convert.ToString(root["region"]);
-                    name = (name ?? "").Trim();
-                    if (name.Length == 0) name = "当前位置";
-                    if (name.EndsWith("市", StringComparison.Ordinal) && name.Length > 1)
-                        name = name.Substring(0, name.Length - 1);
-                    if (double.IsNaN(lat) || double.IsNaN(lon) || (lat == 0 && lon == 0))
-                        throw new Exception("经纬度数据无效");
+                    lat = slat;
+                    lon = slon;
+                    source = "系统定位";
+                    name = ReverseGeocodeCity(lat, lon);
+                    if (string.IsNullOrEmpty(name)) name = "当前位置";
                 }
-                catch (Exception ex) { error = ex.Message; }
+                else
+                {
+                    string ipName;
+                    double ilat, ilon;
+                    string ipError;
+                    if (TryLocateByIp(out ipName, out ilat, out ilon, out ipError))
+                    {
+                        name = ipName;
+                        lat = ilat;
+                        lon = ilon;
+                        source = "IP 定位";
+                    }
+                    else
+                    {
+                        error = string.IsNullOrEmpty(systemError) ? ipError : (string.IsNullOrEmpty(ipError) ? systemError : systemError + "；" + ipError);
+                    }
+                }
 
                 SafeInvoke(delegate
                 {
@@ -1141,7 +1167,7 @@ namespace QingyuWeatherDesktop
                     if (!string.IsNullOrEmpty(error))
                     {
                         if (userInitiated)
-                            MessageBox.Show("自动定位失败：" + error + "\n请检查网络，或在「切换城市」中手动添加城市。",
+                            MessageBox.Show("自动定位失败：" + error + "\n请检查网络；也可在 Windows 设置 → 隐私 → 位置中允许桌面应用访问位置，或手动选择城市。",
                                 "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
                     }
@@ -1159,7 +1185,7 @@ namespace QingyuWeatherDesktop
                     if (existing >= 0)
                     {
                         CityConfig found = config.cities[existing];
-                        if (found.name != name && name != "")
+                        if (found.name != name && name != "" && name != "当前位置")
                         {
                             found.name = name;
                             SaveConfig();
@@ -1167,7 +1193,7 @@ namespace QingyuWeatherDesktop
                         bool switched = false;
                         if (existing != config.cityIndex)
                         {
-                            SwitchCity(existing);
+                            SwitchCity(existing, false);
                             switched = true;
                         }
                         else if (!loading && snapshot == null)
@@ -1175,17 +1201,304 @@ namespace QingyuWeatherDesktop
                             LoadCachedWeather();
                             if (!loading) RefreshWeather(false);
                         }
-                        if (switched || userInitiated) ShowToast("已定位到 " + found.name, 2600);
+                        if (switched || userInitiated)
+                            ShowToast("已定位到 " + found.name + (userInitiated ? "（" + source + "）" : ""), 2800);
                     }
                     else
                     {
                         config.cities.Add(new CityConfig(name, lat, lon));
                         int idx = config.cities.Count - 1;
-                        SwitchCity(idx);
-                        ShowToast("已定位到 " + name, 2600);
+                        SwitchCity(idx, false);
+                        ShowToast("已定位到 " + name + (userInitiated ? "（" + source + "）" : ""), 2800);
                     }
                 });
             });
+        }
+
+        private bool TryGetSystemLocation(out double lat, out double lon, out string error)
+        {
+            lat = 0;
+            lon = 0;
+            error = null;
+#if SYSTEM_LOCATION
+            try
+            {
+                IAsyncOperation<GeolocationAccessStatus> req = Geolocator.RequestAccessAsync();
+                while (req.Status == AsyncStatus.Started) Thread.Sleep(100);
+                if (req.Status != AsyncStatus.Completed)
+                {
+                    error = "系统定位权限检查失败";
+                    return false;
+                }
+                if (req.GetResults() != GeolocationAccessStatus.Allowed)
+                {
+                    error = "系统定位未授权";
+                    return false;
+                }
+                Geolocator loc = new Geolocator();
+                try { loc.DesiredAccuracyInMeters = 3000; } catch { }
+                IAsyncOperation<Geoposition> op = loc.GetGeopositionAsync(TimeSpan.FromMinutes(2), TimeSpan.FromSeconds(12));
+                while (op.Status == AsyncStatus.Started) Thread.Sleep(100);
+                if (op.Status != AsyncStatus.Completed)
+                {
+                    error = "系统定位超时";
+                    return false;
+                }
+                Geoposition pos = op.GetResults();
+                lat = pos.Coordinate.Point.Position.Latitude;
+                lon = pos.Coordinate.Point.Position.Longitude;
+                if (double.IsNaN(lat) || double.IsNaN(lon) || (lat == 0 && lon == 0))
+                {
+                    error = "系统定位结果无效";
+                    return false;
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+#else
+            error = "当前构建未启用系统定位";
+            return false;
+#endif
+        }
+
+        private string ReverseGeocodeCity(double lat, double lon)
+        {
+            try
+            {
+                string url = "https://photon.komoot.io/reverse?lon=" +
+                    lon.ToString("0.######", CultureInfo.InvariantCulture) + "&lat=" +
+                    lat.ToString("0.######", CultureInfo.InvariantCulture) + "&limit=3";
+                string json = DownloadString(url);
+                Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
+                object[] features = root != null && root.ContainsKey("features") ? root["features"] as object[] : null;
+                if (features == null) return "";
+                for (int i = 0; i < features.Length; i++)
+                {
+                    Dictionary<string, object> f = features[i] as Dictionary<string, object>;
+                    Dictionary<string, object> props = f != null && f.ContainsKey("properties") ? f["properties"] as Dictionary<string, object> : null;
+                    if (props == null) continue;
+                    string name = CleanCityName(GetJsonString(props, "city"));
+                    if (name == "") name = CleanCityName(GetJsonString(props, "county"));
+                    if (name == "") name = CleanCityName(GetJsonString(props, "district"));
+                    if (name != "") return name;
+                }
+                return "";
+            }
+            catch { return ""; }
+        }
+
+        private bool TrySearchCity(string query, out string name, out double lat, out double lon)
+        {
+            name = "";
+            lat = 0;
+            lon = 0;
+            if (TrySearchCityPhoton(query, out name, out lat, out lon)) return true;
+            return TrySearchCityOpenMeteo(query, out name, out lat, out lon);
+        }
+
+        private bool TrySearchCityPhoton(string query, out string name, out double lat, out double lon)
+        {
+            name = "";
+            lat = 0;
+            lon = 0;
+            try
+            {
+                string url = "https://photon.komoot.io/api/?q=" + Uri.EscapeDataString(query) +
+                    "&limit=15&osm_tag=place";
+                string json = DownloadString(url);
+                Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
+                object[] features = root != null && root.ContainsKey("features") ? root["features"] as object[] : null;
+                if (features == null || features.Length == 0) return false;
+                double bestScore = -1;
+                for (int i = 0; i < features.Length; i++)
+                {
+                    Dictionary<string, object> f = features[i] as Dictionary<string, object>;
+                    if (f == null) continue;
+                    Dictionary<string, object> props = f.ContainsKey("properties") ? f["properties"] as Dictionary<string, object> : null;
+                    Dictionary<string, object> geom = f.ContainsKey("geometry") ? f["geometry"] as Dictionary<string, object> : null;
+                    if (props == null || geom == null) continue;
+                    string rawName = GetJsonString(props, "name");
+                    if (rawName == "") continue;
+                    string osmValue = GetJsonString(props, "osm_value").ToLowerInvariant();
+                    double score = PhotonPlaceScore(rawName, query, osmValue, i);
+                    if (score < 0) continue;
+                    object[] coords = geom.ContainsKey("coordinates") ? geom["coordinates"] as object[] : null;
+                    if (coords == null || coords.Length < 2) continue;
+                    double flon = Convert.ToDouble(coords[0], CultureInfo.InvariantCulture);
+                    double flat = Convert.ToDouble(coords[1], CultureInfo.InvariantCulture);
+                    if (double.IsNaN(flon) || double.IsNaN(flat)) continue;
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        name = CleanCityName(rawName);
+                        lat = flat;
+                        lon = flon;
+                    }
+                }
+                return bestScore >= 0 && name != "";
+            }
+            catch { return false; }
+        }
+
+        private static double PhotonPlaceScore(string rawName, string query, string osmValue, int index)
+        {
+            double baseScore;
+            switch (osmValue)
+            {
+                case "city": baseScore = 90; break;
+                case "county": baseScore = 80; break;
+                case "district": baseScore = 70; break;
+                case "town": baseScore = 55; break;
+                case "village": baseScore = 35; break;
+                case "suburb":
+                case "quarter":
+                case "neighbourhood":
+                case "locality": baseScore = 25; break;
+                case "hamlet": baseScore = 20; break;
+                case "province":
+                case "state":
+                case "region":
+                case "country":
+                case "continent":
+                case "island":
+                case "islet":
+                case "archipelago":
+                case "sea":
+                case "ocean": return -1;
+                default: baseScore = 15; break;
+            }
+            string q = (query ?? "").Trim();
+            string n = (rawName ?? "").Trim();
+            if (n == q) baseScore += 40;
+            else if (n == q + "市" || n == q + "区") baseScore += 35;
+            else if (n.StartsWith(q, StringComparison.Ordinal)) baseScore += 10;
+            baseScore += Math.Max(0, 15 - index) * 0.1;
+            return baseScore;
+        }
+
+        private bool TrySearchCityOpenMeteo(string query, out string name, out double lat, out double lon)
+        {
+            name = "";
+            lat = 0;
+            lon = 0;
+            try
+            {
+                string url = "https://geocoding-api.open-meteo.com/v1/search?name=" +
+                    Uri.EscapeDataString(query) + "&count=1&language=zh&format=json";
+                string json = DownloadString(url);
+                Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
+                object[] results = root != null && root.ContainsKey("results") ? root["results"] as object[] : null;
+                if (results == null || results.Length == 0) return false;
+                Dictionary<string, object> first = results[0] as Dictionary<string, object>;
+                if (first == null) return false;
+                name = CleanCityName(first.ContainsKey("name") ? Convert.ToString(first["name"]) : query);
+                lat = Convert.ToDouble(first["latitude"], CultureInfo.InvariantCulture);
+                lon = Convert.ToDouble(first["longitude"], CultureInfo.InvariantCulture);
+                return name != "";
+            }
+            catch { return false; }
+        }
+
+        private bool TryLocateByIp(out string name, out double lat, out double lon, out string error)
+        {
+            name = "";
+            lat = 0;
+            lon = 0;
+            error = null;
+            // 1) 国内 IP 库优先，通常比海外 IP 库更贴近国内城市
+            try
+            {
+                string json = DownloadString("https://whois.pconline.com.cn/ipJson.jsp?json=true", Encoding.GetEncoding("GB18030"));
+                Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
+                string city = CleanCityName(GetJsonString(root, "city"));
+                double gla, glo;
+                if (city != "" && TryGeocodeCity(city, out gla, out glo))
+                {
+                    name = city;
+                    lat = gla;
+                    lon = glo;
+                    return true;
+                }
+            }
+            catch { }
+            // 2) 备用中文 IP 库
+            try
+            {
+                string json = DownloadString("https://api.vore.top/api/IPdata");
+                Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
+                Dictionary<string, object> ipdata = root != null && root.ContainsKey("ipdata") ? root["ipdata"] as Dictionary<string, object> : null;
+                string city = CleanCityName(GetJsonString(ipdata, "info2"));
+                double gla, glo;
+                if (city != "" && TryGeocodeCity(city, out gla, out glo))
+                {
+                    name = city;
+                    lat = gla;
+                    lon = glo;
+                    return true;
+                }
+            }
+            catch { }
+            // 3) 海外 IP 库兜底（直接返回经纬度）
+            try
+            {
+                string json = DownloadString("https://ipwho.is/?lang=zh-CN");
+                Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
+                if (root == null) throw new Exception("定位数据格式异常");
+                if (root.ContainsKey("success") && !Convert.ToBoolean(root["success"]))
+                    throw new Exception(root.ContainsKey("message") ? Convert.ToString(root["message"]) : "IP 定位服务返回失败");
+                if (!root.ContainsKey("latitude") || !root.ContainsKey("longitude"))
+                    throw new Exception("未获取到经纬度");
+                lat = Convert.ToDouble(root["latitude"], CultureInfo.InvariantCulture);
+                lon = Convert.ToDouble(root["longitude"], CultureInfo.InvariantCulture);
+                name = CleanCityName(GetJsonString(root, "city"));
+                if (name == "") name = CleanCityName(GetJsonString(root, "region"));
+                if (name == "") name = "当前位置";
+                if (double.IsNaN(lat) || double.IsNaN(lon) || (lat == 0 && lon == 0))
+                    throw new Exception("经纬度数据无效");
+                return true;
+            }
+            catch (Exception ex) { error = ex.Message; }
+            if (string.IsNullOrEmpty(error)) error = "IP 定位失败";
+            return false;
+        }
+
+        private bool TryGeocodeCity(string city, out double lat, out double lon)
+        {
+            lat = 0;
+            lon = 0;
+            try
+            {
+                string url = "https://geocoding-api.open-meteo.com/v1/search?name=" +
+                    Uri.EscapeDataString(city) + "&count=1&language=zh&format=json";
+                string json = DownloadString(url);
+                Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
+                object[] results = root != null && root.ContainsKey("results") ? root["results"] as object[] : null;
+                if (results == null || results.Length == 0) return false;
+                Dictionary<string, object> first = results[0] as Dictionary<string, object>;
+                if (first == null || !first.ContainsKey("latitude") || !first.ContainsKey("longitude")) return false;
+                lat = Convert.ToDouble(first["latitude"], CultureInfo.InvariantCulture);
+                lon = Convert.ToDouble(first["longitude"], CultureInfo.InvariantCulture);
+                return !double.IsNaN(lat) && !double.IsNaN(lon);
+            }
+            catch { return false; }
+        }
+
+        private static string GetJsonString(Dictionary<string, object> dict, string key)
+        {
+            if (dict == null || !dict.ContainsKey(key) || dict[key] == null) return "";
+            return Convert.ToString(dict[key]).Trim();
+        }
+
+        private static string CleanCityName(string raw)
+        {
+            string name = (raw ?? "").Trim();
+            if (name.EndsWith("市", StringComparison.Ordinal) && name.Length > 1)
+                name = name.Substring(0, name.Length - 1);
+            return name;
         }
 
         private void SafeInvoke(Action action)
@@ -1200,9 +1513,14 @@ namespace QingyuWeatherDesktop
 
         private string DownloadString(string url)
         {
+            return DownloadString(url, Encoding.UTF8);
+        }
+
+        private string DownloadString(string url, Encoding encoding)
+        {
             using (WebClientEx wc = new WebClientEx())
             {
-                wc.Encoding = Encoding.UTF8;
+                wc.Encoding = encoding ?? Encoding.UTF8;
                 wc.Headers.Add("User-Agent", "QingyuWeatherDesktop/" + AppVersion + " (https://github.com/fuermos/qingyu-weather)");
                 return wc.DownloadString(url);
             }
@@ -1645,7 +1963,7 @@ namespace QingyuWeatherDesktop
             }
             else if (id == "city")
             {
-                CycleCity();
+                ShowCityDropdown();
             }
         }
 

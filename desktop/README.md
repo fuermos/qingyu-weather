@@ -19,7 +19,7 @@
 
 发布页：<https://github.com/fuermos/qingyu-weather/releases>（取最新版本 `vX.Y.Z`，与 Android APK 在同一个 Release）
 
-| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.10.1） | 使用方式 | 升级方式 |
+| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.10.2） | 使用方式 | 升级方式 |
 | --- | --- | --- | --- |
 | Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe`（单文件，双击即用，无需安装） | 双击运行 | 右键托盘图标 →「检查更新」：自动下载新 exe、后台替换并重启；每天首次启动也会静默检查一次，发现新版本用托盘气泡提示 |
 | Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（内含扩展、内置字体、安装与升级脚本） | 解压后 `bash install.sh` | 解压包内 `bash upgrade.sh` 一键拉取最新发布并重装 |
@@ -40,7 +40,7 @@
   - `Aa`：调整字号（小 / 标准 / 大 / 特大）
   - `◐`：切换主题皮肤（11 套）
   - `↻`：手动刷新，不跳转其他界面
-- 城市切换（预置 8 个国内城市：长沙、北京、上海、广州、深圳、成都、杭州、武汉；Windows 支持右键添加城市，Ubuntu/macOS 可在配置文件中添加）
+- 城市切换（预置 8 个国内城市：长沙、北京、上海、广州、深圳、成都、杭州、武汉；Windows 点击城市名弹出下拉菜单，可搜索并添加全国任意城市 / 县级市 / 区县，如「宁乡」；Ubuntu/macOS 可在配置文件中添加）
 - 自动刷新（默认 30 分钟）+ 断网本地缓存 + 错误提示
 - 拖动卡片空白处移动位置，自动记忆坐标
 - 桌面层显示，不抢焦点；Windows/macOS 支持开机自启开关
@@ -67,6 +67,8 @@
 ## 数据源与开源合规
 
 - 天气 / 空气质量：**Open-Meteo**（`api.open-meteo.com` / `air-quality-api.open-meteo.com`），CC BY 4.0，非商业免费，无需 Key；所有界面均标注数据来源。
+- 城市搜索 / 逆地理编码：**Photon**（`photon.komoot.io`，数据 © OpenStreetMap contributors，ODbL 许可）；Open-Meteo Geocoding 仅作兜底。
+- Windows 定位：优先系统定位（Wi‑Fi/GPS），不可用时回退太平洋电脑网 IP 库 / vore.top / ipwho.is（城市级精度）。
 - 字体：**Noto Sans SC**（思源黑体）、**LXGW WenKai**（霞鹜文楷），SIL OFL 1.1，开源可免费商用；Windows exe 与 macOS App 均内嵌字体并随附许可文本，Ubuntu 安装脚本复制字体与许可到 `~/.local/share/fonts/qingyu-weather/`。
 - 代码：MIT License。
 - 不使用墨迹天气等商业 App 的名称、图标、素材或接口。
@@ -74,6 +76,7 @@
 
 ## 验证记录
 
+- 2026-12-22：v1.10.2 Windows 桌面组件点击城市名改为下拉菜单（城市勾选列表 + 自动定位 + 添加城市），不再循环切换；定位改为系统定位（Wi‑Fi/GPS）优先、国内 IP 库兜底；添加城市改用 Photon（OpenStreetMap）搜索，支持宁乡等县级市与区县，手动选城后不再被自动定位覆盖。
 - 2026-12-22：v1.10.1 Windows 桌面组件新增 IP 自动定位（启动默认定位 + 右键菜单手动定位 + 开关），中文城市名直接来自 `ipwho.is`。
 - 2026-12-22：v1.10.0 起桌面端并入 `main`，三个平台与 Android 共用根目录 `VERSION` 与同一个 `v*` Release；Windows 组件更新器同时识别 `v*` 与旧 `desktop-v*`，Ubuntu/macOS `upgrade.sh` 同步放宽匹配；构建脚本统一从 `VERSION` 注入版本号。
 - 2026-12-22：Windows 组件新增「检查更新」自动升级，重新编译并在 Win11 实跑验证；Ubuntu 发布 zip 已打包（内含字体 + install/upgrade 脚本），脚本均通过 `bash -n` 语法检查；macOS 新增 zip 打包与 `upgrade.sh`，由 GitHub Actions 构建。

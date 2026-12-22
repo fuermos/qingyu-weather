@@ -63,6 +63,21 @@ $argsList = @(
     $cs
 )
 
+# Windows 10/11 自带 WinRT 定位元数据：启用系统定位（Wi-Fi/GPS）优先，不可用时自动回退 IP。
+$netDir = Split-Path -Parent $csc
+$winmdDir = Join-Path $env:SystemRoot 'System32\WinMetadata'
+if ((Test-Path (Join-Path $winmdDir 'Windows.Devices.winmd')) -and
+    (Test-Path (Join-Path $winmdDir 'Windows.Foundation.winmd')) -and
+    (Test-Path (Join-Path $netDir 'System.Runtime.dll'))) {
+    $argsList += @(
+        '/define:SYSTEM_LOCATION',
+        "/r:$netDir\System.Runtime.dll",
+        "/r:$netDir\System.Runtime.InteropServices.WindowsRuntime.dll",
+        "/r:$winmdDir\Windows.Foundation.winmd",
+        "/r:$winmdDir\Windows.Devices.winmd"
+    )
+}
+
 & $csc @argsList
 if ($LASTEXITCODE -ne 0) { throw "编译失败，退出码 $LASTEXITCODE" }
 
