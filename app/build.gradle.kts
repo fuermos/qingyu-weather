@@ -12,8 +12,8 @@ android {
         applicationId = "com.qingyu.weather"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.8.0"
+        versionCode = 16
+        versionName = "1.9.0"
         vectorDrawables {
             useSupportLibrary = true
         }

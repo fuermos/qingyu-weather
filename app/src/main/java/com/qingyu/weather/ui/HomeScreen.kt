@@ -79,6 +79,8 @@ import com.qingyu.weather.data.MinutelyData
 import com.qingyu.weather.data.WalkingAdvisor
 import com.qingyu.weather.data.WeatherCodes
 import com.qingyu.weather.data.WeatherData
+import com.qingyu.weather.ui.theme.LocalAppSkin
+import com.qingyu.weather.ui.theme.SkinPatternCanvas
 import com.qingyu.weather.ui.theme.WeatherPalette
 import com.qingyu.weather.widget.WidgetUpdater
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -146,9 +148,7 @@ fun HomeScreen(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+        modifier = Modifier.fillMaxSize()
     ) {
         HorizontalPager(
             state = pagerState,
@@ -267,7 +267,8 @@ private fun LoadingHome(
     onOpenSettings: () -> Unit,
     onRefresh: () -> Unit
 ) {
-    val gradient = WeatherPalette.heroGradient(0, isNightNow())
+    val skin = LocalAppSkin.current
+    val gradient = skin.heroGradient(isNightNow())
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -360,7 +361,8 @@ private fun HeroSection(
     val current = data.current
     val today = data.today
     val isNight = remember(current.pubTime) { isNightOf(current.pubTime) }
-    val gradient = WeatherPalette.heroGradient(current.code, isNight)
+    val skin = LocalAppSkin.current
+    val gradient = skin.heroGradient(isNight)
     val emoji = WeatherCodes.emoji(current.code, isNight)
     val zoneOffset = remember(data.utcOffsetSeconds) { ZoneOffset.ofTotalSeconds(data.utcOffsetSeconds) }
     val localNow = Instant.now().atOffset(zoneOffset)
@@ -389,6 +391,13 @@ private fun HeroSection(
                 RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp)
             )
     ) {
+        SkinPatternCanvas(
+            pattern = skin.pattern,
+            color = skin.patternColor,
+            modifier = Modifier
+                .matchParentSize()
+                .clip(RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp))
+        )
         Column(
             modifier = Modifier
                 .statusBarsPadding()

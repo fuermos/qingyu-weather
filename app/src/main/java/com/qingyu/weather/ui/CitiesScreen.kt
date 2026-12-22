@@ -74,6 +74,7 @@ import androidx.core.content.ContextCompat
 import com.qingyu.weather.data.City
 import com.qingyu.weather.data.WeatherCodes
 import com.qingyu.weather.data.WeatherData
+import com.qingyu.weather.ui.theme.LocalAppSkin
 import com.qingyu.weather.ui.theme.WeatherPalette
 import java.text.SimpleDateFormat
 import java.time.OffsetDateTime
@@ -473,11 +474,9 @@ private fun SavedCityCard(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val skin = LocalAppSkin.current
     val gradient = if (active) {
-        WeatherPalette.heroGradient(
-            weather?.current?.code ?: 0,
-            isNightOf(weather?.current?.pubTime)
-        )
+        skin.heroGradient(isNightOf(weather?.current?.pubTime))
     } else {
         listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surface)
     }

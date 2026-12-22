@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by vm.uiState.collectAsStateWithLifecycle()
             QingyuTheme(
-                themeMode = state.themeMode,
+                skinId = state.appSkin,
                 appFontSizeId = state.appFontSize
             ) {
                 WeatherApp(vm)

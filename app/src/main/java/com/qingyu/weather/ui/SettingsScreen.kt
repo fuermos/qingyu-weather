@@ -7,11 +7,16 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,9 +52,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -60,6 +68,8 @@ import com.qingyu.weather.data.TimeZoneMode
 import com.qingyu.weather.data.WeatherSource
 import com.qingyu.weather.notify.NotificationHelper
 import com.qingyu.weather.ui.theme.AppFontSize
+import com.qingyu.weather.ui.theme.AppSkin
+import com.qingyu.weather.ui.theme.SkinPatternCanvas
 import com.qingyu.weather.update.ApkInstaller
 import com.qingyu.weather.update.UpdateChecker
 import com.qingyu.weather.widget.WidgetFontSize
@@ -351,24 +361,53 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(18.dp))
-        SectionLabel("外观")
+        SectionLabel("应用皮肤")
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(Modifier.padding(vertical = 6.dp)) {
-                listOf(
-                    "system" to "跟随系统",
-                    "light" to "浅色",
-                    "dark" to "深色"
-                ).forEach { (value, label) ->
-                    ChoiceRow(
-                        label = label,
-                        selected = state.themeMode == value,
-                        onClick = { vm.setThemeMode(value) }
-                    )
+            Column(Modifier.padding(14.dp)) {
+                Text(
+                    "11 套原创皮肤 + 跟随系统。切换后首页主视觉、页面背景、卡片与按钮配色立即生效；纹理均为程序绘制，不使用第三方 IP 素材。",
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                val skinRows = AppSkin.entries.chunked(2)
+                skinRows.forEachIndexed { index, rowSkins ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowSkins.forEach { skin ->
+                            SkinOptionCard(
+                                skin = skin,
+                                selected = state.appSkin == skin.id,
+                                onClick = { vm.setAppSkin(skin.id) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                        }
+                        if (rowSkins.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    if (index < skinRows.lastIndex) {
+                        Spacer(Modifier.height(10.dp))
+                    }
                 }
+                Text(
+                    "「跟随系统」会随系统深色模式在「深色玻璃 / 浅色卡片」间自动切换；选择具体皮肤后保持固定风格。",
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 10.dp)
+                )
             }
         }
 
@@ -645,6 +684,118 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun SkinOptionCard(
+    skin: AppSkin,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(18.dp)
+    val previewSkin = if (skin == AppSkin.SYSTEM) null else skin
+    val swatchBrush = if (previewSkin != null) {
+        Brush.linearGradient(previewSkin.heroGradient(false))
+    } else {
+        Brush.linearGradient(
+            listOf(
+                AppSkin.DARK_GLASS.heroColors.first(),
+                AppSkin.DARK_GLASS.heroColors.last(),
+                AppSkin.LIGHT_CARD.heroColors.first(),
+                AppSkin.LIGHT_CARD.heroColors.last()
+            )
+        )
+    }
+    val titleColor = if (selected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val descColor = if (selected) {
+        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        shape = shape,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+        },
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+            }
+        ),
+        modifier = modifier
+            .clip(shape)
+            .clickable(onClick = onClick)
+    ) {
+        Column(Modifier.padding(10.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(swatchBrush)
+            ) {
+                if (previewSkin != null) {
+                    SkinPatternCanvas(
+                        pattern = previewSkin.pattern,
+                        color = previewSkin.patternColor,
+                        modifier = Modifier.matchParentSize()
+                    )
+                } else {
+                    Row(Modifier.matchParentSize()) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .background(AppSkin.DARK_GLASS.scheme.background)
+                        )
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .background(AppSkin.LIGHT_CARD.scheme.background)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    skin.label,
+                    fontSize = 13.5.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = titleColor,
+                    modifier = Modifier.weight(1f)
+                )
+                if (selected) {
+                    Text(
+                        "✓",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            Text(
+                skin.description,
+                fontSize = 10.5.sp,
+                lineHeight = 14.sp,
+                color = descColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp)
+            )
         }
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qingyu.weather.notify.NotificationHelper
+import com.qingyu.weather.ui.theme.SkinBackdrop
 import kotlinx.coroutines.flow.collect
 
 enum class AppScreen { Home, Cities, Settings, Widgets }
@@ -70,48 +71,52 @@ fun WeatherApp(vm: WeatherViewModel) {
     val view = LocalView.current
     SideEffect {
         val activity = view.context.findActivity() ?: return@SideEffect
-        WindowCompat.getInsetsController(activity.window, view).isAppearanceLightStatusBars = !isHome && !darkTheme
+        val controller = WindowCompat.getInsetsController(activity.window, view)
+        controller.isAppearanceLightStatusBars = !isHome && !darkTheme
+        controller.isAppearanceLightNavigationBars = !darkTheme
     }
 
-    when {
-        onboarding -> CitiesScreen(
-            state = state,
-            vm = vm,
-            onboarding = true,
-            onBack = null,
-            onCityChosen = { screen = AppScreen.Home }
-        )
-        screen == AppScreen.Home -> HomeScreen(
-            state = state,
-            vm = vm,
-            onOpenCities = { screen = AppScreen.Cities },
-            onOpenSettings = { screen = AppScreen.Settings },
-            onOpenWidgets = {
-                widgetsReturn = AppScreen.Home
-                screen = AppScreen.Widgets
-            }
-        )
-        screen == AppScreen.Cities -> CitiesScreen(
-            state = state,
-            vm = vm,
-            onboarding = false,
-            onBack = { screen = AppScreen.Home },
-            onCityChosen = { screen = AppScreen.Home }
-        )
-        screen == AppScreen.Settings -> SettingsScreen(
-            state = state,
-            vm = vm,
-            onBack = { screen = AppScreen.Home },
-            onOpenWidgets = {
-                widgetsReturn = AppScreen.Settings
-                screen = AppScreen.Widgets
-            }
-        )
-        else -> WidgetsScreen(
-            onBack = { screen = widgetsReturn },
-            widgetFontSizeId = state.widgetFontSize,
-            onWidgetFontSizeChange = vm::setWidgetFontSize
-        )
+    SkinBackdrop {
+        when {
+            onboarding -> CitiesScreen(
+                state = state,
+                vm = vm,
+                onboarding = true,
+                onBack = null,
+                onCityChosen = { screen = AppScreen.Home }
+            )
+            screen == AppScreen.Home -> HomeScreen(
+                state = state,
+                vm = vm,
+                onOpenCities = { screen = AppScreen.Cities },
+                onOpenSettings = { screen = AppScreen.Settings },
+                onOpenWidgets = {
+                    widgetsReturn = AppScreen.Home
+                    screen = AppScreen.Widgets
+                }
+            )
+            screen == AppScreen.Cities -> CitiesScreen(
+                state = state,
+                vm = vm,
+                onboarding = false,
+                onBack = { screen = AppScreen.Home },
+                onCityChosen = { screen = AppScreen.Home }
+            )
+            screen == AppScreen.Settings -> SettingsScreen(
+                state = state,
+                vm = vm,
+                onBack = { screen = AppScreen.Home },
+                onOpenWidgets = {
+                    widgetsReturn = AppScreen.Settings
+                    screen = AppScreen.Widgets
+                }
+            )
+            else -> WidgetsScreen(
+                onBack = { screen = widgetsReturn },
+                widgetFontSizeId = state.widgetFontSize,
+                onWidgetFontSizeChange = vm::setWidgetFontSize
+            )
+        }
     }
 }
 

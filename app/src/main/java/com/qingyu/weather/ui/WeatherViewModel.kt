@@ -49,7 +49,7 @@ data class WeatherUiState(
     val locating: Boolean = false,
     val dataSource: WeatherSource = WeatherSource.OPEN_METEO,
     val timeZoneMode: TimeZoneMode = TimeZoneMode.CHINA,
-    val themeMode: String = "system",
+    val appSkin: String = "system",
     val refreshMinutes: Int = 60,
     val notifyAlertsEnabled: Boolean = true,
     val notifyRainEnabled: Boolean = true,
@@ -104,7 +104,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             loading = active != null && cached == null,
             dataSource = repo.getDataSource(),
             timeZoneMode = repo.getTimeZoneMode(),
-            themeMode = repo.getThemeMode(),
+            appSkin = repo.getAppSkin(),
             refreshMinutes = repo.getRefreshMinutes(),
             notifyAlertsEnabled = repo.getNotifyAlertsEnabled(),
             notifyRainEnabled = repo.getNotifyRainEnabled(),
@@ -468,9 +468,9 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun setThemeMode(mode: String) {
-        repo.setThemeMode(mode)
-        _ui.update { it.copy(themeMode = mode) }
+    fun setAppSkin(skinId: String) {
+        repo.setAppSkin(skinId)
+        _ui.update { it.copy(appSkin = skinId) }
     }
 
     fun setRefreshMinutes(minutes: Int) {

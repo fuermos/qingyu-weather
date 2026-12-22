@@ -124,6 +124,29 @@ class WeatherRepository(context: Context) {
         settings.edit().putString(KEY_THEME_MODE, mode).apply()
     }
 
+    /** App 皮肤 id（见 AppSkin）；旧版本只有 theme_mode，按深浅映射到深色玻璃/浅色卡片。 */
+    fun getAppSkin(): String {
+        val saved = settings.getString(KEY_APP_SKIN, null)
+        if (!saved.isNullOrBlank()) return saved
+        return when (getThemeMode()) {
+            "light" -> "light_card"
+            "dark" -> "dark_glass"
+            else -> "system"
+        }
+    }
+
+    fun setAppSkin(id: String) {
+        val legacy = when (id) {
+            "system" -> "system"
+            "dark_glass", "deep_sea", "cyber_neon", "forest_adventure", "epic_rune" -> "dark"
+            else -> "light"
+        }
+        settings.edit()
+            .putString(KEY_APP_SKIN, id)
+            .putString(KEY_THEME_MODE, legacy)
+            .apply()
+    }
+
     /** Minutes between background refreshes; 0 means manual only. */
     fun getRefreshMinutes(): Int = settings.getInt(KEY_REFRESH_MINUTES, 60)
 
@@ -330,6 +353,7 @@ class WeatherRepository(context: Context) {
         private const val KEY_WIDGET_STYLE_PREFIX = "widget_style_"
         private const val KEY_WIDGET_FONT_PREFIX = "widget_font_"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_APP_SKIN = "app_skin"
         private const val KEY_DATA_SOURCE = "data_source"
         private const val KEY_TIMEZONE_MODE = "timezone_mode"
         private const val KEY_REFRESH_MINUTES = "refresh_minutes"
