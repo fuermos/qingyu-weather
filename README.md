@@ -4,10 +4,12 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.10.0`（全平台统一版本，Android versionCode = 11000；版本号唯一来源为根目录 [`VERSION`](VERSION)）
+- 当前版本：`v1.10.1`（全平台统一版本，Android versionCode = 11001；版本号唯一来源为根目录 [`VERSION`](VERSION)）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
+
+> v1.10.1：Windows 桌面组件新增 **IP 自动定位**——启动时默认通过 `ipwho.is` 中文接口获取当前城市并自动切换（仅城市级、无需 Key、不读取系统定位权限）；右键菜单「切换城市」新增「自动定位（IP）」与「启动时自动定位（IP）」开关，定位失败保留当前城市。
 
 > v1.10.0：**全平台统一版本与统一 Release**——`desktop` 分支合并进 `main`，Android 与 Windows / Ubuntu / macOS 桌面组件共用根目录 `VERSION`，每次发版只打一个 `vX.Y.Z` tag，所有平台安装包都发布在同一个 GitHub Release；桌面端更新源改为扫描统一的 `v*` Release（仍兼容旧的 `desktop-v*`）。Android 版本号随 `VERSION` 自动生成（`major*10000+minor*100+patch`），Windows exe 通过程序集版本注入，Ubuntu / macOS 构建脚本读取 `VERSION`；macOS 预编译包由 GitHub Actions 模板在同 tag 下自动上传（需在网页端启用一次工作流模板）。
 
@@ -71,7 +73,7 @@
 | 平台 | Release 资产 | 说明 |
 | --- | --- | --- |
 | Android 8.0+ | `qingyu-weather-v<VERSION>.apk` | 主应用，应用内检查更新读取最新 Release 的 APK |
-| Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe` | 单文件 exe，托盘「检查更新」自动替换升级 |
+| Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe` | 单文件 exe，启动时 IP 自动定位，托盘「检查更新」自动替换升级 |
 | Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip` | GNOME 扩展 + 内置字体 + `install.sh` / `upgrade.sh` |
 | macOS 12+ | `qingyu-weather-desktop-macos-v<VERSION>.zip` | 由 GitHub Actions macOS 运行器编译并上传到同一 Release |
 
@@ -245,7 +247,7 @@ sdk.dir=/path/to/android-sdk
 - Wrapper 默认从腾讯云镜像下载 Gradle 8.14.3；如网络环境不同，可改 `gradle/wrapper/gradle-wrapper.properties`。
 - `settings.gradle.kts` 配置了阿里云 Maven 镜像 + google()/mavenCentral()，国内网络可直接解析依赖。
 - 构建系统为 Windows 且挂载了慢速网络盘时，可加 `--no-watch-fs` 关闭 Gradle 文件系统监听。
-- 发版前更新根目录 `VERSION`（如 `1.10.0`），Android `versionName/versionCode`、Windows exe 版本、Ubuntu/macOS 包名都会自动同步。
+- 发版前更新根目录 `VERSION`（如 `1.10.1`），Android `versionName/versionCode`、Windows exe 版本、Ubuntu/macOS 包名都会自动同步。
 - 统一 Release 资产命名：`qingyu-weather-v<VERSION>.apk`、`qingyu-weather-desktop-win-x64-v<VERSION>.exe`、`qingyu-weather-desktop-ubuntu-v<VERSION>.zip`、`qingyu-weather-desktop-macos-v<VERSION>.zip`。
 - 说明：为保证字体授权链路清晰，三款开源字体直接内置官方原版文件（未做裁剪或改名），因此 APK 体积会比 v1.2.0 大约增加 15 MB。
 

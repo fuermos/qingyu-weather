@@ -42,6 +42,7 @@ namespace QingyuWeatherDesktop
         public bool alwaysOnTop = false;
         public int refreshMinutes = 30;
         public string lastUpdateCheck = "";
+        public bool autoLocate = true;
     }
 
     public class UpdateInfo
@@ -517,6 +518,7 @@ namespace QingyuWeatherDesktop
         private AppConfig config;
         private WeatherSnapshot snapshot;
         private bool loading;
+        private bool locating;
         private string errorMessage;
         private int requestSerial;
         private string hoverId = "";
@@ -537,8 +539,8 @@ namespace QingyuWeatherDesktop
         private System.Windows.Forms.Timer refreshTimer;
         private System.Windows.Forms.Timer animTimer;
         private System.Windows.Forms.Timer toastTimer;
-        private DateTime skinToastUntil = DateTime.MinValue;
-        private string skinToastName = "";
+        private DateTime toastUntil = DateTime.MinValue;
+        private string toastText = "";
         private ContextMenuStrip menu;
         private NotifyIcon tray;
         private Icon trayIconObj;
@@ -651,6 +653,7 @@ namespace QingyuWeatherDesktop
             ApplyZOrder();
             UpdateLayered();
             RefreshWeather(false);
+            if (config.autoLocate) LocateByIp(false);
         }
 
         // ---------------- config / cache ----------------
@@ -866,6 +869,19 @@ namespace QingyuWeatherDesktop
                 menu.Items.Add("显示组件", null, delegate { ShowWidget(); });
 
             ToolStripMenuItem cityMenu = new ToolStripMenuItem("切换城市");
+            ToolStripMenuItem locateItem = new ToolStripMenuItem(locating ? "正在通过 IP 定位…" : "自动定位（IP）");
+            locateItem.Enabled = !locating;
+            locateItem.Click += delegate { LocateByIp(true); };
+            cityMenu.DropDownItems.Add(locateItem);
+            ToolStripMenuItem autoLocateItem = new ToolStripMenuItem("启动时自动定位（IP）");
+            autoLocateItem.Checked = config.autoLocate;
+            autoLocateItem.Click += delegate
+            {
+                config.autoLocate = !config.autoLocate;
+                SaveConfig();
+            };
+            cityMenu.DropDownItems.Add(autoLocateItem);
+            cityMenu.DropDownItems.Add(new ToolStripSeparator());
             for (int i = 0; i < config.cities.Count; i++)
             {
                 int idx = i;
@@ -963,6 +979,7 @@ namespace QingyuWeatherDesktop
                     "晴屿天气桌面组件（MIT License）\n\n" +
                     "天气数据：Open-Meteo（CC BY 4.0，非商业使用免费）\n" +
                     "空气质量：Open-Meteo Air Quality（US AQI 参考值）\n" +
+                    "IP 定位：ipwho.is（仅启动或手动点击时请求，定位精度到城市级）\n" +
                     "内置字体：思源黑体 Noto Sans SC、霞鹜文楷 LXGW WenKai（均为 SIL OFL 1.1）\n\n" +
                     "数据与预报仅供参考，请以当地气象台发布为准。\n" +
                     "许可全文随程序内嵌，也可在仓库 app/src/main/assets/licenses 查看。",
@@ -982,11 +999,8 @@ namespace QingyuWeatherDesktop
         {
             if (idx < 0 || idx >= skins.Length) return;
             config.skinIndex = idx;
-            skinToastName = skins[idx].name;
-            skinToastUntil = DateTime.Now.AddMilliseconds(2300);
-            toastTimer.Stop();
-            toastTimer.Start();
             SaveConfig();
+            ShowToast("主题已切换：" + skins[idx].name, 2300);
             UpdateLayered();
         }
 
@@ -1074,6 +1088,103 @@ namespace QingyuWeatherDesktop
                         MessageBox.Show("添加城市失败：" + ex.Message, "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     });
                 }
+            });
+        }
+
+        private void ShowToast(string text, int durationMs)
+        {
+            toastText = text ?? "";
+            if (toastText == "") return;
+            toastUntil = DateTime.Now.AddMilliseconds(durationMs);
+            toastTimer.Stop();
+            toastTimer.Interval = Math.Max(800, durationMs);
+            toastTimer.Start();
+            UpdateLayered();
+        }
+
+        private void LocateByIp(bool userInitiated)
+        {
+            if (locating) return;
+            locating = true;
+            if (userInitiated) ShowToast("正在通过 IP 定位…", 5000);
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string name = "";
+                double lat = 0;
+                double lon = 0;
+                string error = null;
+                try
+                {
+                    string json = DownloadString("https://ipwho.is/?lang=zh-CN");
+                    Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(json);
+                    if (root == null) throw new Exception("定位数据格式异常");
+                    if (root.ContainsKey("success") && !Convert.ToBoolean(root["success"]))
+                        throw new Exception(root.ContainsKey("message") ? Convert.ToString(root["message"]) : "IP 定位服务返回失败");
+                    if (!root.ContainsKey("latitude") || !root.ContainsKey("longitude"))
+                        throw new Exception("未获取到经纬度");
+                    lat = Convert.ToDouble(root["latitude"], CultureInfo.InvariantCulture);
+                    lon = Convert.ToDouble(root["longitude"], CultureInfo.InvariantCulture);
+                    name = root.ContainsKey("city") ? Convert.ToString(root["city"]) : "";
+                    if (string.IsNullOrEmpty(name) && root.ContainsKey("region")) name = Convert.ToString(root["region"]);
+                    name = (name ?? "").Trim();
+                    if (name.Length == 0) name = "当前位置";
+                    if (name.EndsWith("市", StringComparison.Ordinal) && name.Length > 1)
+                        name = name.Substring(0, name.Length - 1);
+                    if (double.IsNaN(lat) || double.IsNaN(lon) || (lat == 0 && lon == 0))
+                        throw new Exception("经纬度数据无效");
+                }
+                catch (Exception ex) { error = ex.Message; }
+
+                SafeInvoke(delegate
+                {
+                    locating = false;
+                    if (!string.IsNullOrEmpty(error))
+                    {
+                        if (userInitiated)
+                            MessageBox.Show("自动定位失败：" + error + "\n请检查网络，或在「切换城市」中手动添加城市。",
+                                "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    int existing = -1;
+                    for (int i = 0; i < config.cities.Count; i++)
+                    {
+                        CityConfig c = config.cities[i];
+                        if (c.name == name ||
+                            (Math.Abs(c.lat - lat) < 0.25 && Math.Abs(c.lon - lon) < 0.25))
+                        {
+                            existing = i;
+                            break;
+                        }
+                    }
+                    if (existing >= 0)
+                    {
+                        CityConfig found = config.cities[existing];
+                        if (found.name != name && name != "")
+                        {
+                            found.name = name;
+                            SaveConfig();
+                        }
+                        bool switched = false;
+                        if (existing != config.cityIndex)
+                        {
+                            SwitchCity(existing);
+                            switched = true;
+                        }
+                        else if (!loading && snapshot == null)
+                        {
+                            LoadCachedWeather();
+                            if (!loading) RefreshWeather(false);
+                        }
+                        if (switched || userInitiated) ShowToast("已定位到 " + found.name, 2600);
+                    }
+                    else
+                    {
+                        config.cities.Add(new CityConfig(name, lat, lon));
+                        int idx = config.cities.Count - 1;
+                        SwitchCity(idx);
+                        ShowToast("已定位到 " + name, 2600);
+                    }
+                });
             });
         }
 
@@ -2006,9 +2117,9 @@ namespace QingyuWeatherDesktop
             // meta row
             string meta;
             Color metaColor;
-            if (DateTime.Now < skinToastUntil && skinToastName != "")
+            if (DateTime.Now < toastUntil && toastText != "")
             {
-                meta = "主题已切换：" + skinToastName;
+                meta = toastText;
                 metaColor = skin.accent;
             }
             else if (loading)

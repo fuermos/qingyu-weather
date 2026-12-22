@@ -19,7 +19,7 @@
 
 发布页：<https://github.com/fuermos/qingyu-weather/releases>（取最新版本 `vX.Y.Z`，与 Android APK 在同一个 Release）
 
-| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.10.0） | 使用方式 | 升级方式 |
+| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.10.1） | 使用方式 | 升级方式 |
 | --- | --- | --- | --- |
 | Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe`（单文件，双击即用，无需安装） | 双击运行 | 右键托盘图标 →「检查更新」：自动下载新 exe、后台替换并重启；每天首次启动也会静默检查一次，发现新版本用托盘气泡提示 |
 | Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（内含扩展、内置字体、安装与升级脚本） | 解压后 `bash install.sh` | 解压包内 `bash upgrade.sh` 一键拉取最新发布并重装 |
@@ -74,6 +74,7 @@
 
 ## 验证记录
 
+- 2026-12-22：v1.10.1 Windows 桌面组件新增 IP 自动定位（启动默认定位 + 右键菜单手动定位 + 开关），中文城市名直接来自 `ipwho.is`。
 - 2026-12-22：v1.10.0 起桌面端并入 `main`，三个平台与 Android 共用根目录 `VERSION` 与同一个 `v*` Release；Windows 组件更新器同时识别 `v*` 与旧 `desktop-v*`，Ubuntu/macOS `upgrade.sh` 同步放宽匹配；构建脚本统一从 `VERSION` 注入版本号。
 - 2026-12-22：Windows 组件新增「检查更新」自动升级，重新编译并在 Win11 实跑验证；Ubuntu 发布 zip 已打包（内含字体 + install/upgrade 脚本），脚本均通过 `bash -n` 语法检查；macOS 新增 zip 打包与 `upgrade.sh`，由 GitHub Actions 构建。
 - Ubuntu 扩展：`node --check` 语法检查通过；本机无 GNOME 会话，未做 GNOME 运行态验证，安装需要 Ubuntu 24.04+。

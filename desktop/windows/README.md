@@ -11,6 +11,7 @@
 - 窗口：无边框、圆角、透明、不抢焦点、默认置底（在桌面层），可拖动；带系统托盘图标
 - 右上角按钮：`文` 切换字体、`Aa` 调整字号（4 档）、`◐` 切换主题（11 套）、`↻` 手动刷新（刷新时不跳转）
 - 左上角点击城市名循环切换城市
+- **IP 自动定位**：启动时默认通过 `ipwho.is`（中文结果、HTTPS、无需 API Key）获取当前城市并自动切换；右键菜单「切换城市 → 自动定位（IP）」可随时手动定位，也可取消勾选「启动时自动定位（IP）」。定位只精确到城市级，不读取系统定位权限，也不上传本机任何信息；失败时保留当前城市，手动定位失败会弹窗提示。
 - 11 套主题：深色玻璃、浅色卡片、暖阳橘、深海蓝、极简灰、赛博霓虹、林境冒险、精灵乐园、史诗符文、粉彩少女、国风青瓷
   - 后 6 套为原创主题视觉（渐变、网格/光斑/圆点/符文/气泡/水墨山形），**不使用任何第三方 IP 名称、标志或素材**
 - 3 种字体：系统默认（微软雅黑 UI）、思源黑体 Noto Sans SC、霞鹜文楷 LXGW WenKai（后两者内嵌，SIL OFL 1.1）
@@ -20,13 +21,13 @@
 
 ## 直接下载与自动升级
 
-- 下载：统一 Release `v1.10.0`（与 Android 同一版本）中的 `qingyu-weather-desktop-win-x64-v1.10.0.exe`，双击即可运行，无需安装。旧版 v1.0.0 需手动替换一次，之后可自动升级。
+- 下载：统一 Release `v1.10.1`（与 Android 同一版本）中的 `qingyu-weather-desktop-win-x64-v1.10.1.exe`，双击即可运行，无需安装。旧版 v1.0.0 需手动替换一次，之后可自动升级。
 - 手动检查：右键托盘图标 →「检查更新（当前 vX.Y.Z）」，发现新版本后确认即自动下载、退出、替换当前 exe 并重启（替换由后台 PowerShell 脚本完成，失败会写入 `%APPDATA%\QingyuWeatherDesktop\update_error.log` 并保留旧版）。
 - 自动检查：每天首次启动 6 秒后静默检查一次，有新版本时弹出托盘气泡提示，不打断使用；当天不重复检查（`lastUpdateCheck` 记录在 config.json）。
 - 更新源为 GitHub Releases API 中的统一 `v*` 标签（同时兼容旧 `desktop-v*`），取带 `win` 的 `.exe` 资产；配置与缓存目录不受升级影响。
 - 若 exe 放在无写入权限的目录（如 `C:\Program Files`），自动替换会失败并记录日志，请放到用户目录或手动覆盖。
 
-数据源：Open-Meteo（CC BY 4.0），空气质量为 Open-Meteo Air Quality（US AQI），均无需 API Key。数据仅供参考。
+数据源：Open-Meteo（CC BY 4.0），空气质量为 Open-Meteo Air Quality（US AQI），IP 定位为 ipwho.is，均无需 API Key。数据仅供参考。
 
 ## 构建
 
@@ -40,7 +41,7 @@ powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1
 - `desktop\windows\dist\QingyuWeatherDesktop.exe`（本地直接运行）
 - `desktop\windows\dist\qingyu-weather-desktop-win-x64-v<VERSION>.exe`（上传到统一 Release 的资产名）
 
-版本号自动读取仓库根目录 `VERSION`（如 `1.10.0`），通过 `csc /version` 注入程序集，托盘菜单与升级检查显示的版本一致。
+版本号自动读取仓库根目录 `VERSION`（如 `1.10.1`），由 `build.ps1` 生成 `AssemblyVersion.g.cs` 注入程序集，托盘菜单与升级检查显示的版本一致。
 
 脚本使用系统自带的 .NET Framework 4.x `csc.exe`，直接把仓库 `app\src\main\res\font` 下的 OFL 字体和 `app\src\main\assets\licenses` 下许可文本内嵌到 exe；无需安装 Visual Studio 或 .NET SDK。
 
@@ -77,7 +78,8 @@ powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1
   "y": 0,
   "hasPosition": false,
   "alwaysOnTop": false,
-  "refreshMinutes": 30
+  "refreshMinutes": 30,
+  "autoLocate": true
 }
 ```
 
@@ -85,6 +87,7 @@ powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1
 - `fontIndex`：0 系统默认 / 1 思源黑体 / 2 霞鹜文楷
 - `sizeIndex`：0 小 / 1 标准 / 2 大 / 3 特大；组件整体等比缩放
 - 拖到合适位置会自动写入 `x` / `y` 并置 `hasPosition=true`
+- `autoLocate`：默认 `true`，启动时通过 IP 自动定位并切换城市；在右键菜单「切换城市」中可关闭
 
 ## 目录
 
@@ -100,4 +103,4 @@ desktop/windows/
 
 - 代码：MIT
 - 内置字体：Noto Sans SC、LXGW WenKai，SIL OFL 1.1（许可全文已内嵌到 exe 资源）
-- 数据：Open-Meteo，CC BY 4.0
+- 数据：Open-Meteo，CC BY 4.0；IP 定位：ipwho.is
