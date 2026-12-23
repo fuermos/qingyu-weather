@@ -6,7 +6,7 @@
 
 ## 功能
 
-- 当前天气：温度、体感、天气现象、湿度、最高/最低、风向风速、US AQI；日期行显示「公历 + 星期（节日当天替换为节日名）· 农历 · 当前节气」（离线内嵌 1999–2060 年农历与节气表，不联网、不新增依赖）
+- 当前天气：温度、体感、天气现象、湿度、最高/最低、风向风速、US AQI；日期行显示「公历 + 星期（节日当天替换为节日名）· 农历」，仅交节当天追加节气名（离线内嵌 1999–2060 年农历与节气表，不联网、不新增依赖）
 - **6 小时逐小时预报**（含降水概率 ≥20% 提示）+ 未来 3 天
 - 窗口：无边框、圆角、透明、不抢焦点、**固定在桌面层（不置顶、不遮挡其他窗口）**，可拖动；带系统托盘图标（**右键托盘图标**弹出完整菜单，含「刷新天气、显示/隐藏组件、切换城市、主题皮肤、字体、字体大小、刷新间隔、窗口透明度、开机启动、检查更新、开源许可、退出」；双击托盘图标显示组件）
 - 右上角按钮：`文` 切换字体、`Aa` 调整字号（4 档）、`◐` 切换主题（11 套）、`↻` 手动刷新（刷新时不跳转）
@@ -23,7 +23,7 @@
 
 ## 直接下载与自动升级
 
-- 下载：统一 Release `v1.10.9`（与 Android 同一版本）中的 `qingyu-weather-desktop-win-x64-v1.10.9.exe`，双击即可运行，无需安装。旧版 v1.0.0 需手动替换一次，之后可自动升级。
+- 下载：统一 Release `v1.10.10`（与 Android 同一版本）中的 `qingyu-weather-desktop-win-x64-v1.10.10.exe`，双击即可运行，无需安装。旧版 v1.0.0 需手动替换一次，之后可自动升级。
 - 手动检查：右键托盘图标 →「检查更新（当前 vX.Y.Z）」，发现新版本后确认即自动下载、退出、替换当前 exe 并重启（替换由后台 PowerShell 脚本完成，失败会写入 `%APPDATA%\QingyuWeatherDesktop\update_error.log` 并保留旧版）。
 - 自动检查：每天首次启动 6 秒后静默检查一次，有新版本时弹出托盘气泡提示，不打断使用；当天不重复检查（`lastUpdateCheck` 记录在 config.json）。
 - 更新源为 GitHub Releases API 中的统一 `v*` 标签（同时兼容旧 `desktop-v*`），取带 `win` 的 `.exe` 资产；配置与缓存目录不受升级影响。
@@ -43,7 +43,7 @@ powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1
 - `desktop\windows\dist\QingyuWeatherDesktop.exe`（本地直接运行）
 - `desktop\windows\dist\qingyu-weather-desktop-win-x64-v<VERSION>.exe`（上传到统一 Release 的资产名）
 
-版本号自动读取仓库根目录 `VERSION`（如 `1.10.9`），由 `build.ps1` 生成 `AssemblyVersion.g.cs` 注入程序集，托盘菜单与升级检查显示的版本一致。
+版本号自动读取仓库根目录 `VERSION`（如 `1.10.10`），由 `build.ps1` 生成 `AssemblyVersion.g.cs` 注入程序集，托盘菜单与升级检查显示的版本一致。
 
 脚本使用系统自带的 .NET Framework 4.x `csc.exe`，直接把仓库 `app\src\main\res\font` 下的 OFL 字体和 `app\src\main\assets\licenses` 下许可文本内嵌到 exe；无需安装 Visual Studio 或 .NET SDK。
 

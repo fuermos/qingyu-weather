@@ -18,16 +18,11 @@ object LunarCalendar {
         }
     }
 
-    /** 返回当前所处节气（当天或最近一个已交节气，如「冬至」）；非节气日显示最近节气。 */
+    /** 返回当天节气名称；仅交节气当天返回，非节气日返回空（避免把昨天的节气显示成今天）。 */
     fun solarTerm(date: LocalDate): String {
         return try {
-            // 节气间隔约 14–16 天，向前找 20 天足够覆盖。跨年时也能找到上一年冬至。
-            for (back in 0..20) {
-                val d = date.minusDays(back.toLong())
-                val term = Solar.fromYmd(d.year, d.monthValue, d.dayOfMonth).lunar.jieQi
-                if (!term.isNullOrBlank()) return term
-            }
-            ""
+            val term = Solar.fromYmd(date.year, date.monthValue, date.dayOfMonth).lunar.jieQi
+            if (term.isNullOrBlank()) "" else term
         } catch (_: Exception) {
             ""
         }
@@ -76,7 +71,7 @@ object LunarCalendar {
         return names.joinToString("、")
     }
 
-    /** 首页日期行：公历日期 + 节日（或星期）+ 农历 + 当前节气；计算失败时自动省略。 */
+    /** 首页日期行：公历日期 + 节日（或星期）+ 农历，当天交节气时追加节气；计算失败时自动省略。 */
     fun dateLine(date: LocalDate, weekday: String): String {
         val parts = ArrayList<String>(4)
         val fest = festival(date)
@@ -89,7 +84,7 @@ object LunarCalendar {
         return parts.joinToString(" · ")
     }
 
-    /** 桌面小组件用的紧凑日期行：`12/23 周三 · 农历冬月十五 · 冬至`，节日优先替换星期。 */
+    /** 桌面小组件用的紧凑日期行：`12/22 周二 · 农历冬月十四 · 冬至`，仅节气当天显示节气；节日优先替换星期。 */
     fun widgetDateLine(date: LocalDate, weekday: String): String {
         val parts = ArrayList<String>(4)
         val fest = festival(date)

@@ -309,20 +309,20 @@ func festivalText(year: Int, month: Int, day: Int) -> String {
     return names.joined(separator: "、")
 }
 
-// 返回当天或最近一个已交节气；年初未到小寒时返回上一年冬至。
+// 仅在当天交节气时返回节气名，非节气日返回空。
 func solarTerm(year: Int, month: Int, day: Int) -> String {
     guard year >= calendarStartYear, year <= calendarEndYear else { return "" }
     let rec = termRecords[year - calendarStartYear]
     let chars = Array(rec)
     guard chars.count >= 96 else { return "" }
     let key = month * 100 + day
-    var best = -1
     for i in 0..<24 {
         let start = i * 4
         let v = Int(String(chars[start..<(start + 4)])) ?? 0
-        if v <= key { best = i } else { break }
+        if v == key { return termNames[i] }
+        if v > key { break }
     }
-    return best < 0 ? "冬至" : termNames[best]
+    return ""
 }
 
 func dateLineText(year: Int, month: Int, day: Int) -> String {

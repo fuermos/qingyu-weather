@@ -206,20 +206,19 @@ function festivalText(year, month, day) {
     return names.join('、');
 }
 
-// 返回当天或最近一个已交节气；年初未到小寒时返回上一年冬至。
+// 仅在当天交节气时返回节气名，非节气日返回空。
 function solarTerm(year, month, day) {
     try {
         if (year < CALENDAR_START_YEAR || year > CALENDAR_END_YEAR)
             return '';
         const key = month * 100 + day;
         const rec = TERM_RECORDS[year - CALENDAR_START_YEAR];
-        let best = -1;
         for (let i = 0; i < 24; i++) {
             const v = parseInt(rec.slice(i * 4, i * 4 + 4), 10);
-            if (v <= key) best = i;
-            else break;
+            if (v === key) return TERM_NAMES[i];
+            if (v > key) break;
         }
-        return best < 0 ? '冬至' : TERM_NAMES[best];
+        return '';
     } catch (e) {
         return '';
     }

@@ -4,7 +4,7 @@
 
 ## 功能
 
-- 当前天气：温度、体感、天气现象、湿度、最高/最低、风向风速、空气质量 US AQI；日期行显示「公历 + 星期（节日当天替换为节日名）· 农历 · 当前节气」（离线内嵌 1999–2060 年农历与节气表，不联网、不新增依赖）
+- 当前天气：温度、体感、天气现象、湿度、最高/最低、风向风速、空气质量 US AQI；日期行显示「公历 + 星期（节日当天替换为节日名）· 农历」，仅交节当天追加节气名（离线内嵌 1999–2060 年农历与节气表，不联网、不新增依赖）
 - **6 小时逐小时预报**（含降水概率 ≥20% 提示）+ 未来 3 天
 - 左上角城市切换（预置 8 个国内城市，可编辑配置添加城市）
 - 右上角按钮：`文` 切换字体、`Aa` 调整字号（4 档）、`◐` 切换主题（11 套）、`↻` 手动刷新
@@ -44,7 +44,7 @@ cp -R desktop/macos/dist/QingyuWeather.app /Applications/
 
 ## 下载与升级
 
-- 下载：统一 Release `v1.10.9`（与 Android 同一 Release）中的 `qingyu-weather-desktop-macos-v1.10.9.zip`，解压后把 `QingyuWeather.app` 拖入「应用程序」。
+- 下载：统一 Release `v1.10.10`（与 Android 同一 Release）中的 `qingyu-weather-desktop-macos-v1.10.10.zip`，解压后把 `QingyuWeather.app` 拖入「应用程序」。
 - 若 Release 中尚无 macOS zip：可把 `desktop/ci/desktop-release.yml` 复制到 `.github/workflows/release-desktop-assets.yml` 让 GitHub Actions 自动编译并上传到同一个 `vX.Y.Z` Release（见 `desktop/ci/README.md`），或在本地 macOS 执行 `bash desktop/macos/build.sh` 读取根目录 `VERSION` 生成 `dist/qingyu-weather-desktop-macos-v<VERSION>.zip` 后手动上传。
 - 升级：在仓库中执行 `bash desktop/macos/upgrade.sh`，自动拉取最新统一 `v*` Release（兼容旧 `desktop-v*`）中的 macOS 包、退出旧进程并替换到 `~/Applications/QingyuWeather.app` 后重新打开。
 

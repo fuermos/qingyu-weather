@@ -151,7 +151,7 @@ namespace QingyuWeatherDesktop
 
     /// <summary>
     /// 离线农历与二十四节气：数据表由 lunar-java（MIT）生成，覆盖 1999–2060 年。
-    /// 日期行格式：公历 + 星期 · 农历·当前节气（当天或最近一个已交节气）。
+    /// 日期行格式：公历 + 星期 · 农历，仅当天交节气时追加节气名。
     /// </summary>
     public static class ChineseCalendar
     {
@@ -310,7 +310,7 @@ namespace QingyuWeatherDesktop
             return "农历" + (leap ? "闰" : "") + LunarMonthNames[month - 1] + "月" + LunarDayNames[day];
         }
 
-        /// <summary>返回当天或最近一个已交节气；年初未到小寒时返回上一年冬至。</summary>
+        /// <summary>仅在当天交节气时返回节气名，非节气日返回空。</summary>
         public static string SolarTerm(DateTime date)
         {
             try
@@ -319,15 +319,13 @@ namespace QingyuWeatherDesktop
                 if (y < StartYear || y > EndYear) return "";
                 int key = date.Month * 100 + date.Day;
                 string rec = TermRecords[y - StartYear];
-                int best = -1;
                 for (int i = 0; i < 24; i++)
                 {
                     int v = int.Parse(rec.Substring(i * 4, 4), CultureInfo.InvariantCulture);
-                    if (v <= key) best = i;
-                    else break;
+                    if (v == key) return TermNames[i];
+                    if (v > key) break;
                 }
-                if (best < 0) return "冬至";
-                return TermNames[best];
+                return "";
             }
             catch
             {

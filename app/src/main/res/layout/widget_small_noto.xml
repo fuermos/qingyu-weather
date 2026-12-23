@@ -90,7 +90,7 @@
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:text="12/23 周三 · 农历冬月十五 · 冬至"
+        android:text="12/23 周三 · 农历冬月十五"
         android:textColor="#B3FFFFFF"
         android:textSize="8.5sp"
             android:fontFamily="@font/noto_sans_sc_medium" />

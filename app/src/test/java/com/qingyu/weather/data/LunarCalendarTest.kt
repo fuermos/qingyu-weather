@@ -26,13 +26,15 @@ class LunarCalendarTest {
     }
 
     @Test
-    fun solarTerm_showsLatestTermPeriod() {
-        // 2026 冬至为 12 月 22 日；12 月 21 日仍处于大雪节气，12 月 23 日仍显示当前节气冬至。
-        org.junit.Assert.assertEquals("大雪", LunarCalendar.solarTerm(LocalDate.of(2026, 12, 21)))
+    fun solarTerm_onlyOnExactDay() {
+        // 2026 冬至为 12 月 22 日；仅当天显示节气，12 月 21 日与 23 日都不显示。
+        org.junit.Assert.assertEquals("", LunarCalendar.solarTerm(LocalDate.of(2026, 12, 21)))
         org.junit.Assert.assertEquals("冬至", LunarCalendar.solarTerm(LocalDate.of(2026, 12, 22)))
-        org.junit.Assert.assertEquals("冬至", LunarCalendar.solarTerm(LocalDate.of(2026, 12, 23)))
-        // 跨年：2027-01-03 尚未到小寒，仍显示上一年冬至。
-        org.junit.Assert.assertEquals("冬至", LunarCalendar.solarTerm(LocalDate.of(2027, 1, 3)))
+        org.junit.Assert.assertEquals("", LunarCalendar.solarTerm(LocalDate.of(2026, 12, 23)))
+        // 跨年：2027-01-03 尚未到小寒，不沿用上一年冬至；小寒当天正常显示。
+        org.junit.Assert.assertEquals("", LunarCalendar.solarTerm(LocalDate.of(2027, 1, 3)))
+        org.junit.Assert.assertEquals("小寒", LunarCalendar.solarTerm(LocalDate.of(2027, 1, 5)))
+        org.junit.Assert.assertEquals("", LunarCalendar.solarTerm(LocalDate.of(2027, 1, 6)))
     }
 
     @Test
@@ -55,8 +57,10 @@ class LunarCalendarTest {
         assertTrue("应包含国庆节：$line", line.contains("国庆节"))
         assertTrue("节日当天不再重复星期：$line", !line.contains("周四"))
         assertTrue("仍应包含农历：$line", line.contains("农历"))
-        val widget = LunarCalendar.widgetDateLine(LocalDate.of(2026, 12, 23), "周三")
-        assertTrue("组件日期行应包含农历：$widget", widget.contains("农历"))
-        assertTrue("组件日期行应包含冬至：$widget", widget.contains("冬至"))
+        val onTerm = LunarCalendar.widgetDateLine(LocalDate.of(2026, 12, 22), "周二")
+        assertTrue("冬至当天组件日期行应包含冬至：$onTerm", onTerm.contains("冬至"))
+        val nextDay = LunarCalendar.widgetDateLine(LocalDate.of(2026, 12, 23), "周三")
+        assertTrue("组件日期行应包含农历：$nextDay", nextDay.contains("农历"))
+        assertTrue("冬至次日不应继续显示冬至：$nextDay", !nextDay.contains("冬至"))
     }
 }
