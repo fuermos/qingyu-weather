@@ -4,10 +4,12 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.10.5`（全平台统一版本，Android versionCode = 11005；版本号唯一来源为根目录 [`VERSION`](VERSION)）
+- 当前版本：`v1.10.6`（全平台统一版本，Android versionCode = 11006；版本号唯一来源为根目录 [`VERSION`](VERSION)）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
+
+> v1.10.6：桌面组件统一改为**固定在桌面层**，不再置顶遮挡其他窗口（旧配置里的 `alwaysOnTop=true` 会自动迁移）。Windows / Ubuntu / macOS 桌面组件与 Android 桌面小组件均新增**透明度调整**：Windows / macOS 在右键或托盘菜单「窗口透明度」选择 30%–100%；Ubuntu 点右上角 `◑` 循环切换；Android 在「设置 → 字体大小 → 桌面小组件透明度」或「桌面小组件」面板选择 100% / 80% / 60% / 40%，只调背景 alpha、文字保持清晰。
 
 > v1.10.5：修复 Windows 桌面组件添加城市总是提示「没有找到该城市」（如输入「宁乡」「宁乡市」）的问题——原 JSON 解析用 `Deserialize<Dictionary<…>>`，嵌套数组被解析成 `ArrayList`，导致 `features as object[]` 恒为 `null`。现统一改用 `DeserializeObject` 解析，Photon 城市搜索、反向地理编码、IP 定位地理编码与 Open-Meteo 兜底均可正常读取结果，可添加全国任意城市、县级市与区县。
 
@@ -105,7 +107,7 @@
 - **刷新全部城市**：城市管理页右上角可手动刷新全部城市；进入页面时自动补刷新缺失或超过 15 分钟的城市；后台定时任务也会刷新所有已保存城市，为城市卡片和气象预警提供最新数据。
 - **与桌面组件协同**：桌面组件默认跟随当前城市，首页切换城市后会同步刷新；单独绑定某城市的组件保持显示绑定城市，不受切换影响。从桌面组件进入 App 时会直接回到首页并定位到该组件绑定的城市。
 
-### 桌面小组件（6 种尺寸 + 5 套配色 + 跟随系统 + 4 款开源字体 + 4 档字号）
+### 桌面小组件（6 种尺寸 + 5 套配色 + 跟随系统 + 4 款开源字体 + 4 档字号 + 4 档透明度）
 
 | 组件 | 尺寸 | 展示内容 |
 | --- | --- | --- |
@@ -120,6 +122,7 @@
 - **5 套配色 + 跟随系统**：深色玻璃、浅色卡片、暖阳橘、深海蓝、极简灰，另提供「跟随系统」自动在深/浅色间切换（系统切换深浅色时自动更新组件）。每个组件独立保存，可在添加/重新配置时选择，也可直接点组件上的 **◐** 按钮循环切换；面板顶部可实时预览。
 - **4 款字体可调**：系统默认、思源黑体（Noto Sans SC）、霞鹜文楷（LXGW WenKai Lite）、等宽极客（JetBrains Mono）。除迷你条外，其余组件都有 **Aa** 按钮循环切换字体；迷你条可在配置页里选择。在组件面板与配置页中都能预览字体效果。
 - **4 档字号可调（全局）**：小 / 标准 / 大 / 特大（85% / 100% / 110% / 120%），同时缩放所有组件的城市、温度、逐小时、预报和按钮文字；可在「设置 → 字体大小」「桌面小组件」面板（带实时预览）或添加/配置组件时调整，修改后立即刷新桌面组件。字号由 `RemoteViews.setTextViewTextSize` 按控件基准字号缩放（dp 数值，不叠加系统字体缩放，避免系统最大字体下组件文字重叠/裁切），最大档位控制在 120%，避免 4×4 多日行被桌面网格裁切；组件面板的实时预览与实际效果一致。
+- **4 档背景透明度（全局）**：100% / 80% / 60% / 40%，只调整组件背景渐变 alpha，文字与按钮保持不透明，方便透出桌面壁纸；可在「设置 → 字体大小 → 桌面小组件透明度」或「桌面小组件」面板切换，修改后立即刷新所有组件。
 - **字体授权（重要）**：三款内置字体均采用 **SIL Open Font License 1.1（OFL-1.1）**，按许可可免费使用、嵌入、修改与再分发（包括商业用途，不得单独出售字体本身）。本项目直接内置官方原版字体文件，未做裁剪或改名；授权全文随 APK 打包在 `assets/licenses/`（`OFL-NotoSansSC.txt`、`OFL-LXGWWenKai.txt`、`OFL-JetBrainsMono.txt`），并在「设置 → 桌面小组件」与组件配置页中注明。
 - **进入 App 入口**：城市名后带 **›** 提示，点城市名或任意天气内容（温度、天气描述、AQI、逐小时、多日预报等）都会打开 App 并切换到该组件绑定的城市；顶部 ◐ / Aa / ↻ 是独立按钮，不会触发跳转，组件背景不绑定整块点击，避免误触。
 - **排版无留白**：2×2 / 4×2 / 4×3 / 4×4 使用可伸缩区域或等权行填满组件高度，不再出现底部大块空白；2×2 当前天气将 AQI 并入高低温行，把空间留给换肤 / 字体 / 刷新按钮。
@@ -224,9 +227,9 @@ app/src/main/java/com/qingyu/weather
 │   ├── CitiesScreen.kt          # 城市管理/首次引导（天气卡片、编辑排序、删除确认、刷新全部）
 │   ├── SettingsScreen.kt        # 设置（更新、通知、数据源、时间显示、应用皮肤、字体大小、刷新、组件说明）
 │   ├── ReminderSettingsSection.kt # 三档提醒阈值、语音引擎/试听、天气闹钟与地震速报设置
-│   ├── WidgetsScreen.kt         # 桌面组件面板（配色/字体/字号预览 + 一键添加）
+│   ├── WidgetsScreen.kt         # 桌面组件面板（配色/字体/字号/透明度预览 + 一键添加）
 │   └── theme/                   # AppSkin 皮肤系统、全局背景纹理、字号档位与天气配色
-├── widget/                      # 6 个 Provider、RemoteViews 组装、配色/字体/字号、配置页、一键固定
+├── widget/                      # 6 个 Provider、RemoteViews 组装、配色/字体/字号/透明度、配置页、一键固定
 ├── res/font/                    # 3 款 SIL OFL 1.1 开源字体（原版文件，未裁剪）
 ├── assets/licenses/             # 3 款字体的 OFL 授权全文
 ├── notify/NotificationHelper.kt # 预警与降雨通知、去重、权限工具
@@ -255,7 +258,7 @@ sdk.dir=/path/to/android-sdk
 - Wrapper 默认从腾讯云镜像下载 Gradle 8.14.3；如网络环境不同，可改 `gradle/wrapper/gradle-wrapper.properties`。
 - `settings.gradle.kts` 配置了阿里云 Maven 镜像 + google()/mavenCentral()，国内网络可直接解析依赖。
 - 构建系统为 Windows 且挂载了慢速网络盘时，可加 `--no-watch-fs` 关闭 Gradle 文件系统监听。
-- 发版前更新根目录 `VERSION`（如 `1.10.5`），Android `versionName/versionCode`、Windows exe 版本、Ubuntu/macOS 包名都会自动同步。
+- 发版前更新根目录 `VERSION`（如 `1.10.6`），Android `versionName/versionCode`、Windows exe 版本、Ubuntu/macOS 包名都会自动同步。
 - 统一 Release 资产命名：`qingyu-weather-v<VERSION>.apk`、`qingyu-weather-desktop-win-x64-v<VERSION>.exe`、`qingyu-weather-desktop-ubuntu-v<VERSION>.zip`、`qingyu-weather-desktop-macos-v<VERSION>.zip`。
 - 说明：为保证字体授权链路清晰，三款开源字体直接内置官方原版文件（未做裁剪或改名），因此 APK 体积会比 v1.2.0 大约增加 15 MB。
 

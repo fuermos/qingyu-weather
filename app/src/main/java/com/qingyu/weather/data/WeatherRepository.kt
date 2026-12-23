@@ -308,6 +308,13 @@ class WeatherRepository(context: Context) {
         settings.edit().putString(KEY_WIDGET_FONT_SIZE, id).apply()
     }
 
+    /** 桌面小组件背景透明度 id（全局），见 WidgetOpacity。 */
+    fun getWidgetOpacity(): String = settings.getString(KEY_WIDGET_OPACITY, "100") ?: "100"
+
+    fun setWidgetOpacity(id: String) {
+        settings.edit().putString(KEY_WIDGET_OPACITY, id).apply()
+    }
+
     // ---------- Widget style & font ----------
 
     /** 组件配色风格 id，见 [com.qingyu.weather.widget.WidgetStyle]。 */
@@ -378,6 +385,7 @@ class WeatherRepository(context: Context) {
         private const val KEY_EQ_MAX_DIST = "earthquake_max_distance_km"
         private const val KEY_APP_FONT_SIZE = "app_font_size"
         private const val KEY_WIDGET_FONT_SIZE = "widget_font_size"
+        private const val KEY_WIDGET_OPACITY = "widget_opacity"
         const val STYLE_DARK = "dark"
         const val STYLE_LIGHT = "light"
         const val FONT_SYSTEM = "system"

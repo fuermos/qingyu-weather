@@ -162,6 +162,7 @@ object WidgetUpdater {
         val style = WidgetStyle.resolve(context, repo.getWidgetStyle(widgetId))
         val font = WidgetFont.fromId(repo.getWidgetFont(widgetId))
         val fontScale = WidgetFontSize.fromId(repo.getWidgetFontSize()).scale
+        val opacity = WidgetOpacity.fromId(repo.getWidgetOpacity())
 
         // 字体通过布局副本实现：RemoteViews 不允许运行时反射调用 setTypeface。
         val rv = RemoteViews(context.packageName, font.layoutId(kind))
@@ -172,7 +173,7 @@ object WidgetUpdater {
         }
         val stale = data != null &&
             System.currentTimeMillis() - data.fetchedAt >= STALE_AFTER_MS
-        applyStyle(rv, kind, style, stale)
+        applyStyle(rv, kind, style, opacity, stale)
         applyTextSize(rv, kind, fontScale)
         bindClicks(context, widgetId, kind, rv, city?.id)
         return rv
@@ -594,7 +595,13 @@ object WidgetUpdater {
         return "${d.weekdayLabel}  $icon ${d.textDay}  $range"
     }
 
-    private fun applyStyle(rv: RemoteViews, kind: WidgetKind, style: WidgetStyle, stale: Boolean = false) {
+    private fun applyStyle(
+        rv: RemoteViews,
+        kind: WidgetKind,
+        style: WidgetStyle,
+        opacity: WidgetOpacity = WidgetOpacity.FULL,
+        stale: Boolean = false
+    ) {
         val title = c(style.title)
         val desc = c(style.desc)
         val secondary = c(style.secondary)
@@ -605,7 +612,7 @@ object WidgetUpdater {
         val day = c(style.day)
         val refresh = c(style.refresh)
 
-        rv.setInt(R.id.w_root, "setBackgroundResource", style.bgRes)
+        rv.setInt(R.id.w_root, "setBackgroundResource", opacity.backgroundRes(style))
 
         // 所有尺寸共有的控件
         rv.setTextColor(R.id.w_city, title)

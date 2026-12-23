@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material3.LocalTextStyle
 import com.qingyu.weather.widget.WidgetFont
 import com.qingyu.weather.widget.WidgetFontSize
+import com.qingyu.weather.widget.WidgetOpacity
 import com.qingyu.weather.widget.WidgetKind
 import com.qingyu.weather.widget.WidgetPinHelper
 import com.qingyu.weather.widget.WidgetStyle
@@ -112,7 +113,9 @@ private fun previewColors(style: WidgetStyle): PreviewColors = PreviewColors(
 fun WidgetsScreen(
     onBack: () -> Unit,
     widgetFontSizeId: String,
-    onWidgetFontSizeChange: (String) -> Unit
+    onWidgetFontSizeChange: (String) -> Unit,
+    widgetOpacityId: String = WidgetOpacity.FULL.id,
+    onWidgetOpacityChange: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     var hint by remember { mutableStateOf<String?>(null) }
@@ -121,6 +124,7 @@ fun WidgetsScreen(
     val selectedStyle = WidgetStyle.resolve(context, selectedStyleId)
     val selectedFont = WidgetFont.fromId(selectedFontId)
     val selectedFontSize = WidgetFontSize.fromId(widgetFontSizeId)
+    val selectedOpacity = WidgetOpacity.fromId(widgetOpacityId)
     val supported = remember { WidgetPinHelper.isSupported(context) }
 
     Column(
@@ -151,7 +155,7 @@ fun WidgetsScreen(
             )
         }
         Text(
-            "点一下直接放到桌面；5 套配色 + 跟随系统、4 款开源字体、4 档字号，每个组件可单独设置配色与字体。点组件上的城市名（带 ›）或天气内容进入应用；桌面上的 ◐ 换风格、Aa 换字体、↻ 刷新天气，都不会打开应用。",
+            "点一下直接放到桌面；5 套配色 + 跟随系统、4 款开源字体、4 档字号、4 档背景透明度，每个组件可单独设置配色与字体。点组件上的城市名（带 ›）或天气内容进入应用；桌面上的 ◐ 换风格、Aa 换字体、↻ 刷新天气，都不会打开应用。",
             fontSize = 13.sp,
             lineHeight = 19.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -212,7 +216,7 @@ fun WidgetsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(start = 2.dp, bottom = 12.dp),
+                .padding(start = 2.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             WidgetFontSize.entries.forEach { size ->
@@ -220,6 +224,28 @@ fun WidgetsScreen(
                     text = size.label,
                     selected = selectedFontSize.id == size.id,
                     onClick = { onWidgetFontSizeChange(size.id) }
+                )
+            }
+        }
+
+        Text(
+            "背景透明度（所有组件同步） · 当前 ${selectedOpacity.label}",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(start = 2.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            WidgetOpacity.entries.forEach { opacity ->
+                StyleChip(
+                    text = opacity.label,
+                    selected = selectedOpacity.id == opacity.id,
+                    onClick = { onWidgetOpacityChange(opacity.id) }
                 )
             }
         }
@@ -249,6 +275,7 @@ fun WidgetsScreen(
                     style = selectedStyle,
                     font = selectedFont,
                     fontSize = selectedFontSize,
+                    opacity = selectedOpacity,
                     onAdd = {
                         val ok = WidgetPinHelper.requestPin(context, spec.kind)
                         if (ok) {
@@ -323,6 +350,7 @@ private fun WidgetSpecCard(
     style: WidgetStyle,
     font: WidgetFont,
     fontSize: WidgetFontSize,
+    opacity: WidgetOpacity,
     onAdd: () -> Unit
 ) {
     Surface(
@@ -332,7 +360,7 @@ private fun WidgetSpecCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
-            WidgetPreview(spec.kind, style, font, fontSize)
+            WidgetPreview(spec.kind, style, font, fontSize, opacity)
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -377,19 +405,25 @@ private fun WidgetSpecCard(
 }
 
 @Composable
-private fun WidgetPreview(kind: WidgetKind, style: WidgetStyle, font: WidgetFont, fontSize: WidgetFontSize) {
+private fun WidgetPreview(
+    kind: WidgetKind,
+    style: WidgetStyle,
+    font: WidgetFont,
+    fontSize: WidgetFontSize,
+    opacity: WidgetOpacity
+) {
     when (kind) {
-        WidgetKind.MINI -> WidgetSurface(Modifier.height(54.dp), style, font, fontSize) { MiniPreview() }
-        WidgetKind.COMPACT -> WidgetSurface(Modifier.height(82.dp), style, font, fontSize) { CompactPreview() }
+        WidgetKind.MINI -> WidgetSurface(Modifier.height(54.dp), style, font, fontSize, opacity) { MiniPreview() }
+        WidgetKind.COMPACT -> WidgetSurface(Modifier.height(82.dp), style, font, fontSize, opacity) { CompactPreview() }
         WidgetKind.SMALL -> Box(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            WidgetSurface(Modifier.width(176.dp).height(172.dp), style, font, fontSize) { SmallPreview() }
+            WidgetSurface(Modifier.width(176.dp).height(172.dp), style, font, fontSize, opacity) { SmallPreview() }
         }
-        WidgetKind.LARGE -> WidgetSurface(Modifier.height(148.dp), style, font, fontSize) { LargePreview() }
-        WidgetKind.FORECAST -> WidgetSurface(Modifier.height(246.dp), style, font, fontSize) { ForecastPreview() }
-        WidgetKind.FULL -> WidgetSurface(Modifier.height(260.dp), style, font, fontSize) { FullPreview() }
+        WidgetKind.LARGE -> WidgetSurface(Modifier.height(148.dp), style, font, fontSize, opacity) { LargePreview() }
+        WidgetKind.FORECAST -> WidgetSurface(Modifier.height(246.dp), style, font, fontSize, opacity) { ForecastPreview() }
+        WidgetKind.FULL -> WidgetSurface(Modifier.height(260.dp), style, font, fontSize, opacity) { FullPreview() }
     }
 }
 
@@ -399,14 +433,19 @@ private fun WidgetSurface(
     style: WidgetStyle,
     font: WidgetFont,
     fontSize: WidgetFontSize,
+    opacity: WidgetOpacity = WidgetOpacity.FULL,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(24.dp)
+    val alpha = opacity.percent / 100f
     val background = Brush.linearGradient(
-        listOf(parseHexColor(style.gradientStart), parseHexColor(style.gradientEnd))
+        listOf(
+            parseHexColor(style.gradientStart).let { it.copy(alpha = it.alpha * alpha) },
+            parseHexColor(style.gradientEnd).let { it.copy(alpha = it.alpha * alpha) }
+        )
     )
     val borderColor = if (style.darkBackground) Color.Transparent
-    else parseHexColor(style.title).copy(alpha = 0.14f)
+    else parseHexColor(style.title).copy(alpha = 0.14f * alpha)
     val baseTextStyle = LocalTextStyle.current
     val family = remember(font) { previewFontFamily(font) }
     val density = LocalDensity.current

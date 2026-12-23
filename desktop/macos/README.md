@@ -10,9 +10,9 @@
 - 右上角按钮：`文` 切换字体、`Aa` 调整字号（4 档）、`◐` 切换主题（11 套）、`↻` 手动刷新
 - 11 套主题：深色玻璃、浅色卡片、暖阳橘、深海蓝、极简灰、赛博霓虹、林境冒险、精灵乐园、史诗符文、粉彩少女、国风青瓷
 - 3 种字体：系统默认（苹方）、思源黑体（Noto Sans SC）、霞鹜文楷（LXGW WenKai）；后两者为 SIL OFL 开源字体，已随 App 内嵌
-- 拖动卡片空白处移动；右键或菜单栏「晴屿」图标打开菜单：切换城市/主题/字体/字号、刷新间隔、置顶显示、开机自动启动、开源许可、退出
+- 拖动卡片空白处移动；右键或菜单栏「晴屿」图标打开菜单：切换城市/主题/字体/字号、刷新间隔、窗口透明度（30%–100%）、开机自动启动、开源许可、退出
 - 自动刷新（默认 30 分钟）；断网保留上次缓存；写入失败或接口失败有明确状态提示
-- 桌面层显示（不占 Dock，不随切换空间消失）；可右键选择「窗口置顶显示」
+- 固定在桌面层显示（不占 Dock、不随切换空间消失、不遮挡普通窗口）；透明度通过菜单调整并保存到配置 `opacity`
 
 数据源：Open-Meteo（CC BY 4.0）。数据与预报仅供参考，请以当地气象台发布为准。
 
@@ -44,7 +44,7 @@ cp -R desktop/macos/dist/QingyuWeather.app /Applications/
 
 ## 下载与升级
 
-- 下载：统一 Release `v1.10.5`（与 Android 同一 Release）中的 `qingyu-weather-desktop-macos-v1.10.5.zip`，解压后把 `QingyuWeather.app` 拖入「应用程序」。
+- 下载：统一 Release `v1.10.6`（与 Android 同一 Release）中的 `qingyu-weather-desktop-macos-v1.10.6.zip`，解压后把 `QingyuWeather.app` 拖入「应用程序」。
 - 若 Release 中尚无 macOS zip：可把 `desktop/ci/desktop-release.yml` 复制到 `.github/workflows/release-desktop-assets.yml` 让 GitHub Actions 自动编译并上传到同一个 `vX.Y.Z` Release（见 `desktop/ci/README.md`），或在本地 macOS 执行 `bash desktop/macos/build.sh` 读取根目录 `VERSION` 生成 `dist/qingyu-weather-desktop-macos-v<VERSION>.zip` 后手动上传。
 - 升级：在仓库中执行 `bash desktop/macos/upgrade.sh`，自动拉取最新统一 `v*` Release（兼容旧 `desktop-v*`）中的 macOS 包、退出旧进程并替换到 `~/Applications/QingyuWeather.app` 后重新打开。
 
@@ -62,7 +62,7 @@ cp -R desktop/macos/dist/QingyuWeather.app /Applications/
   "skin": 0,
   "font": 0,
   "size": 1,
-  "alwaysOnTop": false,
+  "opacity": 100,
   "refreshMinutes": 30,
   "cities": [
     { "name": "长沙", "lat": 28.23, "lon": 112.94 }

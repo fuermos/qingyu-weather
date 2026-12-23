@@ -67,7 +67,9 @@ struct AppConfig {
     var size: Int = 1
     var x: Double? = nil
     var y: Double? = nil
+    // 旧版本遗留字段，仅用于兼容旧配置；组件现固定为桌面层，不再置顶。
     var alwaysOnTop: Bool = false
+    var opacity: Int = 100
     var refreshMinutes: Int = 30
 }
 
@@ -779,7 +781,9 @@ final class WidgetController: NSObject, NSMenuDelegate {
         cfg.skin = max(0, min(skins.count - 1, intValue(obj["skin"])))
         cfg.font = max(0, min(fontNames.count - 1, intValue(obj["font"])))
         cfg.size = max(0, min(sizeScales.count - 1, intValue(obj["size"], 1)))
-        cfg.alwaysOnTop = (obj["alwaysOnTop"] as? Bool) ?? false
+        cfg.alwaysOnTop = false
+        let rawOpacity = intValue(obj["opacity"], 100)
+        cfg.opacity = [100, 90, 80, 70, 60, 50, 40, 30].contains(rawOpacity) ? rawOpacity : 100
         let minutes = intValue(obj["refreshMinutes"], 30)
         cfg.refreshMinutes = [30, 60, 120].contains(minutes) ? minutes : 30
         if let nx = numValue(obj["x"]), let ny = numValue(obj["y"]) {
@@ -794,7 +798,8 @@ final class WidgetController: NSObject, NSMenuDelegate {
             "skin": config.skin,
             "font": config.font,
             "size": config.size,
-            "alwaysOnTop": config.alwaysOnTop,
+            "alwaysOnTop": false,
+            "opacity": config.opacity,
             "refreshMinutes": config.refreshMinutes,
             "cities": config.cities.map { ["name": $0.name, "lat": $0.lat, "lon": $0.lon] },
         ]
@@ -912,7 +917,8 @@ final class WidgetController: NSObject, NSMenuDelegate {
         window.hidesOnDeactivate = false
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-        window.level = config.alwaysOnTop ? .floating : desktopLevel()
+        window.level = desktopLevel()
+        window.alphaValue = CGFloat(config.opacity) / 100.0
         view = WidgetView(frame: NSRect(origin: .zero, size: size))
         view.controller = self
         window.contentView = view
@@ -963,8 +969,14 @@ final class WidgetController: NSObject, NSMenuDelegate {
 
     func applyZOrder() {
         guard window != nil else { return }
-        window.level = config.alwaysOnTop ? .floating : desktopLevel()
+        // 固定在桌面层，不遮挡普通窗口；忽略旧配置里的 alwaysOnTop。
+        window.level = desktopLevel()
         window.orderFrontRegardless()
+    }
+
+    func applyOpacity() {
+        guard window != nil else { return }
+        window.alphaValue = CGFloat(config.opacity) / 100.0
     }
 
     // ---------------- status / menu ----------------
@@ -1050,7 +1062,21 @@ final class WidgetController: NSObject, NSMenuDelegate {
         menu.addItem(intervalItem)
 
         menu.addItem(.separator())
-        addMenuItem(menu, "窗口置顶显示", #selector(toggleTop(_:)), state: config.alwaysOnTop)
+        let pinItem = NSMenuItem(title: "固定在桌面（不遮挡其他窗口）", action: nil, keyEquivalent: "")
+        pinItem.state = .on
+        pinItem.isEnabled = false
+        menu.addItem(pinItem)
+
+        let opacityMenu = NSMenu()
+        for v in [100, 90, 80, 70, 60, 50, 40, 30] {
+            let item = NSMenuItem(title: "\(v)%", action: #selector(selectOpacityFromMenu(_:)), keyEquivalent: "")
+            item.target = self; item.tag = v; item.state = v == config.opacity ? .on : .off
+            opacityMenu.addItem(item)
+        }
+        let opacityItem = NSMenuItem(title: "窗口透明度", action: nil, keyEquivalent: "")
+        opacityItem.submenu = opacityMenu
+        menu.addItem(opacityItem)
+
         addMenuItem(menu, "开机自动启动", #selector(toggleStartup(_:)), state: isStartupEnabled())
         menu.addItem(.separator())
         addMenuItem(menu, "开源许可与数据来源", #selector(showAbout(_:)))
@@ -1163,10 +1189,10 @@ final class WidgetController: NSObject, NSMenuDelegate {
         startTimer()
     }
 
-    @objc func toggleTop(_ sender: Any?) {
-        config.alwaysOnTop = !config.alwaysOnTop
+    @objc func selectOpacityFromMenu(_ sender: NSMenuItem) {
+        config.opacity = [100, 90, 80, 70, 60, 50, 40, 30].contains(sender.tag) ? sender.tag : 100
         saveConfig()
-        applyZOrder()
+        applyOpacity()
     }
 
     @objc func showAbout(_ sender: Any?) {

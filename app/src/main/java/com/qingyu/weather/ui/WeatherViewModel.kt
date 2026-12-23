@@ -71,6 +71,7 @@ data class WeatherUiState(
     val earthquakeMaxDistanceKm: Int = 500,
     val appFontSize: String = "standard",
     val widgetFontSize: String = "standard",
+    val widgetOpacity: String = "100",
     val updateChecking: Boolean = false,
     val updateChecked: Boolean = false,
     val updateInfo: UpdateInfo? = null,
@@ -125,7 +126,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             earthquakeMinMag = repo.getEarthquakeMinMagnitude(),
             earthquakeMaxDistanceKm = repo.getEarthquakeMaxDistanceKm(),
             appFontSize = repo.getAppFontSize(),
-            widgetFontSize = repo.getWidgetFontSize()
+            widgetFontSize = repo.getWidgetFontSize(),
+            widgetOpacity = repo.getWidgetOpacity()
         )
         WeatherRefreshScheduler.schedule(app, repo.getRefreshMinutes())
         if (active != null && needsRefresh(cached)) {
@@ -172,7 +174,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 earthquakeMinMag = repo.getEarthquakeMinMagnitude(),
                 earthquakeMaxDistanceKm = repo.getEarthquakeMaxDistanceKm(),
                 appFontSize = repo.getAppFontSize(),
-                widgetFontSize = repo.getWidgetFontSize()
+                widgetFontSize = repo.getWidgetFontSize(),
+                widgetOpacity = repo.getWidgetOpacity()
             )
         }
         if (active != null && needsRefresh(cached)) {
@@ -487,6 +490,12 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     fun setWidgetFontSize(sizeId: String) {
         repo.setWidgetFontSize(sizeId)
         _ui.update { it.copy(widgetFontSize = sizeId) }
+        WidgetUpdater.updateAll(app)
+    }
+
+    fun setWidgetOpacity(opacityId: String) {
+        repo.setWidgetOpacity(opacityId)
+        _ui.update { it.copy(widgetOpacity = opacityId) }
         WidgetUpdater.updateAll(app)
     }
 

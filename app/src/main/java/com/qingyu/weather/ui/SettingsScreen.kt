@@ -74,6 +74,7 @@ import com.qingyu.weather.ui.theme.SkinPatternCanvas
 import com.qingyu.weather.update.ApkInstaller
 import com.qingyu.weather.update.UpdateChecker
 import com.qingyu.weather.widget.WidgetFontSize
+import com.qingyu.weather.widget.WidgetOpacity
 import java.io.File
 
 @Composable
@@ -512,6 +513,36 @@ fun SettingsScreen(
                     lineHeight = 17.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 9.dp)
+                )
+
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "桌面小组件透明度",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        WidgetOpacity.fromId(state.widgetOpacity).percentText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Text(
+                    "只调整组件背景透明度，文字保持不透明，方便透出桌面壁纸；修改后立即刷新所有桌面组件。",
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+                Spacer(Modifier.height(9.dp))
+                FontSizeSelector(
+                    options = WidgetOpacity.entries.map { it.id to it.label },
+                    selectedId = state.widgetOpacity,
+                    onSelect = vm::setWidgetOpacity
                 )
             }
         }

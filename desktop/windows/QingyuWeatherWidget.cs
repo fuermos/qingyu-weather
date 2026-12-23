@@ -43,7 +43,10 @@ namespace QingyuWeatherDesktop
         public int x = 0;
         public int y = 0;
         public bool hasPosition = false;
+        // 旧版本遗留字段，仅用于兼容已有 config.json；组件现固定为桌面层，不再置顶。
         public bool alwaysOnTop = false;
+        // 组件整体不透明度百分比（30–100）。
+        public int opacity = 100;
         public int refreshMinutes = 30;
         public string lastUpdateCheck = "";
         public bool autoLocate = true;
@@ -693,6 +696,9 @@ namespace QingyuWeatherDesktop
             if (config.sizeIndex < 0 || config.sizeIndex >= sizeScales.Length) config.sizeIndex = 1;
             if (config.refreshMinutes != 30 && config.refreshMinutes != 60 && config.refreshMinutes != 120)
                 config.refreshMinutes = 30;
+            // 迁移旧配置：此前开启过「窗口置顶」的用户统一改为固定在桌面层，不再遮挡其他窗口。
+            config.alwaysOnTop = false;
+            config.opacity = Math.Max(30, Math.Min(100, (config.opacity / 10) * 10));
         }
 
         private void SaveConfig()
@@ -936,15 +942,27 @@ namespace QingyuWeatherDesktop
 
             menu.Items.Add(new ToolStripSeparator());
 
-            ToolStripMenuItem topItem = new ToolStripMenuItem("窗口置顶显示");
-            topItem.Checked = config.alwaysOnTop;
-            topItem.Click += delegate
+            ToolStripMenuItem desktopPinItem = new ToolStripMenuItem("固定在桌面（不遮挡其他窗口）");
+            desktopPinItem.Checked = true;
+            desktopPinItem.Enabled = false;
+            menu.Items.Add(desktopPinItem);
+
+            ToolStripMenuItem opacityMenu = new ToolStripMenuItem("窗口透明度");
+            int[] opacityValues = new int[] { 100, 90, 80, 70, 60, 50, 40, 30 };
+            for (int i = 0; i < opacityValues.Length; i++)
             {
-                config.alwaysOnTop = !config.alwaysOnTop;
-                SaveConfig();
-                ApplyZOrder();
-            };
-            menu.Items.Add(topItem);
+                int value = opacityValues[i];
+                ToolStripMenuItem item = new ToolStripMenuItem(value + "%");
+                item.Checked = config.opacity == value;
+                item.Click += delegate
+                {
+                    config.opacity = value;
+                    SaveConfig();
+                    UpdateLayered();
+                };
+                opacityMenu.DropDownItems.Add(item);
+            }
+            menu.Items.Add(opacityMenu);
 
             bool startup = IsStartupEnabled();
             ToolStripMenuItem startupItem = new ToolStripMenuItem("开机自动启动");
@@ -1807,16 +1825,11 @@ namespace QingyuWeatherDesktop
         private void ApplyZOrder()
         {
             if (!IsHandleCreated) return;
-            if (config.alwaysOnTop)
-            {
-                TopMost = true;
-                SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            }
-            else
-            {
-                TopMost = false;
-                SetWindowPos(Handle, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            }
+            // 桌面小组件固定在桌面层：始终置于普通窗口下方，不抢占焦点、不遮挡其他窗口。
+            // 即使旧配置里 alwaysOnTop=true，也统一按桌面层处理。
+            config.alwaysOnTop = false;
+            TopMost = false;
+            SetWindowPos(Handle, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
 
         private bool IsStartupEnabled()
@@ -2228,7 +2241,7 @@ namespace QingyuWeatherDesktop
                     BLENDFUNCTION blend = new BLENDFUNCTION();
                     blend.BlendOp = AC_SRC_OVER;
                     blend.BlendFlags = 0;
-                    blend.SourceConstantAlpha = 255;
+                    blend.SourceConstantAlpha = (byte)(Math.Max(30, Math.Min(100, config.opacity)) * 255 / 100);
                     blend.AlphaFormat = AC_SRC_ALPHA;
                     UpdateLayeredWindow(Handle, screenDc, IntPtr.Zero, ref size, memDc, ref src, 0, ref blend, ULW_ALPHA);
                 }

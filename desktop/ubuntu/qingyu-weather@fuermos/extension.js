@@ -29,6 +29,7 @@ const SKINS = ['dark', 'light', 'orange', 'blue', 'gray', 'cyber', 'forest', 'sp
 const SKIN_LABELS = ['深色玻璃', '浅色卡片', '暖阳橘', '深海蓝', '极简灰', '赛博霓虹', '林境冒险', '精灵乐园', '史诗符文', '粉彩少女', '国风青瓷'];
 const SIZES = ['small', 'standard', 'large', 'xlarge'];
 const FONTS = ['system', 'noto', 'wenkai'];
+const OPACITIES = [100, 90, 80, 70, 60, 50, 40, 30];
 
 function defaultConfig() {
     return {
@@ -38,6 +39,7 @@ function defaultConfig() {
         font: 0,
         x: null,
         y: null,
+        opacity: 100,
         refreshMinutes: 30,
         cities: DEFAULT_CITIES.map(c => ({name: c.name, lat: c.lat, lon: c.lon})),
     };
@@ -339,6 +341,7 @@ export default class QingyuWeatherExtension extends Extension {
             cfg.skin = clamp(Number(cfg.skin) || 0, 0, SKINS.length - 1);
             cfg.size = clamp(Number(cfg.size) || 0, 0, SIZES.length - 1);
             cfg.font = clamp(Number(cfg.font) || 0, 0, FONTS.length - 1);
+            cfg.opacity = OPACITIES.includes(Number(cfg.opacity)) ? Number(cfg.opacity) : 100;
             cfg.refreshMinutes = [30, 60, 120].includes(Number(cfg.refreshMinutes)) ? Number(cfg.refreshMinutes) : 30;
             cfg.x = cfg.x === null || cfg.x === undefined || !Number.isFinite(Number(cfg.x)) ? null : Number(cfg.x);
             cfg.y = cfg.y === null || cfg.y === undefined || !Number.isFinite(Number(cfg.y)) ? null : Number(cfg.y);
@@ -512,6 +515,9 @@ export default class QingyuWeatherExtension extends Extension {
         this._root.add_style_class_name(`qy-skin-${SKINS[this._config.skin]}`);
         this._root.add_style_class_name(`qy-size-${SIZES[this._config.size]}`);
         this._root.add_style_class_name(`qy-font-${FONTS[this._config.font]}`);
+        // 组件挂在 backgroundGroup 桌面层，始终不遮挡普通窗口；这里应用整体透明度。
+        const opacity = OPACITIES.includes(Number(this._config.opacity)) ? Number(this._config.opacity) : 100;
+        this._root.set_opacity(opacity / 100);
     }
 
     _setupDrag() {
@@ -664,6 +670,7 @@ export default class QingyuWeatherExtension extends Extension {
         header.add_child(this._makeButton('文', '切换字体', 'qy-icon-btn qy-font-btn', () => this._cycleFont()));
         header.add_child(this._makeButton('Aa', '调整字号', 'qy-icon-btn qy-size-btn', () => this._cycleSize()));
         header.add_child(this._makeButton('◐', '切换配色风格', 'qy-icon-btn qy-skin-btn', () => this._cycleSkin()));
+        header.add_child(this._makeButton('◑', '调整透明度', 'qy-icon-btn qy-opacity-btn', () => this._cycleOpacity()));
         header.add_child(this._makeButton('↻', '刷新天气', 'qy-icon-btn qy-refresh-btn', () => this._refresh(true)));
         this._root.add_child(header);
 
@@ -879,6 +886,15 @@ export default class QingyuWeatherExtension extends Extension {
 
     _cycleFont() {
         this._config.font = (this._config.font + 1) % FONTS.length;
+        this._applyRootClasses();
+        this._saveConfig();
+        this._scheduleRender();
+    }
+
+    _cycleOpacity() {
+        const current = Number(this._config.opacity);
+        const idx = Math.max(0, OPACITIES.indexOf(OPACITIES.includes(current) ? current : 100));
+        this._config.opacity = OPACITIES[(idx + 1) % OPACITIES.length];
         this._applyRootClasses();
         this._saveConfig();
         this._scheduleRender();

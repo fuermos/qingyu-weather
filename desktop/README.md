@@ -19,7 +19,7 @@
 
 发布页：<https://github.com/fuermos/qingyu-weather/releases>（取最新版本 `vX.Y.Z`，与 Android APK 在同一个 Release）
 
-| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.10.5） | 使用方式 | 升级方式 |
+| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.10.6） | 使用方式 | 升级方式 |
 | --- | --- | --- | --- |
 | Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe`（单文件，双击即用，无需安装） | 双击运行 | 右键托盘图标 →「检查更新」：自动下载新 exe、后台替换并重启；每天首次启动也会静默检查一次，发现新版本用托盘气泡提示 |
 | Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（内含扩展、内置字体、安装与升级脚本） | 解压后 `bash install.sh` | 解压包内 `bash upgrade.sh` 一键拉取最新发布并重装 |
@@ -39,11 +39,13 @@
   - `文`：切换字体（系统默认 / 思源黑体 / 霞鹜文楷）
   - `Aa`：调整字号（小 / 标准 / 大 / 特大）
   - `◐`：切换主题皮肤（11 套）
+  - `◑`（Ubuntu）：切换透明度（100% → 90% → … → 30%）
   - `↻`：手动刷新，不跳转其他界面
 - 城市切换（预置 8 个国内城市：长沙、北京、上海、广州、深圳、成都、杭州、武汉；Windows 点击城市名弹出下拉菜单，可搜索并添加全国任意城市 / 县级市 / 区县，如「宁乡」；Ubuntu/macOS 可在配置文件中添加）
 - 自动刷新（默认 30 分钟）+ 断网本地缓存 + 错误提示
 - 拖动卡片空白处移动位置，自动记忆坐标
-- 桌面层显示，不抢焦点；Windows/macOS 支持开机自启开关
+- 固定在桌面层显示，不抢焦点、不遮挡普通窗口；Windows / macOS 支持开机自启开关
+- 透明度可调：Windows / macOS 右键或托盘菜单「窗口透明度」30%–100%；Ubuntu 点 `◑` 循环切换；配置项 `opacity` 同步保存
 - 轻量：无广告、无追踪、无登录、无第三方闭源 SDK
 
 ## 11 套主题皮肤
@@ -76,6 +78,7 @@
 
 ## 验证记录
 
+- 2026-12-23：v1.10.6 桌面组件取消置顶，统一固定在桌面层不遮挡普通窗口（迁移旧 `alwaysOnTop=true` 配置）；Windows / Ubuntu / macOS 与 Android 桌面小组件新增透明度调整；Android 组件以预生成渐变 drawable 调整背景 alpha，文字与按钮保持不透明。Windows 重新编译通过，Android `assembleRelease + testDebugUnitTest`、Ubuntu `package.sh` 重新打包。
 - 2026-12-22：v1.10.5 修复 Windows 桌面组件添加城市总是提示找不到城市的问题——JSON 改用 `DeserializeObject` 解析（原 `Deserialize<Dictionary<…>>` 会把数组解析成 `ArrayList`，导致 Photon / Open-Meteo 搜索结果全部被丢弃）；宁乡、宁乡市等全国城市与区县均可正常添加。
 - 2026-12-22：v1.10.4 修复 Windows 桌面组件城市下拉菜单点击「添加城市…」「自动定位」时报 `ObjectDisposedException: ContextMenuStrip` 的问题——菜单延迟释放，添加城市输入框改为菜单关闭后再打开。
 - 2026-12-22：v1.10.3 修复 Windows 桌面组件托盘图标右键没有菜单的问题（先构建菜单再创建托盘图标），右键任务栏托盘图标即可选择「退出」等菜单项；同时修复点击「自动定位」可能卡住/崩溃的问题（移除阻塞的权限确认调用，系统位置请求设 12 秒硬超时，失败回退 IP，并记录 crash.log）。
