@@ -495,13 +495,16 @@ private fun HeroSection(
                         weekdayCn(localDate.dayOfWeek)
                     ),
                     color = Color.White.copy(alpha = 0.82f),
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.weight(1f)
                 )
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
                 Text(
                     updateLabel,
                     color = Color.White.copy(alpha = 0.72f),
-                    fontSize = 11.sp
+                    fontSize = 11.sp,
+                    maxLines = 1
                 )
             }
 

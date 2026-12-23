@@ -4,10 +4,12 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.10.7`（全平台统一版本，Android versionCode = 11007；版本号唯一来源为根目录 [`VERSION`](VERSION)）
+- 当前版本：`v1.10.8`（全平台统一版本，Android versionCode = 11008；版本号唯一来源为根目录 [`VERSION`](VERSION)）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
+
+> v1.10.8：**农历与二十四节气**——Android 首页日期行显示「公历 + 星期 · 农历 · 当前节气」（继续使用 MIT 许可的 `lunar-java`），跨年未到小寒时自动沿用上一年冬至。**Windows / Ubuntu / macOS 桌面组件同步显示**——日期行改为「12月23日 周三 · 农历冬月十五 · 冬至」，三端内嵌由 `lunar-java 1.7.9` 离线生成的 1999–2060 年农历与节气表，不联网、不新增依赖；节气按「当天或最近一个已交节气」显示。
 
 > v1.10.7：**Android 大字号选择器回归修复**——设置页「应用字体 / 桌面小组件字体 / 桌面小组件透明度」选择器在系统字体与 App 特大字号叠加、或窄屏时自动从一行四档改为 2×2 网格，避免选项互相挤压、文字换行或高度不齐。**Android 逐小时预报补充降水量**——Open-Meteo 请求增加 `hourly=precipitation`（mm），逐小时卡片在降水量 ≥0.1mm 时于降水概率下方显示（如 `1.8mm`）；小米源与旧缓存没有该字段时自动隐藏，不影响解析。
 
@@ -39,7 +41,7 @@
 
 | 模块 | 展示内容 |
 | --- | --- |
-| 动态天气头图 | 城市切换入口、当前温度、天气现象、体感温度、今日高低温、AQI 胶囊、日期/农历/更新时间；渐变随天气现象与昼夜变化；日期与更新时间按城市时区计算，超过 30 分钟的缓存标注「缓存 · N 分钟前/小时前/天前」；Open-Meteo 源显示 US AQI，小米源显示 AQI；多城市时底部显示圆点指示，可点击跳转 |
+| 动态天气头图 | 城市切换入口、当前温度、天气现象、体感温度、今日高低温、AQI 胶囊、日期/星期/农历/节气/更新时间；渐变随天气现象与昼夜变化；日期与更新时间按城市时区计算，超过 30 分钟的缓存标注「缓存 · N 分钟前/小时前/天前」；Open-Meteo 源显示 US AQI，小米源显示 AQI；多城市时底部显示圆点指示，可点击跳转 |
 | 气象预警 | 按等级配色（蓝/黄/橙/红），展示预警标题、等级与详情，最多显示 3 条（小米源） |
 | 一键添加组件入口 | 未添加小组件时显示完整引导卡片；检测到桌面已有组件后自动收起为紧凑单行「📌 桌面小组件 / 管理 / 再添加 ›」，把首页空间留给天气内容 |
 | 逐小时预报 | 横向滑动 24 小时：时间、天气图标、温度（首格为“现在”）；Open-Meteo 源在降水概率 ≥20% 的时段显示蓝色 💧百分比，降水量 ≥0.1mm 时在下方显示 mm 数值（小米源/旧缓存无该字段时隐藏） |
@@ -260,7 +262,7 @@ sdk.dir=/path/to/android-sdk
 - Wrapper 默认从腾讯云镜像下载 Gradle 8.14.3；如网络环境不同，可改 `gradle/wrapper/gradle-wrapper.properties`。
 - `settings.gradle.kts` 配置了阿里云 Maven 镜像 + google()/mavenCentral()，国内网络可直接解析依赖。
 - 构建系统为 Windows 且挂载了慢速网络盘时，可加 `--no-watch-fs` 关闭 Gradle 文件系统监听。
-- 发版前更新根目录 `VERSION`（如 `1.10.7`），Android `versionName/versionCode`、Windows exe 版本、Ubuntu/macOS 包名都会自动同步。
+- 发版前更新根目录 `VERSION`（如 `1.10.8`），Android `versionName/versionCode`、Windows exe 版本、Ubuntu/macOS 包名都会自动同步。
 - 统一 Release 资产命名：`qingyu-weather-v<VERSION>.apk`、`qingyu-weather-desktop-win-x64-v<VERSION>.exe`、`qingyu-weather-desktop-ubuntu-v<VERSION>.zip`、`qingyu-weather-desktop-macos-v<VERSION>.zip`。
 - 说明：为保证字体授权链路清晰，三款开源字体直接内置官方原版文件（未做裁剪或改名），因此 APK 体积会比 v1.2.0 大约增加 15 MB。
 

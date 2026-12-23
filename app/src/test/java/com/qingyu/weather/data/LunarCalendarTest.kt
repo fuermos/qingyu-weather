@@ -21,6 +21,17 @@ class LunarCalendarTest {
         assertTrue("应包含公历：$line", line.contains("12月22日"))
         assertTrue("应包含星期：$line", line.contains("周二"))
         assertTrue("应包含农历：$line", line.contains("农历"))
+        assertTrue("应包含节气冬至：$line", line.contains("冬至"))
         assertTrue("应带分隔符：$line", line.contains("·"))
+    }
+
+    @Test
+    fun solarTerm_showsLatestTermPeriod() {
+        // 2026 冬至为 12 月 22 日；12 月 21 日仍处于大雪节气，12 月 23 日仍显示当前节气冬至。
+        org.junit.Assert.assertEquals("大雪", LunarCalendar.solarTerm(LocalDate.of(2026, 12, 21)))
+        org.junit.Assert.assertEquals("冬至", LunarCalendar.solarTerm(LocalDate.of(2026, 12, 22)))
+        org.junit.Assert.assertEquals("冬至", LunarCalendar.solarTerm(LocalDate.of(2026, 12, 23)))
+        // 跨年：2027-01-03 尚未到小寒，仍显示上一年冬至。
+        org.junit.Assert.assertEquals("冬至", LunarCalendar.solarTerm(LocalDate.of(2027, 1, 3)))
     }
 }

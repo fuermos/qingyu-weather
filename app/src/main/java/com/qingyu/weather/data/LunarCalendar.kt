@@ -18,10 +18,27 @@ object LunarCalendar {
         }
     }
 
-    /** 首页日期行：公历日期 + 星期 + 农历；农历计算失败时自动省略。 */
+    /** 返回当前所处节气（当天或最近一个已交节气，如「冬至」）；非节气日显示最近节气。 */
+    fun solarTerm(date: LocalDate): String {
+        return try {
+            // 节气间隔约 14–16 天，向前找 20 天足够覆盖。跨年时也能找到上一年冬至。
+            for (back in 0..20) {
+                val d = date.minusDays(back.toLong())
+                val term = Solar.fromYmd(d.year, d.monthValue, d.dayOfMonth).lunar.jieQi
+                if (!term.isNullOrBlank()) return term
+            }
+            ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    /** 首页日期行：公历日期 + 星期 + 农历 + 当前节气；任一农历信息计算失败时自动省略。 */
     fun dateLine(date: LocalDate, weekday: String): String {
-        val base = "${date.monthValue}月${date.dayOfMonth}日 $weekday"
-        val lunar = display(date)
-        return if (lunar.isBlank()) base else "$base · $lunar"
+        val parts = ArrayList<String>(4)
+        parts.add("${date.monthValue}月${date.dayOfMonth}日 $weekday")
+        display(date).takeIf { it.isNotBlank() }?.let { parts.add(it) }
+        solarTerm(date).takeIf { it.isNotBlank() }?.let { parts.add(it) }
+        return parts.joinToString(" · ")
     }
 }
