@@ -79,7 +79,21 @@
             android:textColor="#CCFFFFFF"
             android:textSize="15sp"
             android:textStyle="bold" />
+
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/w_date"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="1dp"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="12/23 周三 · 农历冬月十五 · 冬至"
+        android:textColor="#B3FFFFFF"
+        android:textSize="8.5sp"
+            android:fontFamily="@font/jetbrains_mono_medium" />
 
     <LinearLayout
         android:layout_width="match_parent"

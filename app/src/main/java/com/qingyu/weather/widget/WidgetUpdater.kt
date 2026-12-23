@@ -12,12 +12,15 @@ import android.widget.RemoteViews
 import com.qingyu.weather.MainActivity
 import com.qingyu.weather.R
 import com.qingyu.weather.data.DailyItem
+import com.qingyu.weather.data.LunarCalendar
 import com.qingyu.weather.data.RainReminderAdvisor
 import com.qingyu.weather.data.WeatherCodes
 import com.qingyu.weather.data.WeatherData
 import com.qingyu.weather.data.WeatherRepository
 import com.qingyu.weather.data.WeatherSource
+import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -214,6 +217,7 @@ object WidgetUpdater {
             }
             WidgetKind.SMALL -> {
                 s(R.id.w_city, 13f)
+                s(R.id.w_date, 8.5f)
                 s(R.id.w_style, 10.5f)
                 s(R.id.w_font, 9.5f)
                 s(R.id.w_refresh, 15f)
@@ -226,6 +230,7 @@ object WidgetUpdater {
             }
             WidgetKind.LARGE -> {
                 s(R.id.w_city, 14.5f)
+                s(R.id.w_date, 9f)
                 s(R.id.w_time, 9.5f)
                 s(R.id.w_style, 11f)
                 s(R.id.w_font, 10f)
@@ -242,6 +247,7 @@ object WidgetUpdater {
             }
             WidgetKind.FORECAST -> {
                 s(R.id.w_city, 14.5f)
+                s(R.id.w_date, 9f)
                 s(R.id.w_time, 9.5f)
                 s(R.id.w_style, 11f)
                 s(R.id.w_font, 10f)
@@ -258,6 +264,7 @@ object WidgetUpdater {
             }
             WidgetKind.FULL -> {
                 s(R.id.w_city, 14.5f)
+                s(R.id.w_date, 9f)
                 s(R.id.w_time, 9.5f)
                 s(R.id.w_style, 11f)
                 s(R.id.w_font, 10f)
@@ -303,19 +310,19 @@ object WidgetUpdater {
         when (kind) {
             WidgetKind.MINI -> Unit
             WidgetKind.COMPACT -> openOn(R.id.w_aqi, R.id.w_time)
-            WidgetKind.SMALL -> openOn(R.id.w_range, R.id.w_day_1, R.id.w_day_2)
+            WidgetKind.SMALL -> openOn(R.id.w_date, R.id.w_range, R.id.w_day_1, R.id.w_day_2)
             WidgetKind.LARGE -> openOn(
-                R.id.w_time, R.id.w_range, R.id.w_aqi,
+                R.id.w_date, R.id.w_time, R.id.w_range, R.id.w_aqi,
                 R.id.w_hour_1, R.id.w_hour_2, R.id.w_hour_3, R.id.w_hour_4,
                 R.id.w_day_1, R.id.w_day_2, R.id.w_day_3
             )
             WidgetKind.FORECAST -> openOn(
-                R.id.w_time, R.id.w_range, R.id.w_aqi,
+                R.id.w_date, R.id.w_time, R.id.w_range, R.id.w_aqi,
                 R.id.w_hour_1, R.id.w_hour_2, R.id.w_hour_3, R.id.w_hour_4,
                 R.id.w_day_1, R.id.w_day_2, R.id.w_day_3, R.id.w_day_4, R.id.w_day_5
             )
             WidgetKind.FULL -> openOn(
-                R.id.w_time, R.id.w_range, R.id.w_aqi, R.id.w_rain,
+                R.id.w_date, R.id.w_time, R.id.w_range, R.id.w_aqi, R.id.w_rain,
                 R.id.w_hour_1, R.id.w_hour_2, R.id.w_hour_3, R.id.w_hour_4,
                 R.id.w_day_1, R.id.w_day_2, R.id.w_day_3,
                 R.id.w_day_4, R.id.w_day_5, R.id.w_day_6
@@ -386,6 +393,7 @@ object WidgetUpdater {
             }
             WidgetKind.SMALL -> {
                 rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
+                rv.setTextViewText(R.id.w_date, todayDateLine())
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
                 rv.setTextViewText(R.id.w_desc, "打开应用添加城市")
@@ -395,6 +403,7 @@ object WidgetUpdater {
             }
             WidgetKind.LARGE -> {
                 rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
+                rv.setTextViewText(R.id.w_date, todayDateLine())
                 rv.setTextViewText(R.id.w_time, "")
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
@@ -408,6 +417,7 @@ object WidgetUpdater {
             }
             WidgetKind.FORECAST -> {
                 rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
+                rv.setTextViewText(R.id.w_date, todayDateLine())
                 rv.setTextViewText(R.id.w_time, "")
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
@@ -423,6 +433,7 @@ object WidgetUpdater {
             }
             WidgetKind.FULL -> {
                 rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
+                rv.setTextViewText(R.id.w_date, todayDateLine())
                 rv.setTextViewText(R.id.w_time, "")
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
@@ -503,6 +514,7 @@ object WidgetUpdater {
             }
             WidgetKind.SMALL -> {
                 rv.setTextViewText(R.id.w_city, cityTitle)
+                rv.setTextViewText(R.id.w_date, widgetDateLine(data))
                 rv.setTextViewText(R.id.w_emoji, emoji)
                 rv.setTextViewText(R.id.w_temp, temp)
                 rv.setTextViewText(R.id.w_desc, current.text)
@@ -512,6 +524,7 @@ object WidgetUpdater {
             }
             WidgetKind.LARGE -> {
                 rv.setTextViewText(R.id.w_city, cityTitle)
+                rv.setTextViewText(R.id.w_date, widgetDateLine(data))
                 rv.setTextViewText(R.id.w_time, timeText)
                 rv.setTextViewText(R.id.w_emoji, emoji)
                 rv.setTextViewText(R.id.w_temp, temp)
@@ -525,6 +538,7 @@ object WidgetUpdater {
             }
             WidgetKind.FORECAST -> {
                 rv.setTextViewText(R.id.w_city, cityTitle)
+                rv.setTextViewText(R.id.w_date, widgetDateLine(data))
                 rv.setTextViewText(R.id.w_time, timeText)
                 rv.setTextViewText(R.id.w_emoji, emoji)
                 rv.setTextViewText(R.id.w_temp, temp)
@@ -541,6 +555,7 @@ object WidgetUpdater {
             }
             WidgetKind.FULL -> {
                 rv.setTextViewText(R.id.w_city, cityTitle)
+                rv.setTextViewText(R.id.w_date, widgetDateLine(data))
                 rv.setTextViewText(R.id.w_time, timeText)
                 rv.setTextViewText(R.id.w_emoji, emoji)
                 rv.setTextViewText(R.id.w_temp, temp)
@@ -634,12 +649,14 @@ object WidgetUpdater {
                 rv.setTextColor(R.id.w_time, muted)
             }
             WidgetKind.SMALL -> {
+                rv.setTextColor(R.id.w_date, muted)
                 rv.setTextColor(R.id.w_range, secondary)
                 rv.setTextColor(R.id.w_day_1, day)
                 rv.setTextColor(R.id.w_day_2, day)
                 rv.setInt(R.id.w_divider_1, "setBackgroundResource", style.dividerBgRes)
             }
             WidgetKind.LARGE -> {
+                rv.setTextColor(R.id.w_date, muted)
                 rv.setTextColor(R.id.w_time, muted)
                 rv.setTextColor(R.id.w_aqi, aqi)
                 rv.setTextColor(R.id.w_range, secondary)
@@ -649,6 +666,7 @@ object WidgetUpdater {
                 rv.setInt(R.id.w_divider_1, "setBackgroundResource", style.dividerBgRes)
             }
             WidgetKind.FORECAST -> {
+                rv.setTextColor(R.id.w_date, muted)
                 rv.setTextColor(R.id.w_time, muted)
                 rv.setTextColor(R.id.w_aqi, aqi)
                 rv.setTextColor(R.id.w_range, secondary)
@@ -659,6 +677,7 @@ object WidgetUpdater {
                 rv.setInt(R.id.w_divider_1, "setBackgroundResource", style.dividerBgRes)
             }
             WidgetKind.FULL -> {
+                rv.setTextColor(R.id.w_date, muted)
                 rv.setTextColor(R.id.w_time, muted)
                 rv.setTextColor(R.id.w_aqi, aqi)
                 rv.setTextColor(R.id.w_range, secondary)
@@ -678,6 +697,28 @@ object WidgetUpdater {
     }
 
     private fun c(hex: String): Int = Color.parseColor(hex)
+
+    private fun weekdayCn(day: DayOfWeek): String = when (day) {
+        DayOfWeek.MONDAY -> "周一"
+        DayOfWeek.TUESDAY -> "周二"
+        DayOfWeek.WEDNESDAY -> "周三"
+        DayOfWeek.THURSDAY -> "周四"
+        DayOfWeek.FRIDAY -> "周五"
+        DayOfWeek.SATURDAY -> "周六"
+        DayOfWeek.SUNDAY -> "周日"
+    }
+
+    private fun todayDateLine(): String {
+        val today = LocalDate.now()
+        return LunarCalendar.widgetDateLine(today, weekdayCn(today.dayOfWeek))
+    }
+
+    private fun widgetDateLine(data: WeatherData): String {
+        val today = Instant.now()
+            .atOffset(ZoneOffset.ofTotalSeconds(data.utcOffsetSeconds))
+            .toLocalDate()
+        return LunarCalendar.widgetDateLine(today, weekdayCn(today.dayOfWeek))
+    }
 
     private fun tempText(value: Double?): String {
         if (value == null) return "--°"

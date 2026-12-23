@@ -210,48 +210,103 @@ func weekdayCn(_ date: Date) -> String {
     return arr[max(0, min(6, idx))]
 }
 
-func lunarText(year: Int, month: Int, day: Int) -> String {
+struct LunarInfo {
+    let month: Int
+    let day: Int
+    let leap: Bool
+    let lastDay: Bool
+    let text: String
+}
+
+func lunarInfo(year: Int, month: Int, day: Int) -> LunarInfo? {
     guard year >= calendarStartYear, year <= calendarEndYear,
-          let target = utcDate(year: year, month: month, day: day) else { return "" }
+          let target = utcDate(year: year, month: month, day: day) else { return nil }
     var lunarYear = year
     var rec = lunarRecords[lunarYear - calendarStartYear]
     var cnyMonth = Int(rec.prefix(2)) ?? 0
     var cnyDay = Int(rec.dropFirst(2).prefix(2)) ?? 0
-    guard let cnyThisYear = utcDate(year: lunarYear, month: cnyMonth, day: cnyDay) else { return "" }
+    guard let cnyThisYear = utcDate(year: lunarYear, month: cnyMonth, day: cnyDay) else { return nil }
     if target < cnyThisYear {
         lunarYear = year - 1
-        guard lunarYear >= calendarStartYear else { return "" }
+        guard lunarYear >= calendarStartYear else { return nil }
         rec = lunarRecords[lunarYear - calendarStartYear]
         cnyMonth = Int(rec.prefix(2)) ?? 0
         cnyDay = Int(rec.dropFirst(2).prefix(2)) ?? 0
     }
-    guard let cny = utcDate(year: lunarYear, month: cnyMonth, day: cnyDay) else { return "" }
+    guard let cny = utcDate(year: lunarYear, month: cnyMonth, day: cnyDay) else { return nil }
     let cal = utcCalendar()
-    guard var offset = cal.dateComponents([.day], from: cny, to: target).day else { return "" }
+    guard var offset = cal.dateComponents([.day], from: cny, to: target).day else { return nil }
     let chars = Array(rec)
-    guard chars.count >= 10 else { return "" }
+    guard chars.count >= 10 else { return nil }
     let leap = Int(String(chars[4..<6])) ?? 0
     let mask = Int(String(chars[6..<10]), radix: 16) ?? 0
     var idx = 0
     for m in 1...12 {
         var len = ((mask >> idx) & 1) != 0 ? 30 : 29
         if offset < len {
-            guard offset >= 0, offset + 1 < lunarDayNames.count else { return "" }
-            return "农历\(lunarMonthNames[m - 1])月\(lunarDayNames[offset + 1])"
+            guard offset >= 0, offset + 1 < lunarDayNames.count else { return nil }
+            return LunarInfo(
+                month: m, day: offset + 1, leap: false,
+                lastDay: m == 12 && offset + 1 == len,
+                text: "农历\(lunarMonthNames[m - 1])月\(lunarDayNames[offset + 1])"
+            )
         }
         offset -= len
         idx += 1
         if leap == m {
             len = ((mask >> idx) & 1) != 0 ? 30 : 29
             if offset < len {
-                guard offset >= 0, offset + 1 < lunarDayNames.count else { return "" }
-                return "农历闰\(lunarMonthNames[m - 1])月\(lunarDayNames[offset + 1])"
+                guard offset >= 0, offset + 1 < lunarDayNames.count else { return nil }
+                return LunarInfo(
+                    month: m, day: offset + 1, leap: true,
+                    lastDay: m == 12 && offset + 1 == len,
+                    text: "农历闰\(lunarMonthNames[m - 1])月\(lunarDayNames[offset + 1])"
+                )
             }
             offset -= len
             idx += 1
         }
     }
-    return ""
+    return nil
+}
+
+func lunarText(year: Int, month: Int, day: Int) -> String {
+    return lunarInfo(year: year, month: month, day: day)?.text ?? ""
+}
+
+// 当天节日：公历节日 + 农历传统节日；同日多个节日用「、」连接。
+func festivalText(year: Int, month: Int, day: Int) -> String {
+    var names: [String] = []
+    switch month * 100 + day {
+    case 101: names.append("元旦")
+    case 214: names.append("情人节")
+    case 308: names.append("妇女节")
+    case 312: names.append("植树节")
+    case 501: names.append("劳动节")
+    case 504: names.append("青年节")
+    case 601: names.append("儿童节")
+    case 910: names.append("教师节")
+    case 1001: names.append("国庆节")
+    case 1224: names.append("平安夜")
+    case 1225: names.append("圣诞节")
+    default: break
+    }
+    if let info = lunarInfo(year: year, month: month, day: day) {
+        if !info.leap {
+            switch info.month * 100 + info.day {
+            case 101: names.append("春节")
+            case 115: names.append("元宵节")
+            case 505: names.append("端午节")
+            case 707: names.append("七夕节")
+            case 815: names.append("中秋节")
+            case 909: names.append("重阳节")
+            case 1208: names.append("腊八节")
+            default: break
+            }
+        }
+        if info.lastDay { names.append("除夕") }
+    }
+    return names.joined(separator: "、")
 }
 
 // 返回当天或最近一个已交节气；年初未到小寒时返回上一年冬至。
@@ -274,9 +329,15 @@ func dateLineText(year: Int, month: Int, day: Int) -> String {
     var comps = DateComponents()
     comps.year = year; comps.month = month; comps.day = day
     let wd = Calendar.current.date(from: comps).map { weekdayCn($0) } ?? ""
-    var base = "\(month)月\(day)日"
-    if !wd.isEmpty { base += " \(wd)" }
-    var parts = [base]
+    let fest = festivalText(year: year, month: month, day: day)
+    var parts: [String] = []
+    if !fest.isEmpty {
+        parts.append("\(month)月\(day)日 \(fest)")
+    } else {
+        var base = "\(month)月\(day)日"
+        if !wd.isEmpty { base += " \(wd)" }
+        parts.append(base)
+    }
     let lunar = lunarText(year: year, month: month, day: day)
     if !lunar.isEmpty { parts.append(lunar) }
     let term = solarTerm(year: year, month: month, day: day)

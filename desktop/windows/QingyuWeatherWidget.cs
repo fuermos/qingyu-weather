@@ -183,8 +183,11 @@ namespace QingyuWeatherDesktop
 
         public static string FormatDateLine(DateTime date)
         {
-            string baseText = string.Format(CultureInfo.InvariantCulture, "{0}月{1}日 {2}",
-                date.Month, date.Day, WeatherSnapshot.WeekdayCn(date.DayOfWeek));
+            string fest = Festival(date);
+            string baseText = fest.Length > 0
+                ? string.Format(CultureInfo.InvariantCulture, "{0}月{1}日 {2}", date.Month, date.Day, fest)
+                : string.Format(CultureInfo.InvariantCulture, "{0}月{1}日 {2}",
+                    date.Month, date.Day, WeatherSnapshot.WeekdayCn(date.DayOfWeek));
             string lunar = LunarText(date);
             string term = SolarTerm(date);
             StringBuilder sb = new StringBuilder(baseText);
@@ -193,8 +196,57 @@ namespace QingyuWeatherDesktop
             return sb.ToString();
         }
 
+        /// <summary>返回当天节日（公历节日 + 农历传统节日），同日多个节日用「、」连接。</summary>
+        public static string Festival(DateTime date)
+        {
+            List<string> names = new List<string>();
+            switch (date.Month * 100 + date.Day)
+            {
+                case 101: names.Add("元旦"); break;
+                case 214: names.Add("情人节"); break;
+                case 308: names.Add("妇女节"); break;
+                case 312: names.Add("植树节"); break;
+                case 501: names.Add("劳动节"); break;
+                case 504: names.Add("青年节"); break;
+                case 601: names.Add("儿童节"); break;
+                case 910: names.Add("教师节"); break;
+                case 1001: names.Add("国庆节"); break;
+                case 1224: names.Add("平安夜"); break;
+                case 1225: names.Add("圣诞节"); break;
+            }
+            int lm, ld;
+            bool leap, lastDay;
+            LunarTextInternal(date, out lm, out ld, out leap, out lastDay);
+            if (lm > 0 && !leap)
+            {
+                switch (lm * 100 + ld)
+                {
+                    case 101: names.Add("春节"); break;
+                    case 115: names.Add("元宵节"); break;
+                    case 505: names.Add("端午节"); break;
+                    case 707: names.Add("七夕节"); break;
+                    case 815: names.Add("中秋节"); break;
+                    case 909: names.Add("重阳节"); break;
+                    case 1208: names.Add("腊八节"); break;
+                }
+            }
+            if (lastDay) names.Add("除夕");
+            return string.Join("、", names.ToArray());
+        }
+
         public static string LunarText(DateTime date)
         {
+            int lm, ld;
+            bool leap, lastDay;
+            return LunarTextInternal(date, out lm, out ld, out leap, out lastDay);
+        }
+
+        private static string LunarTextInternal(DateTime date, out int outMonth, out int outDay, out bool outLeap, out bool outLastDay)
+        {
+            outMonth = 0;
+            outDay = 0;
+            outLeap = false;
+            outLastDay = false;
             try
             {
                 DateTime day = date.Date;
@@ -222,14 +274,25 @@ namespace QingyuWeatherDesktop
                 {
                     int len = ((mask >> idx) & 1) != 0 ? 30 : 29;
                     if (offset < len)
+                    {
+                        outMonth = m;
+                        outDay = offset + 1;
+                        outLastDay = m == 12 && offset + 1 == len;
                         return FormatLunar(m, offset + 1, false);
+                    }
                     offset -= len;
                     idx++;
                     if (leap == m)
                     {
                         len = ((mask >> idx) & 1) != 0 ? 30 : 29;
                         if (offset < len)
+                        {
+                            outMonth = m;
+                            outDay = offset + 1;
+                            outLeap = true;
+                            outLastDay = m == 12 && offset + 1 == len;
                             return FormatLunar(m, offset + 1, true);
+                        }
                         offset -= len;
                         idx++;
                     }

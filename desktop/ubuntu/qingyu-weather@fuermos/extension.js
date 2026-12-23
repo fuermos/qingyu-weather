@@ -112,10 +112,10 @@ function weekdayCn(day) {
     return ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][day];
 }
 
-function lunarText(year, month, day) {
+function lunarInfo(year, month, day) {
     try {
         if (year < CALENDAR_START_YEAR || year > CALENDAR_END_YEAR)
-            return '';
+            return null;
         const targetMs = Date.UTC(year, month - 1, day);
         let lunarYear = year;
         let rec = LUNAR_RECORDS[lunarYear - CALENDAR_START_YEAR];
@@ -124,7 +124,7 @@ function lunarText(year, month, day) {
         if (targetMs < Date.UTC(lunarYear, cnyMonth - 1, cnyDay)) {
             lunarYear = year - 1;
             if (lunarYear < CALENDAR_START_YEAR)
-                return '';
+                return null;
             rec = LUNAR_RECORDS[lunarYear - CALENDAR_START_YEAR];
             cnyMonth = parseInt(rec.slice(0, 2), 10);
             cnyDay = parseInt(rec.slice(2, 4), 10);
@@ -135,14 +135,28 @@ function lunarText(year, month, day) {
         let idx = 0;
         for (let m = 1; m <= 12; m++) {
             let len = ((mask >> idx) & 1) !== 0 ? 30 : 29;
-            if (offset < len)
-                return `农历${LUNAR_MONTH_NAMES[m - 1]}月${LUNAR_DAY_NAMES[offset + 1]}`;
+            if (offset < len) {
+                return {
+                    month: m,
+                    day: offset + 1,
+                    leap: false,
+                    lastDay: m === 12 && offset + 1 === len,
+                    text: `农历${LUNAR_MONTH_NAMES[m - 1]}月${LUNAR_DAY_NAMES[offset + 1]}`,
+                };
+            }
             offset -= len;
             idx++;
             if (leap === m) {
                 len = ((mask >> idx) & 1) !== 0 ? 30 : 29;
-                if (offset < len)
-                    return `农历闰${LUNAR_MONTH_NAMES[m - 1]}月${LUNAR_DAY_NAMES[offset + 1]}`;
+                if (offset < len) {
+                    return {
+                        month: m,
+                        day: offset + 1,
+                        leap: true,
+                        lastDay: m === 12 && offset + 1 === len,
+                        text: `农历闰${LUNAR_MONTH_NAMES[m - 1]}月${LUNAR_DAY_NAMES[offset + 1]}`,
+                    };
+                }
                 offset -= len;
                 idx++;
             }
@@ -150,7 +164,46 @@ function lunarText(year, month, day) {
     } catch (e) {
         // 忽略数据异常，仅不显示农历
     }
-    return '';
+    return null;
+}
+
+function lunarText(year, month, day) {
+    const info = lunarInfo(year, month, day);
+    return info ? info.text : '';
+}
+
+// 当天节日：公历节日 + 农历传统节日；同日多个节日用「、」连接。
+function festivalText(year, month, day) {
+    const names = [];
+    switch (month * 100 + day) {
+        case 101: names.push('元旦'); break;
+        case 214: names.push('情人节'); break;
+        case 308: names.push('妇女节'); break;
+        case 312: names.push('植树节'); break;
+        case 501: names.push('劳动节'); break;
+        case 504: names.push('青年节'); break;
+        case 601: names.push('儿童节'); break;
+        case 910: names.push('教师节'); break;
+        case 1001: names.push('国庆节'); break;
+        case 1224: names.push('平安夜'); break;
+        case 1225: names.push('圣诞节'); break;
+    }
+    const info = lunarInfo(year, month, day);
+    if (info) {
+        if (!info.leap) {
+            switch (info.month * 100 + info.day) {
+                case 101: names.push('春节'); break;
+                case 115: names.push('元宵节'); break;
+                case 505: names.push('端午节'); break;
+                case 707: names.push('七夕节'); break;
+                case 815: names.push('中秋节'); break;
+                case 909: names.push('重阳节'); break;
+                case 1208: names.push('腊八节'); break;
+            }
+        }
+        if (info.lastDay) names.push('除夕');
+    }
+    return names.join('、');
 }
 
 // 返回当天或最近一个已交节气；年初未到小寒时返回上一年冬至。
@@ -174,7 +227,8 @@ function solarTerm(year, month, day) {
 
 function dateLineText(year, month, day) {
     const dt = new Date(year, month - 1, day);
-    const parts = [`${month}月${day}日 ${weekdayCn(dt.getDay())}`];
+    const fest = festivalText(year, month, day);
+    const parts = [fest ? `${month}月${day}日 ${fest}` : `${month}月${day}日 ${weekdayCn(dt.getDay())}`];
     const lunar = lunarText(year, month, day);
     if (lunar) parts.push(lunar);
     const term = solarTerm(year, month, day);
