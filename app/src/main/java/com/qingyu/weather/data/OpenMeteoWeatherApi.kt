@@ -228,7 +228,7 @@ object OpenMeteoWeatherApi {
             )
             .addQueryParameter(
                 "hourly",
-                "temperature_2m,weather_code,precipitation_probability,visibility,uv_index," +
+                "temperature_2m,weather_code,precipitation_probability,precipitation,visibility,uv_index," +
                     "wind_speed_10m,wind_direction_10m"
             )
             .addQueryParameter(
@@ -242,6 +242,7 @@ object OpenMeteoWeatherApi {
             )
             .addQueryParameter("forecast_days", "15")
             .addQueryParameter("wind_speed_unit", "kmh")
+            .addQueryParameter("precipitation_unit", "mm")
             .build()
         val forecastText = get(forecastUrl.toString())
 
@@ -351,6 +352,7 @@ object OpenMeteoWeatherApi {
         val windArr = o.optJSONArray("wind_speed_10m")
         val windDirArr = o.optJSONArray("wind_direction_10m")
         val precipArr = o.optJSONArray("precipitation_probability")
+        val precipMmArr = o.optJSONArray("precipitation")
 
         val start = startIndex.coerceIn(0, maxOf(0, times.length() - 1))
         val end = minOf(times.length(), start + 24)
@@ -366,7 +368,8 @@ object OpenMeteoWeatherApi {
                     windSpeedKmh = windArr?.optDoubleOrNull(i),
                     windDeg = windDirArr?.optDoubleOrNull(i),
                     aqi = null,
-                    precipProb = precipArr?.optIntOrNull(i)
+                    precipProb = precipArr?.optIntOrNull(i),
+                    precipMm = precipMmArr?.optDoubleOrNull(i)?.takeIf { it >= 0.0 }
                 )
             )
         }

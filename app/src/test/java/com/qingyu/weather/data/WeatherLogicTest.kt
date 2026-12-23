@@ -235,7 +235,8 @@ class WeatherLogicTest {
               "weather_code": [1, 2],
               "wind_speed_10m": [5, 6],
               "wind_direction_10m": [90, 100],
-              "precipitation_probability": [10, 65]
+              "precipitation_probability": [10, 65],
+              "precipitation": [0.0, 1.8]
             },
             "daily": {
               "time": ["2026-12-22", "2026-12-23"],
@@ -296,7 +297,21 @@ class WeatherLogicTest {
                 "解析出的逐小时数据应保留降水概率：${data.hourly}",
                 data.hourly.any { it.precipProb == 65 }
             )
+            assertTrue(
+                "解析出的逐小时数据应保留降水量：${data.hourly}",
+                data.hourly.any { it.precipMm == 1.8 }
+            )
             assertEquals(42, data.aqi?.aqi)
         }
+    }
+
+    @Test
+    fun openMeteoParse_nullPrecipitationIsTolerated() {
+        val json = forecastJson(28_800, "2026-12-22T10:15")
+            .replace("\"precipitation\": [0.0, 1.8]", "\"precipitation\": [null, null]")
+        val data = OpenMeteoWeatherApi.parse(city(), json, fetchedAt = 1_800_000_000_000L)
+        assertNotNull(data)
+        assertTrue(data!!.hourly.isNotEmpty())
+        assertTrue("null 降水量应解析为空：${data.hourly}", data.hourly.all { it.precipMm == null })
     }
 }

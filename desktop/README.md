@@ -19,7 +19,7 @@
 
 发布页：<https://github.com/fuermos/qingyu-weather/releases>（取最新版本 `vX.Y.Z`，与 Android APK 在同一个 Release）
 
-| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.10.6） | 使用方式 | 升级方式 |
+| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.10.7） | 使用方式 | 升级方式 |
 | --- | --- | --- | --- |
 | Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe`（单文件，双击即用，无需安装） | 双击运行 | 右键托盘图标 →「检查更新」：自动下载新 exe、后台替换并重启；每天首次启动也会静默检查一次，发现新版本用托盘气泡提示 |
 | Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（内含扩展、内置字体、安装与升级脚本） | 解压后 `bash install.sh` | 解压包内 `bash upgrade.sh` 一键拉取最新发布并重装 |
@@ -78,6 +78,7 @@
 
 ## 验证记录
 
+- 2026-12-23：v1.10.7 Android 端修复大字号下字体/组件透明度选择器挤压（系统字体 + App 特大字号或窄屏自动改为 2×2），Open-Meteo 逐小时预报新增降水量 mm 显示（≥0.1mm 才显示，小米源/旧缓存隐藏）；Windows / Ubuntu 同步重建安装包，桌面端功能与配置未变。
 - 2026-12-23：v1.10.6 桌面组件取消置顶，统一固定在桌面层不遮挡普通窗口（迁移旧 `alwaysOnTop=true` 配置）；Windows / Ubuntu / macOS 与 Android 桌面小组件新增透明度调整；Android 组件以预生成渐变 drawable 调整背景 alpha，文字与按钮保持不透明。Windows 重新编译通过，Android `assembleRelease + testDebugUnitTest`、Ubuntu `package.sh` 重新打包。
 - 2026-12-22：v1.10.5 修复 Windows 桌面组件添加城市总是提示找不到城市的问题——JSON 改用 `DeserializeObject` 解析（原 `Deserialize<Dictionary<…>>` 会把数组解析成 `ArrayList`，导致 Photon / Open-Meteo 搜索结果全部被丢弃）；宁乡、宁乡市等全国城市与区县均可正常添加。
 - 2026-12-22：v1.10.4 修复 Windows 桌面组件城市下拉菜单点击「添加城市…」「自动定位」时报 `ObjectDisposedException: ContextMenuStrip` 的问题——菜单延迟释放，添加城市输入框改为菜单关闭后再打开。

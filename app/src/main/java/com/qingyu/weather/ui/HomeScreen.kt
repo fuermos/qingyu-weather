@@ -696,7 +696,8 @@ private data class HourCell(
     val code: Int,
     val temp: Int?,
     val isNight: Boolean,
-    val precipProb: Int?
+    val precipProb: Int?,
+    val precipMm: Double?
 )
 
 @Composable
@@ -710,7 +711,8 @@ private fun HourlyCard(data: WeatherData) {
                 code = current.code,
                 temp = current.temp?.let { Math.round(it).toInt() },
                 isNight = isNightOf(current.pubTime),
-                precipProb = data.hourly.firstOrNull()?.precipProb
+                precipProb = data.hourly.firstOrNull()?.precipProb,
+                precipMm = data.hourly.firstOrNull()?.precipMm
             )
         )
         data.hourly.take(23).forEach { item: HourlyItem ->
@@ -720,7 +722,8 @@ private fun HourlyCard(data: WeatherData) {
                     code = item.code,
                     temp = item.temp,
                     isNight = isNightAtHour(item.hourLabel),
-                    precipProb = item.precipProb
+                    precipProb = item.precipProb,
+                    precipMm = item.precipMm
                 )
             )
         }
@@ -757,6 +760,14 @@ private fun HourlyCard(data: WeatherData) {
                     val rain = cell.precipProb?.takeIf { it >= 20 }
                     Text(
                         text = if (rain != null) "💧$rain%" else " ",
+                        fontSize = 10.sp,
+                        color = Color(0xFF3E97E8),
+                        maxLines = 1
+                    )
+                    // 降水量仅 Open-Meteo 提供且 >=0.1mm 时显示；小米源/旧缓存为空则留空占位。
+                    val precipMm = cell.precipMm?.takeIf { it >= 0.1 }
+                    Text(
+                        text = if (precipMm != null) String.format(Locale.US, "%.1fmm", precipMm) else " ",
                         fontSize = 10.sp,
                         color = Color(0xFF3E97E8),
                         maxLines = 1

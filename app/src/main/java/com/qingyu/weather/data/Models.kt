@@ -83,7 +83,9 @@ data class HourlyItem(
     val windDeg: Double?,
     val aqi: Int?,
     /** 逐小时降水概率（%），目前 Open-Meteo 提供；小米源可能为空。 */
-    val precipProb: Int? = null
+    val precipProb: Int? = null,
+    /** 逐小时降水量（mm），目前 Open-Meteo 提供；小米源与旧缓存可能为空。 */
+    val precipMm: Double? = null
 )
 
 data class DailyItem(
