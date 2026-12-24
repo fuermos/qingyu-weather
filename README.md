@@ -4,10 +4,12 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.10.10`（全平台统一版本，Android versionCode = 11010；版本号唯一来源为根目录 [`VERSION`](VERSION)）
+- 当前版本：`v1.10.11`（全平台统一版本，Android versionCode = 11011；版本号唯一来源为根目录 [`VERSION`](VERSION)）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
+
+> v1.10.11：**Windows 桌面组件新增运行日志 `runtime.log`**——记录启动版本/系统环境、配置加载、天气刷新（成功/失败与耗时、空气质量失败）、系统/IP 定位结果、城市搜索与添加、更新检查与升级、设置变更、异常堆栈和退出原因；日志位于 `%APPDATA%\QingyuWeatherDesktop\runtime.log`，单文件达到 2 MB 自动另存为带时间戳的 `runtime-*.log`，不删除历史日志。托盘/右键菜单新增「查看运行日志（runtime.log）」，原有 `crash.log` / `last_error.log` 继续保留。
 
 > v1.10.10：**节气日期准确度修复**——日历日期行中的节气改为**仅在交节当天显示**，非节气日不再沿用上一个节气（修复 2026-12-23 仍显示「冬至」的问题；2026 冬至为 12 月 22 日）。Android 首页、Android 桌面小组件、Windows / Ubuntu / macOS 桌面组件同步修正。
 
