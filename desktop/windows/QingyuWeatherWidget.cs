@@ -50,6 +50,8 @@ namespace QingyuWeatherDesktop
         public int refreshMinutes = 30;
         public string lastUpdateCheck = "";
         public bool autoLocate = true;
+        // 天气数据源：open_meteo（默认，Open-Meteo 开放数据）或 xiaomi（小米天气非官方接口，个人自用）。
+        public string dataSource = "open_meteo";
     }
 
     public class UpdateInfo
@@ -68,6 +70,8 @@ namespace QingyuWeatherDesktop
         public string weatherJson;
         public string airJson;
         public long savedAt;
+        // 缓存对应的数据源，切换数据源后不会误读旧源缓存。
+        public string source = "open_meteo";
     }
 
     public class HourPoint
@@ -104,6 +108,7 @@ namespace QingyuWeatherDesktop
         public double windDeg;
         public string currentTime;
         public int? aqi;
+        public string source = "open_meteo";
         public List<HourPoint> hourly = new List<HourPoint>();
         public List<DayPoint> daily = new List<DayPoint>();
 
@@ -428,6 +433,43 @@ namespace QingyuWeatherDesktop
         }
     }
 
+    /// <summary>小米天气非官方接口（个人学习自用）的请求地址与 locationKey 解析。</summary>
+    public static class XiaomiWeather
+    {
+        private const string BaseUrl = "https://weatherapi.market.xiaomi.com/wtr-v3/";
+        private const string AppKey = "weather20151024";
+        private const string Sign = "zUFJoAR2ZVrDy1vF3D07";
+        private const string Locale = "zh_cn";
+        public const string UserAgent = "MiWeather/1.0 Android";
+        private static readonly JavaScriptSerializer Ser = new JavaScriptSerializer();
+
+        public static string GeoUrl(double lat, double lon)
+        {
+            return BaseUrl + "location/city/geo?latitude=" + lat.ToString("0.####", CultureInfo.InvariantCulture) +
+                "&longitude=" + lon.ToString("0.####", CultureInfo.InvariantCulture) +
+                "&locale=" + Locale;
+        }
+
+        public static string WeatherUrl(double lat, double lon, string locationKey)
+        {
+            return BaseUrl + "weather/all?latitude=" + lat.ToString("0.####", CultureInfo.InvariantCulture) +
+                "&longitude=" + lon.ToString("0.####", CultureInfo.InvariantCulture) +
+                "&isLocated=false&locationKey=" + Uri.EscapeDataString(locationKey) +
+                "&days=4&appKey=" + AppKey + "&sign=" + Sign + "&isGlobal=false&locale=" + Locale;
+        }
+
+        public static string ExtractLocationKey(string json)
+        {
+            object root = Ser.DeserializeObject(json);
+            object[] arr = root as object[];
+            object first = arr != null ? (arr.Length > 0 ? arr[0] : null) : root;
+            Dictionary<string, object> o = first as Dictionary<string, object>;
+            if (o == null || !o.ContainsKey("locationKey") || o["locationKey"] == null) return null;
+            string key = Convert.ToString(o["locationKey"], CultureInfo.InvariantCulture);
+            return !string.IsNullOrEmpty(key) && key.StartsWith("weathercn:", StringComparison.Ordinal) ? key : null;
+        }
+    }
+
     public static class WeatherParser
     {
         private static readonly JavaScriptSerializer Ser = new JavaScriptSerializer();
@@ -435,6 +477,12 @@ namespace QingyuWeatherDesktop
         private static Dictionary<string, object> Obj(object o)
         {
             return o as Dictionary<string, object>;
+        }
+
+        private static Dictionary<string, object> Child(Dictionary<string, object> o, string key)
+        {
+            if (o == null || !o.ContainsKey(key)) return null;
+            return Obj(o[key]);
         }
 
         private static object[] Arr(object o)
@@ -462,14 +510,16 @@ namespace QingyuWeatherDesktop
             return Convert.ToString(o, CultureInfo.InvariantCulture);
         }
 
-        public static WeatherSnapshot Parse(CityConfig city, string weatherJson, string airJson)
+        public static WeatherSnapshot Parse(CityConfig city, string weatherJson, string airJson, string source = "open_meteo")
         {
+            if (source == "xiaomi") return ParseXiaomi(city, weatherJson);
             Dictionary<string, object> root = Obj(Ser.DeserializeObject(weatherJson));
             if (root == null) throw new Exception("天气数据为空");
             Dictionary<string, object> cur = Obj(root.ContainsKey("current") ? root["current"] : null);
             if (cur == null) throw new Exception("天气数据缺少 current");
 
             WeatherSnapshot s = new WeatherSnapshot();
+            s.source = "open_meteo";
             s.cityName = city.name;
             s.lat = city.lat;
             s.lon = city.lon;
@@ -563,6 +613,211 @@ namespace QingyuWeatherDesktop
                         s.aqi = Int(airCur["us_aqi"], 0);
                 }
                 catch { }
+            }
+            return s;
+        }
+
+        private static double NumberOf(Dictionary<string, object> wrapper, double fallback)
+        {
+            if (wrapper == null || !wrapper.ContainsKey("value")) return fallback;
+            return Dbl(wrapper["value"], fallback);
+        }
+
+        private static DateTimeOffset? ParseTime(string text)
+        {
+            DateTimeOffset dto;
+            if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out dto)) return dto;
+            return null;
+        }
+
+        // 把小米天气 0-56 天气码转换为桌面端通用的 WMO 天气码，保证图标与文案一致。
+        public static int XiaomiToWmo(int code)
+        {
+            switch (code)
+            {
+                case 0: return 0;
+                case 1: return 2;
+                case 2: return 3;
+                case 3: return 80;
+                case 4: return 95;
+                case 5: return 96;
+                case 6: return 66;
+                case 7: return 61;
+                case 8: return 63;
+                case 9: return 65;
+                case 10:
+                case 11:
+                case 12: return 82;
+                case 13: return 85;
+                case 14: return 71;
+                case 15: return 73;
+                case 16:
+                case 17: return 75;
+                case 18: return 45;
+                case 19: return 66;
+                case 20:
+                case 29:
+                case 30:
+                case 31: return 3;
+                case 21: return 63;
+                case 22: return 65;
+                case 23:
+                case 24:
+                case 25: return 82;
+                case 26: return 73;
+                case 27:
+                case 28: return 75;
+                case 53:
+                case 54:
+                case 55:
+                case 56: return 45;
+                default: return 3;
+            }
+        }
+
+        public static WeatherSnapshot ParseXiaomi(CityConfig city, string weatherJson)
+        {
+            Dictionary<string, object> root = Obj(Ser.DeserializeObject(weatherJson));
+            if (root == null) throw new Exception("小米天气数据为空");
+            Dictionary<string, object> cur = Child(root, "current");
+            if (cur == null) throw new Exception("小米天气数据缺少 current");
+
+            WeatherSnapshot s = new WeatherSnapshot();
+            s.source = "xiaomi";
+            s.cityName = city.name;
+            s.lat = city.lat;
+            s.lon = city.lon;
+            s.fetchedAt = DateTime.Now;
+            s.currentTemp = NumberOf(Child(cur, "temperature"), 0);
+            s.feelsLike = NumberOf(Child(cur, "feelsLike"), s.currentTemp);
+            s.humidity = (int)Math.Round(NumberOf(Child(cur, "humidity"), 0));
+            s.code = XiaomiToWmo(Int(Str(cur.ContainsKey("weather") ? cur["weather"] : null, "0"), 0));
+            Dictionary<string, object> wind = Child(cur, "wind");
+            s.windDeg = NumberOf(Child(wind, "direction"), 0);
+            s.windSpeed = NumberOf(Child(wind, "speed"), 0);
+
+            string pubText = Str(cur.ContainsKey("pubTime") ? cur["pubTime"] : null, "");
+            DateTimeOffset? pub = ParseTime(pubText);
+            if (pub.HasValue)
+            {
+                s.currentTime = pub.Value.DateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+                int hourNow = pub.Value.Hour;
+                s.isDay = hourNow >= 6 && hourNow < 18;
+            }
+            else
+            {
+                DateTime now = DateTime.Now;
+                s.currentTime = now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+                s.isDay = now.Hour >= 6 && now.Hour < 18;
+            }
+
+            Dictionary<string, object> aqi = Child(root, "aqi");
+            if (aqi == null) aqi = Child(cur, "aqi");
+            if (aqi != null && aqi.ContainsKey("aqi") && aqi["aqi"] != null)
+            {
+                int aqiValue;
+                if (int.TryParse(Str(aqi["aqi"], ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out aqiValue))
+                    s.aqi = aqiValue;
+            }
+
+            Dictionary<string, object> hourly = Child(root, "forecastHourly");
+            if (hourly != null)
+            {
+                Dictionary<string, object> ht = Child(hourly, "temperature");
+                Dictionary<string, object> hw = Child(hourly, "weather");
+                object[] temps = ht != null && ht.ContainsKey("value") ? Arr(ht["value"]) : null;
+                object[] codes = hw != null && hw.ContainsKey("value") ? Arr(hw["value"]) : null;
+                DateTimeOffset? baseHour = null;
+                if (ht != null && ht.ContainsKey("pubTime")) baseHour = ParseTime(Str(ht["pubTime"], ""));
+                if (!baseHour.HasValue && hw != null && hw.ContainsKey("pubTime")) baseHour = ParseTime(Str(hw["pubTime"], ""));
+                if (!baseHour.HasValue) baseHour = pub;
+                DateTime refTime = baseHour.HasValue ? baseHour.Value.DateTime : DateTime.Now;
+                DateTime startHour = new DateTime(refTime.Year, refTime.Month, refTime.Day, refTime.Hour, 0, 0);
+                DateTime nowHour = pub.HasValue ? pub.Value.DateTime : DateTime.Now;
+                nowHour = new DateTime(nowHour.Year, nowHour.Month, nowHour.Day, nowHour.Hour, 0, 0);
+                int count = 0;
+                if (temps != null) count = temps.Length;
+                if (codes != null && (count == 0 || codes.Length < count)) count = codes.Length;
+                int idx = 0;
+                while (idx < count && startHour.AddHours(idx) < nowHour) idx++;
+                if (idx < count && startHour.AddHours(idx) == nowHour)
+                {
+                    HourPoint p = new HourPoint();
+                    p.label = "现在";
+                    p.temp = Int(temps[idx], 0);
+                    p.code = XiaomiToWmo(Int(codes[idx], 0));
+                    p.precipProb = 0;
+                    p.night = nowHour.Hour < 6 || nowHour.Hour >= 18;
+                    s.hourly.Add(p);
+                    idx++;
+                }
+                else
+                {
+                    HourPoint p = new HourPoint();
+                    p.label = "现在";
+                    p.temp = (int)Math.Round(s.currentTemp);
+                    p.code = s.code;
+                    p.precipProb = 0;
+                    p.night = nowHour.Hour < 6 || nowHour.Hour >= 18;
+                    s.hourly.Add(p);
+                }
+                while (s.hourly.Count < 6 && idx < count)
+                {
+                    DateTime dt = startHour.AddHours(idx);
+                    HourPoint p = new HourPoint();
+                    p.label = string.Format("{0}时", dt.Hour);
+                    p.temp = Int(temps[idx], 0);
+                    p.code = XiaomiToWmo(Int(codes[idx], 0));
+                    p.precipProb = 0;
+                    p.night = dt.Hour < 6 || dt.Hour >= 18;
+                    s.hourly.Add(p);
+                    idx++;
+                }
+            }
+
+            Dictionary<string, object> daily = Child(root, "forecastDaily");
+            if (daily != null)
+            {
+                object[] codes = null;
+                object[] tempWraps = null;
+                object[] probs = null;
+                Dictionary<string, object> dw = Child(daily, "weather");
+                if (dw != null && dw.ContainsKey("value")) codes = Arr(dw["value"]);
+                Dictionary<string, object> dt = Child(daily, "temperature");
+                if (dt != null && dt.ContainsKey("value")) tempWraps = Arr(dt["value"]);
+                Dictionary<string, object> dp = Child(daily, "precipitationProbability");
+                if (dp != null && dp.ContainsKey("value")) probs = Arr(dp["value"]);
+                DateTime baseDate = DateTime.Today;
+                if (daily.ContainsKey("pubTime"))
+                {
+                    DateTimeOffset? dpub = ParseTime(Str(daily["pubTime"], ""));
+                    if (dpub.HasValue) baseDate = dpub.Value.Date;
+                }
+                int count = 0;
+                if (codes != null) count = codes.Length;
+                if (tempWraps != null && (count == 0 || tempWraps.Length < count)) count = tempWraps.Length;
+                for (int i = 0; i < 3 && i < count; i++)
+                {
+                    Dictionary<string, object> w = Obj(codes[i]);
+                    Dictionary<string, object> t = Obj(tempWraps[i]);
+                    DayPoint d = new DayPoint();
+                    DateTime date = baseDate.AddDays(i);
+                    d.dateLabel = string.Format("{0}/{1}", date.Month, date.Day);
+                    int diff = (int)(date.Date - DateTime.Today).Days;
+                    if (diff == 0) d.weekday = "今天";
+                    else if (diff == 1) d.weekday = "明天";
+                    else if (diff == 2) d.weekday = "后天";
+                    else
+                    {
+                        string[] names = { "周日", "周一", "周二", "周三", "周四", "周五", "周六" };
+                        d.weekday = names[(int)date.DayOfWeek];
+                    }
+                    d.code = XiaomiToWmo(w != null ? Int(Str(w.ContainsKey("from") ? w["from"] : null, "0"), 0) : 0);
+                    d.high = t != null ? Int(Str(t.ContainsKey("from") ? t["from"] : null, "0"), 0) : 0;
+                    d.low = t != null ? Int(Str(t.ContainsKey("to") ? t["to"] : null, "0"), 0) : 0;
+                    d.precipProb = probs != null && i < probs.Length ? Int(probs[i], 0) : 0;
+                    s.daily.Add(d);
+                }
             }
             return s;
         }
@@ -903,6 +1158,32 @@ namespace QingyuWeatherDesktop
             // 迁移旧配置：此前开启过「窗口置顶」的用户统一改为固定在桌面层，不再遮挡其他窗口。
             config.alwaysOnTop = false;
             config.opacity = Math.Max(30, Math.Min(100, (config.opacity / 10) * 10));
+            config.dataSource = NormalizeDataSource(config.dataSource);
+        }
+
+        private static string NormalizeDataSource(string value)
+        {
+            return value == "xiaomi" ? "xiaomi" : "open_meteo";
+        }
+
+        private static string DataSourceLabel(string value)
+        {
+            return NormalizeDataSource(value) == "xiaomi" ? "小米天气" : "Open-Meteo";
+        }
+
+        private void SwitchDataSource(string id)
+        {
+            string next = NormalizeDataSource(id);
+            if (config.dataSource == next) return;
+            config.dataSource = next;
+            SaveConfig();
+            RuntimeLog.Info("设置", "切换天气数据源：" + DataSourceLabel(next));
+            requestSerial++;
+            loading = false;
+            errorMessage = null;
+            snapshot = null;
+            LoadCachedWeather();
+            RefreshWeather(true);
         }
 
         private void SaveConfig()
@@ -956,7 +1237,15 @@ namespace QingyuWeatherDesktop
                     RuntimeLog.Warn("缓存", "天气缓存内容为空：" + city.name);
                     return;
                 }
-                snapshot = WeatherParser.Parse(city, c.weatherJson, c.airJson);
+                string cacheSource = string.IsNullOrEmpty(c.source) ? "open_meteo" : NormalizeDataSource(c.source);
+                string currentSource = NormalizeDataSource(config.dataSource);
+                if (cacheSource != currentSource)
+                {
+                    snapshot = null;
+                    RuntimeLog.Info("缓存", "忽略其他天气源的缓存：" + city.name + "（缓存=" + DataSourceLabel(cacheSource) + "，当前=" + DataSourceLabel(currentSource) + "）");
+                    return;
+                }
+                snapshot = WeatherParser.Parse(city, c.weatherJson, c.airJson, cacheSource);
                 snapshot.fetchedAt = new DateTime(c.savedAt, DateTimeKind.Local);
                 snapshot.cityName = city.name;
                 RuntimeLog.Info("缓存", "已载入 " + city.name + " 的天气缓存，保存时间=" +
@@ -969,7 +1258,7 @@ namespace QingyuWeatherDesktop
             }
         }
 
-        private void SaveCache(CityConfig city, string weatherJson, string airJson, DateTime fetchedAt)
+        private void SaveCache(CityConfig city, string weatherJson, string airJson, DateTime fetchedAt, string source)
         {
             try
             {
@@ -980,6 +1269,7 @@ namespace QingyuWeatherDesktop
                 c.weatherJson = weatherJson;
                 c.airJson = airJson;
                 c.savedAt = fetchedAt.Ticks;
+                c.source = NormalizeDataSource(source);
                 File.WriteAllText(CachePath(city), serializer.Serialize(c), Encoding.UTF8);
             }
             catch (Exception ex)
@@ -1127,6 +1417,18 @@ namespace QingyuWeatherDesktop
             PopulateCityMenu(cityMenu.DropDownItems);
             menu.Items.Add(cityMenu);
 
+            ToolStripMenuItem sourceMenu = new ToolStripMenuItem("天气数据源");
+            string currentSource = NormalizeDataSource(config.dataSource);
+            ToolStripMenuItem openMeteoItem = new ToolStripMenuItem("Open-Meteo（推荐，开放许可）");
+            openMeteoItem.Checked = currentSource == "open_meteo";
+            openMeteoItem.Click += delegate { SwitchDataSource("open_meteo"); };
+            sourceMenu.DropDownItems.Add(openMeteoItem);
+            ToolStripMenuItem xiaomiItem = new ToolStripMenuItem("小米天气（非官方接口，个人自用）");
+            xiaomiItem.Checked = currentSource == "xiaomi";
+            xiaomiItem.Click += delegate { SwitchDataSource("xiaomi"); };
+            sourceMenu.DropDownItems.Add(xiaomiItem);
+            menu.Items.Add(sourceMenu);
+
             ToolStripMenuItem skinMenu = new ToolStripMenuItem("主题皮肤");
             for (int i = 0; i < skins.Length; i++)
             {
@@ -1226,8 +1528,8 @@ namespace QingyuWeatherDesktop
             {
                 MessageBox.Show(
                     "晴屿天气桌面组件（MIT License）\n\n" +
-                    "天气数据：Open-Meteo（CC BY 4.0，非商业使用免费）\n" +
-                    "空气质量：Open-Meteo Air Quality（US AQI 参考值）\n" +
+                    "天气数据：Open-Meteo（CC BY 4.0，非商业使用免费），或在右键菜单「天气数据源」切换为小米天气（非官方接口，仅供个人学习自用，请勿商用；数据仅供参考）\n" +
+                    "空气质量：Open-Meteo Air Quality（US AQI 参考值）；小米天气源使用接口返回的国内 AQI\n" +
                     "IP 定位兜底：太平洋电脑网 IP 库 / vore.top / ipwho.is（仅系统定位不可用时使用，城市级精度）\n" +
                     "城市搜索与逆地理编码：Photon / OpenStreetMap（© OpenStreetMap contributors，ODbL）\n" +
                     "内置字体：思源黑体 Noto Sans SC、霞鹜文楷 LXGW WenKai（均为 SIL OFL 1.1）\n\n" +
@@ -1885,14 +2187,14 @@ namespace QingyuWeatherDesktop
             return DownloadString(url, Encoding.UTF8);
         }
 
-        private string DownloadString(string url, Encoding encoding)
+        private string DownloadString(string url, Encoding encoding, string userAgent = null)
         {
             try
             {
                 using (WebClientEx wc = new WebClientEx())
                 {
                     wc.Encoding = encoding ?? Encoding.UTF8;
-                    wc.Headers.Add("User-Agent", "QingyuWeatherDesktop/" + AppVersion + " (https://github.com/fuermos/qingyu-weather)");
+                    wc.Headers.Add("User-Agent", userAgent ?? ("QingyuWeatherDesktop/" + AppVersion + " (https://github.com/fuermos/qingyu-weather)"));
                     return wc.DownloadString(url);
                 }
             }
@@ -2115,11 +2417,13 @@ namespace QingyuWeatherDesktop
         {
             if (loading) return;
             CityConfig city = CurrentCity;
+            string source = NormalizeDataSource(config.dataSource);
+            bool useXiaomi = source == "xiaomi";
             loading = true;
             errorMessage = null;
             int serial = ++requestSerial;
-            RuntimeLog.Info("天气", "开始刷新：" + city.name + (userInitiated ? "（手动）" : "（自动/定时）"));
-            if (snapshot == null || snapshot.cityName != city.name)
+            RuntimeLog.Info("天气", "开始刷新：" + city.name + "，数据源=" + DataSourceLabel(source) + (userInitiated ? "（手动）" : "（自动/定时）"));
+            if (snapshot == null || snapshot.cityName != city.name || NormalizeDataSource(snapshot.source) != source)
             {
                 snapshot = null;
                 LoadCachedWeather();
@@ -2142,18 +2446,36 @@ namespace QingyuWeatherDesktop
                 DateTime requestStarted = DateTime.UtcNow;
                 try
                 {
-                    string weatherJson = DownloadString(weatherUrl);
+                    string weatherJson;
                     string airJson = "";
-                    try { airJson = DownloadString(airUrl); }
-                    catch (Exception airEx)
+                    if (useXiaomi)
                     {
-                        airJson = "";
-                        RuntimeLog.Warn("天气", "空气质量获取失败，仅更新天气数据：" + city.name + "：" + airEx.Message);
+                        string geoJson = DownloadString(XiaomiWeather.GeoUrl(city.lat, city.lon), Encoding.UTF8, XiaomiWeather.UserAgent);
+                        string locationKey = XiaomiWeather.ExtractLocationKey(geoJson);
+                        if (string.IsNullOrEmpty(locationKey)) throw new Exception("小米天气未找到该城市的 locationKey");
+                        RuntimeLog.Info("天气", "小米天气城市标识：" + locationKey + "（" + city.name + "）");
+                        weatherJson = DownloadString(XiaomiWeather.WeatherUrl(city.lat, city.lon, locationKey), Encoding.UTF8, XiaomiWeather.UserAgent);
                     }
-                    WeatherSnapshot fresh = WeatherParser.Parse(city, weatherJson, airJson);
-                    SaveCache(city, weatherJson, airJson, fresh.fetchedAt);
+                    else
+                    {
+                        weatherJson = DownloadString(weatherUrl);
+                        try { airJson = DownloadString(airUrl); }
+                        catch (Exception airEx)
+                        {
+                            airJson = "";
+                            RuntimeLog.Warn("天气", "空气质量获取失败，仅更新天气数据：" + city.name + "：" + airEx.Message);
+                        }
+                    }
+                    if (serial != requestSerial)
+                    {
+                        RuntimeLog.Info("天气", "已忽略过期的刷新结果（请求 " + serial + "，当前 " + requestSerial + "）");
+                        return;
+                    }
+                    WeatherSnapshot fresh = WeatherParser.Parse(city, weatherJson, airJson, source);
+                    SaveCache(city, weatherJson, airJson, fresh.fetchedAt, source);
                     int elapsed = (int)(DateTime.UtcNow - requestStarted).TotalMilliseconds;
                     RuntimeLog.Info("天气", "刷新成功：" + city.name +
+                        "，数据源=" + DataSourceLabel(source) +
                         "，温度=" + fresh.currentTemp.ToString("0.#", CultureInfo.InvariantCulture) + "°C" +
                         "，天气码=" + fresh.code +
                         "，AQI=" + (fresh.aqi.HasValue ? fresh.aqi.Value.ToString(CultureInfo.InvariantCulture) : "无") +
@@ -2174,7 +2496,7 @@ namespace QingyuWeatherDesktop
                 }
                 catch (Exception ex)
                 {
-                    RuntimeLog.Error("天气", "刷新失败：" + city.name, ex);
+                    RuntimeLog.Error("天气", "刷新失败：" + city.name + "，数据源=" + DataSourceLabel(source), ex);
                     try
                     {
                         File.WriteAllText(Path.Combine(configDir, "last_error.log"),
@@ -2186,7 +2508,7 @@ namespace QingyuWeatherDesktop
                         if (serial != requestSerial) return;
                         loading = false;
                         animTimer.Stop();
-                        errorMessage = snapshot != null ? "更新失败，已保留上次数据" : "获取天气失败，请检查网络后重试";
+                        errorMessage = snapshot != null ? "更新失败，已保留上次数据" : "获取天气失败，请检查网络或切换天气数据源后重试";
                         UpdateLayered();
                     });
                 }
@@ -2978,7 +3300,10 @@ namespace QingyuWeatherDesktop
         private void DrawFooter(Graphics g, Skin skin, float x0, float right)
         {
             Color footColor = Color.FromArgb(150, skin.secondary.R, skin.secondary.G, skin.secondary.B);
-            DrawText(g, "天气数据：Open-Meteo · CC BY 4.0", 9.5f, FontStyle.Regular, footColor,
+            string footText = NormalizeDataSource(config.dataSource) == "xiaomi"
+                ? "天气数据：小米天气 · 非官方接口"
+                : "天气数据：Open-Meteo · CC BY 4.0";
+            DrawText(g, footText, 9.5f, FontStyle.Regular, footColor,
                 new RectangleF(x0, 278, 260, 14), StringAlignment.Near, StringAlignment.Center);
             DrawText(g, "右键菜单 · 可拖动", 9.5f, FontStyle.Regular, footColor,
                 new RectangleF(right - 140, 278, 140, 14), StringAlignment.Far, StringAlignment.Center);

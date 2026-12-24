@@ -19,7 +19,7 @@
 
 发布页：<https://github.com/fuermos/qingyu-weather/releases>（取最新版本 `vX.Y.Z`，与 Android APK 在同一个 Release）
 
-| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.10.16） | 使用方式 | 升级方式 |
+| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.10.17） | 使用方式 | 升级方式 |
 | --- | --- | --- | --- |
 | Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe`（单文件，双击即用，无需安装） | 双击运行 | 右键托盘图标 →「检查更新」：自动下载新 exe、后台替换并重启；每天首次启动也会静默检查一次，发现新版本用托盘气泡提示 |
 | Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（内含扩展、内置字体、安装与升级脚本） | 解压后 `bash install.sh` | 解压包内 `bash upgrade.sh` 一键拉取最新发布并重装 |
@@ -42,6 +42,7 @@
   - `◑`（Ubuntu）：切换透明度（100% → 90% → … → 30%）
   - `↻`：手动刷新，不跳转其他界面
 - 城市切换（预置 8 个国内城市：长沙、北京、上海、广州、深圳、成都、杭州、武汉；Windows 点击城市名弹出下拉菜单，可搜索并添加全国任意城市 / 县级市 / 区县，如「宁乡」；Ubuntu/macOS 可在配置文件中添加）
+- 天气数据源（Windows）：右键/托盘菜单「天气数据源」可在 **Open-Meteo**（默认，CC BY 4.0）与 **小米天气**（非官方接口，个人学习自用，仅供参考）之间切换，底部显示当前来源并自动隔离不同数据源缓存；Ubuntu / macOS 目前固定使用 Open-Meteo
 - 自动刷新（默认 30 分钟）+ 断网本地缓存 + 错误提示
 - Windows 运行日志：`%APPDATA%\QingyuWeatherDesktop\runtime.log` 记录启动环境、配置、刷新、定位、城市搜索、更新、设置、异常与退出原因；托盘菜单可一键查看，单文件 2 MB 自动归档不删除历史
 - 拖动卡片空白处移动位置，自动记忆坐标
@@ -69,7 +70,7 @@
 
 ## 数据源与开源合规
 
-- 天气 / 空气质量：**Open-Meteo**（`api.open-meteo.com` / `air-quality-api.open-meteo.com`），CC BY 4.0，非商业免费，无需 Key；所有界面均标注数据来源。
+- 天气 / 空气质量：默认 **Open-Meteo**（`api.open-meteo.com` / `air-quality-api.open-meteo.com`），CC BY 4.0，非商业免费，无需 Key；Windows 版可在右键菜单切换 **小米天气**（`weatherapi.market.xiaomi.com` 非官方接口，仅供个人学习自用，请勿商用，接口可能随时变化）；所有界面均标注数据来源。
 - 城市搜索 / 逆地理编码：**Photon**（`photon.komoot.io`，数据 © OpenStreetMap contributors，ODbL 许可）；Open-Meteo Geocoding 仅作兜底。
 - Windows 定位：优先系统定位（Wi‑Fi/GPS），不可用时回退太平洋电脑网 IP 库 / vore.top / ipwho.is（城市级精度）。
 - 字体：**Noto Sans SC**（思源黑体）、**LXGW WenKai**（霞鹜文楷），SIL OFL 1.1，开源可免费商用；Windows exe 与 macOS App 均内嵌字体并随附许可文本，Ubuntu 安装脚本复制字体与许可到 `~/.local/share/fonts/qingyu-weather/`。
@@ -79,6 +80,7 @@
 
 ## 验证记录
 
+- 2026-12-24：v1.10.17 Windows 桌面组件新增「天气数据源」切换（Open-Meteo / 小米天气非官方接口）：菜单勾选、小米 geo 反查 locationKey、weather/all 解析（实况、6 小时逐小时、3 天、AQI、小米码转 WMO）、底部来源与许可弹窗更新、缓存按 source 隔离、旧配置迁移。本机实测小米接口 `weathercn:101250109` 解析得到当前温度/体感/湿度/风/AQI 与 6 小时、3 天预报；Windows 构建通过；Ubuntu 与 Android 同版本号重新出包。
 - 2026-12-24：v1.10.16 Android 桌面小组件「超大」字号提升到 200%：4×4 温度 200% / 4×3 温度 190% / 4×2 温度 185% / 2×2 温度 180% / 4×1 温度 180% / 2×1 温度 155%，超大档按尺寸自动收起逐小时、AQI、区间、降雨提示及部分预报天数，返回小字号自动恢复；面向老人/大字号需求。Windows/Ubuntu 同版本号重新出包（桌面端代码与 v1.10.15 一致）。
 - 2026-12-24：v1.10.15 Android 桌面小组件字体/字号修复：面板选中的预览配色与预览字体保存为新组件默认值并作为未配置组件的回落值；配置页完成后立即刷新并延迟 700ms 补刷；设置页更名为「桌面小组件字号」；4×1 紧凑条特大/超大字号自动收起 AQI/时间，温度最高 145%；补充一键添加落点由启动器决定的说明。Windows/Ubuntu 同版本号重新出包。
 - 2026-12-24：v1.10.14 Android 定位与更新修复：定位坐标反查新增 Photon 反向地理编码（按县/县级市/区优先，如宁乡市、浏阳市、正定县），系统 Geocoder 回退时优先 `subAdminArea`，小米源按 Photon 区县名回查城市库；应用内检查更新改拉 releases 列表按语义化版本选最高正式版并绕过缓存，进入设置页与点击升级时都会重新检查最新版本。新增 PhotonReverseTest、UpdateCheckerTest 单测通过；Windows/Ubuntu 同版本号重新出包。

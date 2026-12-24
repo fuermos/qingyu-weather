@@ -16,11 +16,11 @@
 - 每 30 分钟自动刷新（可在配置改 30/60/120 分钟）；断网自动使用上次缓存
 - 轻量：纯 GNOME Shell 扩展，无后台服务、无广告、无追踪
 
-数据源：Open-Meteo（CC BY 4.0），空气质量和天气数据均来自 Open-Meteo 开放接口。
+数据源：Open-Meteo（CC BY 4.0），空气质量和天气数据均来自 Open-Meteo 开放接口（Ubuntu 版固定使用 Open-Meteo；Windows 版可在右键菜单切换小米天气）。
 
 ## 下载安装包（无需克隆仓库）
 
-下载统一 Release `v1.10.16`（与 Android 同一 Release）中的 `qingyu-weather-desktop-ubuntu-v1.10.16.zip`，解压后执行：
+下载统一 Release `v1.10.17`（与 Android 同一 Release）中的 `qingyu-weather-desktop-ubuntu-v1.10.17.zip`，解压后执行：
 
 ```bash
 bash install.sh

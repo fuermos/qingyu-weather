@@ -17,20 +17,21 @@
 - 11 套主题：深色玻璃、浅色卡片、暖阳橘、深海蓝、极简灰、赛博霓虹、林境冒险、精灵乐园、史诗符文、粉彩少女、国风青瓷
   - 后 6 套为原创主题视觉（渐变、网格/光斑/圆点/符文/气泡/水墨山形），**不使用任何第三方 IP 名称、标志或素材**
 - 3 种字体：系统默认（微软雅黑 UI）、思源黑体 Noto Sans SC、霞鹜文楷 LXGW WenKai（后两者内嵌，SIL OFL 1.1）
-- 右键菜单 / 托盘菜单：刷新天气、切换/添加城市（联网地理编码）、主题皮肤、字体、字体大小（5 档，菜单项标注 90%–160%）、刷新间隔（30/60/120 分钟）、固定在桌面（只读勾选）、窗口透明度、开机自动启动、检查更新、查看运行日志、开源许可、隐藏到托盘、退出；切换字号后状态行短暂显示「字号：当前档位 百分比」
+- 右键菜单 / 托盘菜单：刷新天气、切换/添加城市（联网地理编码）、**天气数据源（Open-Meteo / 小米天气）**、主题皮肤、字体、字体大小（5 档，菜单项标注 90%–160%）、刷新间隔（30/60/120 分钟）、固定在桌面（只读勾选）、窗口透明度、开机自动启动、检查更新、查看运行日志、开源许可、隐藏到托盘、退出；切换字号后状态行短暂显示「字号：当前档位 百分比」
+- **天气数据源**：右键/托盘菜单「天气数据源」可切换 **Open-Meteo（推荐，开放许可）** 或 **小米天气（非官方接口，个人学习自用）**；小米源显示接口返回的国内 AQI，天气码自动转换为桌面端通用码，底部来源和开源许可弹窗同步更新；不同数据源的缓存分别标记，切换后不会误读旧源缓存，旧配置自动默认 Open-Meteo
 - **运行日志**：自动写入 `%APPDATA%\QingyuWeatherDesktop\runtime.log`，记录启动环境、配置、天气刷新、空气质量、系统/IP 定位、城市搜索、更新升级、设置变更、异常堆栈和退出原因；托盘/右键菜单「查看运行日志（runtime.log）」可直接用记事本打开。单文件达到 2 MB 自动另存为 `runtime-YYYYMMDD-HHmmss.log`，不删除历史日志；`crash.log` 与 `last_error.log` 继续保留。
 - 自动刷新（默认 30 分钟）；断网保留上次缓存并提示；手动刷新失败保留旧数据
 - 主题切换时状态行短暂显示「主题已切换：xxx」
 
 ## 直接下载与自动升级
 
-- 下载：统一 Release `v1.10.16`（与 Android 同一版本）中的 `qingyu-weather-desktop-win-x64-v1.10.16.exe`，双击即可运行，无需安装。旧版 v1.0.0 需手动替换一次，之后可自动升级。
+- 下载：统一 Release `v1.10.17`（与 Android 同一版本）中的 `qingyu-weather-desktop-win-x64-v1.10.17.exe`，双击即可运行，无需安装。旧版 v1.0.0 需手动替换一次，之后可自动升级。
 - 手动检查：右键托盘图标 →「检查更新（当前 vX.Y.Z）」，发现新版本后确认即自动下载、退出、替换当前 exe 并重启（替换由后台 PowerShell 脚本完成，失败会写入 `%APPDATA%\QingyuWeatherDesktop\update_error.log` 并保留旧版）。
 - 自动检查：每天首次启动 6 秒后静默检查一次，有新版本时弹出托盘气泡提示，不打断使用；当天不重复检查（`lastUpdateCheck` 记录在 config.json）。
 - 更新源为 GitHub Releases API 中的统一 `v*` 标签（同时兼容旧 `desktop-v*`），取带 `win` 的 `.exe` 资产；配置与缓存目录不受升级影响。
 - 若 exe 放在无写入权限的目录（如 `C:\Program Files`），自动替换会失败并记录日志，请放到用户目录或手动覆盖。
 
-数据源：Open-Meteo（CC BY 4.0），空气质量为 Open-Meteo Air Quality（US AQI）；系统定位不可用时 IP 定位使用太平洋电脑网 IP 库 / vore.top / ipwho.is；城市搜索与逆地理编码使用 Photon（© OpenStreetMap contributors，ODbL）。均无需 API Key，数据仅供参考。
+数据源：默认 Open-Meteo（CC BY 4.0），空气质量为 Open-Meteo Air Quality（US AQI）；可在右键菜单「天气数据源」切换为小米天气（非官方接口，仅供个人学习自用，AQI 为国内 AQI，接口可能随时变化）。系统定位不可用时 IP 定位使用太平洋电脑网 IP 库 / vore.top / ipwho.is；城市搜索与逆地理编码使用 Photon（© OpenStreetMap contributors，ODbL）。均无需 API Key，数据仅供参考。
 
 ## 构建
 
@@ -44,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1
 - `desktop\windows\dist\QingyuWeatherDesktop.exe`（本地直接运行）
 - `desktop\windows\dist\qingyu-weather-desktop-win-x64-v<VERSION>.exe`（上传到统一 Release 的资产名）
 
-版本号自动读取仓库根目录 `VERSION`（如 `1.10.16`），由 `build.ps1` 生成 `AssemblyVersion.g.cs` 注入程序集，托盘菜单与升级检查显示的版本一致。
+版本号自动读取仓库根目录 `VERSION`（如 `1.10.17`），由 `build.ps1` 生成 `AssemblyVersion.g.cs` 注入程序集，托盘菜单与升级检查显示的版本一致。
 
 脚本使用系统自带的 .NET Framework 4.x `csc.exe`，直接把仓库 `app\src\main\res\font` 下的 OFL 字体和 `app\src\main\assets\licenses` 下许可文本内嵌到 exe；无需安装 Visual Studio 或 .NET SDK。
 
