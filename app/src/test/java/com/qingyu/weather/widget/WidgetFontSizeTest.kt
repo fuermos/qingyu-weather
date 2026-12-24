@@ -14,8 +14,8 @@ class WidgetFontSizeTest {
         assertEquals(WidgetFontSize.XXLARGE, WidgetFontSize.fromId("xxlarge"))
         assertEquals(WidgetFontSize.STANDARD, WidgetFontSize.fromId(null))
         assertEquals(WidgetFontSize.STANDARD, WidgetFontSize.fromId("unknown"))
-        assertEquals(1.60f, WidgetFontSize.XXLARGE.scale, 0.0001f)
-        assertEquals("160%", WidgetFontSize.XXLARGE.percentText)
+        assertEquals(2.00f, WidgetFontSize.XXLARGE.scale, 0.0001f)
+        assertEquals("200%", WidgetFontSize.XXLARGE.percentText)
     }
 
     @Test

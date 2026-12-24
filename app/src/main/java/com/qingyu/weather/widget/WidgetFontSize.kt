@@ -18,7 +18,7 @@ enum class WidgetFontSize(
     STANDARD("standard", "标准", 1.00f),
     LARGE("large", "大", 1.15f),
     XLARGE("xlarge", "特大", 1.35f),
-    XXLARGE("xxlarge", "超大", 1.60f);
+    XXLARGE("xxlarge", "超大", 2.00f);
 
     val percentText: String get() = "${(scale * 100).toInt()}%"
 

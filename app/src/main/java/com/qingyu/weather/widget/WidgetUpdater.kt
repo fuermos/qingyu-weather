@@ -192,35 +192,45 @@ object WidgetUpdater {
      * （可达 200%），标题、按钮与多日行会互相重叠/被裁切。组件字号只由 App 内「组件字体大小」
      * 控制，预览与桌面实际效果保持近似一致。
      *
-     * 为兼容 135% / 160% 的「特大 / 超大」档位：
+     * 为兼容 135% / 200% 的「特大 / 超大」档位：
      * - 主信息（温度、天气描述、主要预报行）放大更明显；
      * - 日期、状态行、逐小时、小按钮等次要文字最高约 115%–120%，避免横向挤压与逐行溢出；
-     * - 2×1 超小尺寸受宽度限制整体封顶约 120%，4×1 超过 120% 时隐藏 AQI/时间并把主文字放大到
-     *   约 145%，4×2 超过 120% 时隐藏日期行，4×4 超过 130% 时隐藏降雨提示，
-     *   把有限空间留给主要天气信息和多日预报。
+     * - 2×1 超小尺寸受宽度限制，200% 档隐藏图标与换肤按钮、把温度放大到 155%；
+     *   4×1 超过 120% 时隐藏 AQI/时间，200% 档再隐藏图标并把温度放大到 180%；
+     *   4×2 超过 120% 隐藏日期、200% 档隐藏逐小时/AQI/区间并只保留 2 天；
+     *   4×3 与 4×4 的 200% 档隐藏逐小时/AQI/区间，分别保留 3 天，把有限空间留给主要天气信息。
      */
     private fun applyTextSize(rv: RemoteViews, kind: WidgetKind, scale: Float) {
         fun s(id: Int, baseSp: Float, cap: Float = scale) {
             rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, baseSp * minOf(scale, cap))
         }
+        fun vis(id: Int, show: Boolean) {
+            rv.setViewVisibility(id, if (show) View.VISIBLE else View.GONE)
+        }
+        // 200%「超大」档给老人使用：字号显著放大，同时按尺寸收起最次要的提示行/按钮，
+        // 把有限空间留给温度、天气、城市与主要预报。
+        val ultra = scale > 1.60f
         when (kind) {
             WidgetKind.MINI -> {
+                vis(R.id.w_emoji, !ultra)
+                vis(R.id.w_style, !ultra)
                 s(R.id.w_emoji, 19f, 1.20f)
-                s(R.id.w_temp, 23f, 1.20f)
-                s(R.id.w_city, 11.5f, 1.20f)
-                s(R.id.w_desc, 9.5f, 1.20f)
+                s(R.id.w_temp, 23f, if (ultra) 1.55f else 1.20f)
+                s(R.id.w_city, 11.5f, if (ultra) 1.35f else 1.20f)
+                s(R.id.w_desc, 9.5f, if (ultra) 1.30f else 1.20f)
                 s(R.id.w_style, 11f, 1.15f)
                 s(R.id.w_refresh, 16f, 1.15f)
             }
             WidgetKind.COMPACT -> {
-                // 4×1 高度只有 1 格：放大字号时收起右侧 AQI/时间，把横向空间留给温度与城市。
+                // 4×1 高度只有 1 格：放大字号时收起右侧 AQI/时间，200% 档再收起图标。
                 val big = scale > 1.20f
-                rv.setViewVisibility(R.id.w_aqi, if (big) View.GONE else View.VISIBLE)
-                rv.setViewVisibility(R.id.w_time, if (big) View.GONE else View.VISIBLE)
+                vis(R.id.w_aqi, !big)
+                vis(R.id.w_time, !big)
+                vis(R.id.w_emoji, !ultra)
                 s(R.id.w_emoji, 23f, 1.30f)
-                s(R.id.w_temp, 29f, 1.45f)
-                s(R.id.w_city, 13.5f, 1.35f)
-                s(R.id.w_desc, 10.5f, 1.30f)
+                s(R.id.w_temp, 29f, if (ultra) 1.80f else 1.45f)
+                s(R.id.w_city, 13.5f, if (ultra) 1.45f else 1.35f)
+                s(R.id.w_desc, 10.5f, if (ultra) 1.40f else 1.30f)
                 s(R.id.w_aqi, 10.5f, 1.15f)
                 s(R.id.w_time, 9.5f, 1.15f)
                 s(R.id.w_style, 11f, 1.10f)
@@ -228,64 +238,81 @@ object WidgetUpdater {
                 s(R.id.w_refresh, 10f, 1.10f)
             }
             WidgetKind.SMALL -> {
-                s(R.id.w_city, 13f, 1.20f)
-                s(R.id.w_date, 8.5f, 1.20f)
+                // 2×2 宽度有限：200% 档隐藏天气图标，给大号温度和描述留出横向空间。
+                vis(R.id.w_emoji, !ultra)
+                s(R.id.w_city, 13f, if (ultra) 1.35f else 1.20f)
+                s(R.id.w_date, 8.5f, if (ultra) 1.25f else 1.20f)
                 s(R.id.w_style, 10.5f, 1.15f)
                 s(R.id.w_font, 9.5f, 1.15f)
                 s(R.id.w_refresh, 15f, 1.15f)
                 s(R.id.w_emoji, 24f, 1.25f)
-                s(R.id.w_temp, 32f, 1.45f)
-                s(R.id.w_desc, 11.5f, 1.45f)
-                s(R.id.w_range, 9.5f, 1.15f)
-                s(R.id.w_day_1, 9f, 1.30f)
-                s(R.id.w_day_2, 9f, 1.30f)
+                s(R.id.w_temp, 32f, if (ultra) 1.80f else 1.45f)
+                s(R.id.w_desc, 11.5f, if (ultra) 1.50f else 1.45f)
+                s(R.id.w_range, 9.5f, if (ultra) 1.25f else 1.15f)
+                s(R.id.w_day_1, 9f, if (ultra) 1.45f else 1.30f)
+                s(R.id.w_day_2, 9f, if (ultra) 1.45f else 1.30f)
             }
             WidgetKind.LARGE -> {
-                rv.setViewVisibility(R.id.w_date, if (scale > 1.20f) View.GONE else View.VISIBLE)
-                s(R.id.w_city, 14.5f, 1.20f)
+                vis(R.id.w_date, scale <= 1.20f)
+                vis(R.id.w_aqi, !ultra)
+                vis(R.id.w_range, !ultra)
+                hourIds.forEach { vis(it, !ultra) }
+                vis(R.id.w_day_3, !ultra)
+                s(R.id.w_city, 14.5f, if (ultra) 1.45f else 1.20f)
                 s(R.id.w_date, 9f, 1.15f)
                 s(R.id.w_time, 9.5f, 1.15f)
                 s(R.id.w_style, 11f, 1.15f)
                 s(R.id.w_font, 10f, 1.15f)
                 s(R.id.w_refresh, 10f, 1.15f)
-                s(R.id.w_emoji, 24f, 1.20f)
-                s(R.id.w_temp, 30f, 1.35f)
-                s(R.id.w_desc, 11.5f, 1.35f)
+                s(R.id.w_emoji, 24f, 1.40f)
+                s(R.id.w_temp, 30f, if (ultra) 1.85f else 1.35f)
+                s(R.id.w_desc, 11.5f, if (ultra) 1.70f else 1.35f)
                 s(R.id.w_range, 10f, 1.15f)
                 s(R.id.w_aqi, 10f, 1.15f)
                 hourIds.forEach { s(it, 9.5f, 1.15f) }
-                s(R.id.w_day_1, 9.5f, 1.20f)
-                s(R.id.w_day_2, 9.5f, 1.20f)
+                s(R.id.w_day_1, 9.5f, if (ultra) 1.60f else 1.20f)
+                s(R.id.w_day_2, 9.5f, if (ultra) 1.60f else 1.20f)
                 s(R.id.w_day_3, 9.5f, 1.20f)
             }
             WidgetKind.FORECAST -> {
-                s(R.id.w_city, 14.5f, 1.20f)
-                s(R.id.w_date, 9f, 1.20f)
+                vis(R.id.w_aqi, !ultra)
+                vis(R.id.w_range, !ultra)
+                hourIds.forEach { vis(it, !ultra) }
+                vis(R.id.w_day_4, !ultra)
+                vis(R.id.w_day_5, !ultra)
+                s(R.id.w_city, 14.5f, if (ultra) 1.45f else 1.20f)
+                s(R.id.w_date, 9f, if (ultra) 1.25f else 1.20f)
                 s(R.id.w_time, 9.5f, 1.15f)
                 s(R.id.w_style, 11f, 1.15f)
                 s(R.id.w_font, 10f, 1.15f)
                 s(R.id.w_refresh, 10f, 1.15f)
-                s(R.id.w_emoji, 24f, 1.20f)
-                s(R.id.w_temp, 30f, 1.50f)
-                s(R.id.w_desc, 11.5f, 1.50f)
+                s(R.id.w_emoji, 24f, 1.40f)
+                s(R.id.w_temp, 30f, if (ultra) 1.90f else 1.50f)
+                s(R.id.w_desc, 11.5f, if (ultra) 1.80f else 1.50f)
                 s(R.id.w_range, 10f, 1.15f)
                 s(R.id.w_aqi, 10f, 1.15f)
                 hourIds.forEach { s(it, 9.5f, 1.15f) }
                 intArrayOf(
                     R.id.w_day_1, R.id.w_day_2, R.id.w_day_3, R.id.w_day_4, R.id.w_day_5
-                ).forEach { s(it, 11f, 1.45f) }
+                ).forEach { s(it, 11f, if (ultra) 1.75f else 1.45f) }
             }
             WidgetKind.FULL -> {
-                rv.setViewVisibility(R.id.w_rain, if (scale > 1.30f) View.GONE else View.VISIBLE)
-                s(R.id.w_city, 14.5f, 1.20f)
-                s(R.id.w_date, 9f, 1.20f)
+                vis(R.id.w_rain, scale <= 1.30f)
+                vis(R.id.w_aqi, !ultra)
+                vis(R.id.w_range, !ultra)
+                hourIds.forEach { vis(it, !ultra) }
+                vis(R.id.w_day_4, !ultra)
+                vis(R.id.w_day_5, !ultra)
+                vis(R.id.w_day_6, !ultra)
+                s(R.id.w_city, 14.5f, if (ultra) 1.45f else 1.20f)
+                s(R.id.w_date, 9f, if (ultra) 1.25f else 1.20f)
                 s(R.id.w_time, 9.5f, 1.15f)
                 s(R.id.w_style, 11f, 1.15f)
                 s(R.id.w_font, 10f, 1.15f)
                 s(R.id.w_refresh, 10f, 1.15f)
-                s(R.id.w_emoji, 24f, 1.20f)
-                s(R.id.w_temp, 30f, 1.60f)
-                s(R.id.w_desc, 11.5f, 1.60f)
+                s(R.id.w_emoji, 24f, 1.40f)
+                s(R.id.w_temp, 30f, if (ultra) 2.00f else 1.60f)
+                s(R.id.w_desc, 11.5f, if (ultra) 1.95f else 1.60f)
                 s(R.id.w_range, 10f, 1.15f)
                 s(R.id.w_aqi, 10f, 1.15f)
                 hourIds.forEach { s(it, 9.5f, 1.15f) }
@@ -293,7 +320,7 @@ object WidgetUpdater {
                 intArrayOf(
                     R.id.w_day_1, R.id.w_day_2, R.id.w_day_3,
                     R.id.w_day_4, R.id.w_day_5, R.id.w_day_6
-                ).forEach { s(it, 10.5f, 1.50f) }
+                ).forEach { s(it, 10.5f, if (ultra) 1.85f else 1.50f) }
             }
         }
     }
