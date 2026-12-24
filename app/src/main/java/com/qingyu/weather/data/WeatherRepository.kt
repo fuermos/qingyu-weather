@@ -317,9 +317,25 @@ class WeatherRepository(context: Context) {
 
     // ---------- Widget style & font ----------
 
+    /** 新添加组件的默认配色（面板里选中的预览项），未单独配置的组件也回落到这里。 */
+    fun getWidgetDefaultStyle(): String =
+        settings.getString(KEY_WIDGET_DEFAULT_STYLE, STYLE_DARK) ?: STYLE_DARK
+
+    fun setWidgetDefaultStyle(style: String) {
+        settings.edit().putString(KEY_WIDGET_DEFAULT_STYLE, style).apply()
+    }
+
+    /** 新添加组件的默认字体（面板里选中的预览项），未单独配置的组件也回落到这里。 */
+    fun getWidgetDefaultFont(): String =
+        settings.getString(KEY_WIDGET_DEFAULT_FONT, FONT_SYSTEM) ?: FONT_SYSTEM
+
+    fun setWidgetDefaultFont(font: String) {
+        settings.edit().putString(KEY_WIDGET_DEFAULT_FONT, font).apply()
+    }
+
     /** 组件配色风格 id，见 [com.qingyu.weather.widget.WidgetStyle]。 */
     fun getWidgetStyle(widgetId: Int): String =
-        prefs.getString(styleKey(widgetId), STYLE_DARK) ?: STYLE_DARK
+        prefs.getString(styleKey(widgetId), null)?.takeIf { it.isNotBlank() } ?: getWidgetDefaultStyle()
 
     fun setWidgetStyle(widgetId: Int, style: String) {
         prefs.edit().putString(styleKey(widgetId), style).apply()
@@ -331,7 +347,7 @@ class WeatherRepository(context: Context) {
 
     /** 组件字体 id，见 [com.qingyu.weather.widget.WidgetFont]。 */
     fun getWidgetFont(widgetId: Int): String =
-        prefs.getString(fontKey(widgetId), FONT_SYSTEM) ?: FONT_SYSTEM
+        prefs.getString(fontKey(widgetId), null)?.takeIf { it.isNotBlank() } ?: getWidgetDefaultFont()
 
     fun setWidgetFont(widgetId: Int, font: String) {
         prefs.edit().putString(fontKey(widgetId), font).apply()
@@ -359,6 +375,8 @@ class WeatherRepository(context: Context) {
         private const val KEY_WIDGET_PREFIX = "widget_city_"
         private const val KEY_WIDGET_STYLE_PREFIX = "widget_style_"
         private const val KEY_WIDGET_FONT_PREFIX = "widget_font_"
+        private const val KEY_WIDGET_DEFAULT_STYLE = "widget_default_style"
+        private const val KEY_WIDGET_DEFAULT_FONT = "widget_default_font"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_APP_SKIN = "app_skin"
         private const val KEY_DATA_SOURCE = "data_source"

@@ -61,6 +61,6 @@ object WidgetPinHelper {
 class WidgetPinReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != WidgetPinHelper.ACTION_WIDGET_PINNED) return
-        Toast.makeText(context, "小组件已添加到桌面", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "小组件已添加到桌面；如未在第一屏，长按组件拖到第一屏即可", Toast.LENGTH_LONG).show()
     }
 }

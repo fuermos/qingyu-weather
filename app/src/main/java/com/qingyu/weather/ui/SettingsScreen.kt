@@ -483,7 +483,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "桌面小组件字体",
+                        "桌面小组件字号",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -497,7 +497,7 @@ fun SettingsScreen(
                     )
                 }
                 Text(
-                    "同时调整所有桌面组件里的城市、温度、逐小时与预报文字；修改后立即刷新桌面组件。5 档最高 160%，2×1 / 4×1 超小尺寸自动封顶约 120%，特大/超大字号会隐藏最次要的提示行，避免被桌面网格裁切。",
+                    "同时调整所有桌面组件里的城市、温度、逐小时与预报文字；修改后立即刷新桌面组件。5 档最高 160%；4×1 在特大/超大字号下自动收起 AQI/时间，2×1 受宽度限制最高约 120%。如需更换字体样式（思源黑体/霞鹜文楷等），在「桌面小组件」面板选择新组件默认字体，或点桌面组件上的 Aa 切换。",
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

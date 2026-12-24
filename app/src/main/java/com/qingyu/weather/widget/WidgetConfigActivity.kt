@@ -3,6 +3,8 @@ package com.qingyu.weather.widget
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -81,16 +83,18 @@ class WidgetConfigActivity : ComponentActivity() {
                     finish()
                 },
                 onConfirm = { cityId, styleId, fontId, fontSizeId ->
-                    val previousFontSize = repo.getWidgetFontSize()
                     repo.setWidgetCityId(widgetId, cityId)
                     repo.setWidgetStyle(widgetId, styleId)
                     repo.setWidgetFont(widgetId, fontId)
                     repo.setWidgetFontSize(fontSizeId)
-                    if (previousFontSize != fontSizeId) {
-                        WidgetUpdater.updateAll(applicationContext)
-                    }
+                    // 先立即刷新，再在配置页返回后延迟补刷一次：部分桌面在 RESULT_OK 之后才
+                    // 真正绑定新组件，过早调用 updateAppWidget 会丢失字号/字体设置。
+                    WidgetUpdater.updateAll(applicationContext)
                     WidgetUpdater.updateWidget(applicationContext, widgetId)
                     setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        WidgetUpdater.updateAll(applicationContext)
+                    }, 700)
                     finish()
                 },
                 onOpenApp = {
@@ -234,7 +238,7 @@ private fun WidgetConfigScreen(
                     }
                 }
                 Text(
-                    "字号影响组件里的城市、温度、逐小时、预报和按钮文字；5 档最高 160%，2×1 / 4×1 超小尺寸自动封顶约 120%，特大/超大字号会收起最次要的提示行以免被裁切；之后可在应用「设置 → 字体大小」随时调整。",
+                    "字号影响组件里的城市、温度、逐小时、预报和按钮文字；5 档最高 160%，4×1 在特大/超大字号下自动收起 AQI/时间，2×1 受宽度限制最高约 120%，特大/超大字号会收起最次要的提示行以免被裁切；之后可在应用「设置 → 字体大小」随时调整。",
                     fontSize = 10.5.sp,
                     lineHeight = 15.sp,
                     color = Color(0xFF7D8CA1),

@@ -195,8 +195,9 @@ object WidgetUpdater {
      * 为兼容 135% / 160% 的「特大 / 超大」档位：
      * - 主信息（温度、天气描述、主要预报行）放大更明显；
      * - 日期、状态行、逐小时、小按钮等次要文字最高约 115%–120%，避免横向挤压与逐行溢出；
-     * - 2×1 / 4×1 超小尺寸整体封顶约 120%，4×2 超过 120% 时隐藏日期行，4×4 超过 130% 时隐藏降雨提示，
-     *   把有限高度留给主要天气信息和多日预报。
+     * - 2×1 超小尺寸受宽度限制整体封顶约 120%，4×1 超过 120% 时隐藏 AQI/时间并把主文字放大到
+     *   约 145%，4×2 超过 120% 时隐藏日期行，4×4 超过 130% 时隐藏降雨提示，
+     *   把有限空间留给主要天气信息和多日预报。
      */
     private fun applyTextSize(rv: RemoteViews, kind: WidgetKind, scale: Float) {
         fun s(id: Int, baseSp: Float, cap: Float = scale) {
@@ -212,15 +213,19 @@ object WidgetUpdater {
                 s(R.id.w_refresh, 16f, 1.15f)
             }
             WidgetKind.COMPACT -> {
-                s(R.id.w_emoji, 23f, 1.20f)
-                s(R.id.w_temp, 29f, 1.20f)
-                s(R.id.w_city, 13.5f, 1.20f)
-                s(R.id.w_desc, 10.5f, 1.20f)
+                // 4×1 高度只有 1 格：放大字号时收起右侧 AQI/时间，把横向空间留给温度与城市。
+                val big = scale > 1.20f
+                rv.setViewVisibility(R.id.w_aqi, if (big) View.GONE else View.VISIBLE)
+                rv.setViewVisibility(R.id.w_time, if (big) View.GONE else View.VISIBLE)
+                s(R.id.w_emoji, 23f, 1.30f)
+                s(R.id.w_temp, 29f, 1.45f)
+                s(R.id.w_city, 13.5f, 1.35f)
+                s(R.id.w_desc, 10.5f, 1.30f)
                 s(R.id.w_aqi, 10.5f, 1.15f)
                 s(R.id.w_time, 9.5f, 1.15f)
-                s(R.id.w_style, 11f, 1.15f)
-                s(R.id.w_font, 10f, 1.15f)
-                s(R.id.w_refresh, 10f, 1.15f)
+                s(R.id.w_style, 11f, 1.10f)
+                s(R.id.w_font, 10f, 1.10f)
+                s(R.id.w_refresh, 10f, 1.10f)
             }
             WidgetKind.SMALL -> {
                 s(R.id.w_city, 13f, 1.20f)

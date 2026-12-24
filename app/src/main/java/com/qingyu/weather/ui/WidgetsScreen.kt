@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.LocalTextStyle
+import com.qingyu.weather.data.WeatherRepository
 import com.qingyu.weather.widget.WidgetFont
 import com.qingyu.weather.widget.WidgetFontSize
 import com.qingyu.weather.widget.WidgetOpacity
@@ -118,9 +119,10 @@ fun WidgetsScreen(
     onWidgetOpacityChange: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val repo = remember { WeatherRepository(context.applicationContext) }
     var hint by remember { mutableStateOf<String?>(null) }
-    var selectedStyleId by remember { mutableStateOf(WidgetStyle.DARK.id) }
-    var selectedFontId by remember { mutableStateOf(WidgetFont.SYSTEM.id) }
+    var selectedStyleId by remember { mutableStateOf(repo.getWidgetDefaultStyle()) }
+    var selectedFontId by remember { mutableStateOf(repo.getWidgetDefaultFont()) }
     val selectedStyle = WidgetStyle.resolve(context, selectedStyleId)
     val selectedFont = WidgetFont.fromId(selectedFontId)
     val selectedFontSize = WidgetFontSize.fromId(widgetFontSizeId)
@@ -155,7 +157,7 @@ fun WidgetsScreen(
             )
         }
         Text(
-            "点一下直接放到桌面；5 套配色 + 跟随系统、4 款开源字体、5 档字号、4 档背景透明度，每个组件可单独设置配色与字体。点组件上的城市名（带 ›）或天气内容进入应用；桌面上的 ◐ 换风格、Aa 换字体、↻ 刷新天气，都不会打开应用。\n\n字号支持最高 160%：4×4 / 4×3 等大尺寸主要文字可放到最大；2×1 / 4×1 等超小尺寸自动封顶约 120%，特大/超大字号下会自动收起最次要的提示行，避免文字被桌面网格裁切。",
+            "点一下直接放到桌面；5 套配色 + 跟随系统、4 款开源字体、5 档字号、4 档背景透明度，每个组件可单独设置配色与字体。点组件上的城市名（带 ›）或天气内容进入应用；桌面上的 ◐ 换风格、Aa 换字体、↻ 刷新天气，都不会打开应用。\n\n字号支持最高 160%：4×4 / 4×3 / 4×2 等主要文字可放到最大；4×1 在特大/超大字号下会自动收起 AQI/时间，2×1 受宽度限制最高约 120%，避免文字被桌面网格裁切。\n\n组件落在哪一屏由手机桌面启动器决定，系统接口无法指定第一屏；如果没有落在第一屏，长按组件拖到第一屏即可。",
             fontSize = 13.sp,
             lineHeight = 19.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -163,7 +165,7 @@ fun WidgetsScreen(
         )
 
         Text(
-            "预览配色",
+            "新组件默认配色（仅影响之后添加的组件，预览）",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
@@ -179,13 +181,16 @@ fun WidgetsScreen(
                 StyleChip(
                     text = style.label,
                     selected = selectedStyleId == style.id,
-                    onClick = { selectedStyleId = style.id }
+                    onClick = {
+                        selectedStyleId = style.id
+                        repo.setWidgetDefaultStyle(style.id)
+                    }
                 )
             }
         }
 
         Text(
-            "预览字体",
+            "新组件默认字体（仅影响之后添加的组件，预览；已有组件点桌面上的 Aa 切换）",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
@@ -201,7 +206,10 @@ fun WidgetsScreen(
                 StyleChip(
                     text = font.label,
                     selected = selectedFontId == font.id,
-                    onClick = { selectedFontId = font.id }
+                    onClick = {
+                        selectedFontId = font.id
+                        repo.setWidgetDefaultFont(font.id)
+                    }
                 )
             }
         }
@@ -277,6 +285,9 @@ fun WidgetsScreen(
                     fontSize = selectedFontSize,
                     opacity = selectedOpacity,
                     onAdd = {
+                        // 面板里选中的配色/字体作为新组件默认值；即使启动器跳过配置页也会生效。
+                        repo.setWidgetDefaultStyle(selectedStyleId)
+                        repo.setWidgetDefaultFont(selectedFontId)
                         val ok = WidgetPinHelper.requestPin(context, spec.kind)
                         if (ok) {
                             hint = null

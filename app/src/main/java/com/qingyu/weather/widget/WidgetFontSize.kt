@@ -6,7 +6,7 @@ package com.qingyu.weather.widget
  * RemoteViews 不能直接改布局里的 textSize，由 [WidgetUpdater] 使用
  * `RemoteViews.setTextViewTextSize(..., COMPLEX_UNIT_DIP, 基准字号 × scale)` 逐个控件缩放。
  * 由于组件高度按桌面网格固定，[WidgetUpdater] 会按组件尺寸限制次要文字的最大放大比例，
- * 并在超大字号时精简最次要的信息（4×4 的降雨提示、4×2 的日期行），避免多日行被裁切；
+ * 并在超大字号时精简最次要的信息（4×4 的降雨提示、4×2 的日期行、4×1 的 AQI/时间），避免多日行被裁切；
  * 同时组件文字不随系统字体大小放大，防止「超大组件字号 + 系统最大字体」叠加后溢出。
  */
 enum class WidgetFontSize(
