@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -26,6 +27,8 @@ object UpdateChecker {
     const val GITHUB_OWNER = "fuermos"
     const val GITHUB_REPO = "qingyu-weather"
     const val REPO_URL = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO"
+    private const val RELEASES_API =
+        "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases"
     private const val LATEST_RELEASE_API =
         "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
 
@@ -47,47 +50,90 @@ object UpdateChecker {
             .build()
     }
 
-    /** 返回比当前版本更新的版本信息；已是最新或仓库尚无 Release 时返回 null。 */
+    /**
+     * 返回比当前版本更新的最高正式版本；已是最新或仓库尚无 Release 时返回 null。
+     * 先拉 releases 列表按语义化版本自己选最高版本，避免 /releases/latest 在连续发版、
+     * CDN 缓存或发布时间乱序时返回旧版本，导致用户升级两次。
+     */
     suspend fun checkLatest(): UpdateInfo? = withContext(Dispatchers.IO) {
+        val bust = "per_page=30&t=${System.currentTimeMillis()}"
+        val listBody = try {
+            get("$RELEASES_API?$bust")
+        } catch (_: Exception) {
+            null
+        }
+        if (listBody != null) {
+            return@withContext parseReleases(listBody, BuildConfig.VERSION_NAME)
+        }
+        // releases 列表接口失败时回退单版本接口，尽量不影响升级。
+        val latestBody = get("$LATEST_RELEASE_API?t=${System.currentTimeMillis()}")
+        parseRelease(JSONObject(latestBody), BuildConfig.VERSION_NAME)
+    }
+
+    private fun get(url: String): String {
         val request = Request.Builder()
-            .url(LATEST_RELEASE_API)
+            .url(url)
             .header("Accept", "application/vnd.github+json")
+            .header("Cache-Control", "no-cache")
+            .header("Pragma", "no-cache")
             .header("User-Agent", "QingyuWeather/${BuildConfig.VERSION_NAME}")
             .build()
         apiClient.newCall(request).execute().use { resp ->
-            if (resp.code == 404) return@withContext null
+            if (resp.code == 404) throw IOException("GitHub 返回 HTTP 404")
             if (!resp.isSuccessful) throw IOException("GitHub 返回 HTTP ${resp.code}")
-            val body = resp.body?.string() ?: return@withContext null
-            val json = JSONObject(body)
-            val tag = json.optString("tag_name").trim().removePrefix("v").removePrefix("V")
-            if (tag.isBlank()) return@withContext null
-            if (!isNewerVersion(tag, BuildConfig.VERSION_NAME)) return@withContext null
+            return resp.body?.string() ?: throw IOException("GitHub 返回为空")
+        }
+    }
 
-            val htmlUrl = json.optString(
-                "html_url",
-                "$REPO_URL/releases/latest"
-            )
-            var apkUrl: String? = null
-            val assets = json.optJSONArray("assets")
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val asset = assets.optJSONObject(i) ?: continue
-                    val name = asset.optString("name")
-                    val url = asset.optString("browser_download_url")
-                    if (name.endsWith(".apk", ignoreCase = true) && url.startsWith("https://")) {
-                        if (name.contains(tag, ignoreCase = true) || apkUrl == null) {
-                            apkUrl = url
-                        }
+    internal fun parseReleases(body: String, current: String): UpdateInfo? {
+        val arr = try {
+            JSONArray(body)
+        } catch (_: Exception) {
+            return null
+        }
+        var best: UpdateInfo? = null
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optBoolean("draft", false) || o.optBoolean("prerelease", false)) continue
+            val tag = normalizeTag(o.optString("tag_name"))
+            if (tag.isBlank() || !isNewerVersion(tag, current)) continue
+            val candidate = updateInfoOf(o, tag)
+            if (best == null || isNewerVersion(tag, best.version)) best = candidate
+        }
+        return best
+    }
+
+    private fun parseRelease(o: JSONObject, current: String): UpdateInfo? {
+        val tag = normalizeTag(o.optString("tag_name"))
+        if (tag.isBlank() || !isNewerVersion(tag, current)) return null
+        return updateInfoOf(o, tag)
+    }
+
+    private fun normalizeTag(raw: String): String =
+        raw.trim().removePrefix("v").removePrefix("V")
+
+    private fun updateInfoOf(json: JSONObject, tag: String): UpdateInfo {
+        val htmlUrl = json.optString("html_url", "$REPO_URL/releases/latest")
+        var apkUrl: String? = null
+        val assets = json.optJSONArray("assets")
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                val name = asset.optString("name")
+                val url = asset.optString("browser_download_url")
+                if (name.endsWith(".apk", ignoreCase = true) && url.startsWith("https://")) {
+                    if (name.contains(tag, ignoreCase = true) || apkUrl == null) {
+                        apkUrl = url
                     }
                 }
             }
-            UpdateInfo(
-                version = tag,
-                notes = json.optString("body", ""),
-                apkUrl = apkUrl,
-                pageUrl = htmlUrl
-            )
         }
+        return UpdateInfo(
+            version = tag,
+            notes = json.optString("body", ""),
+            apkUrl = apkUrl,
+            pageUrl = htmlUrl
+        )
     }
 
     suspend fun downloadApk(

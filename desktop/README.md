@@ -19,7 +19,7 @@
 
 发布页：<https://github.com/fuermos/qingyu-weather/releases>（取最新版本 `vX.Y.Z`，与 Android APK 在同一个 Release）
 
-| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.10.13） | 使用方式 | 升级方式 |
+| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.10.14） | 使用方式 | 升级方式 |
 | --- | --- | --- | --- |
 | Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe`（单文件，双击即用，无需安装） | 双击运行 | 右键托盘图标 →「检查更新」：自动下载新 exe、后台替换并重启；每天首次启动也会静默检查一次，发现新版本用托盘气泡提示 |
 | Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（内含扩展、内置字体、安装与升级脚本） | 解压后 `bash install.sh` | 解压包内 `bash upgrade.sh` 一键拉取最新发布并重装 |
@@ -79,6 +79,7 @@
 
 ## 验证记录
 
+- 2026-12-24：v1.10.14 Android 定位与更新修复：定位坐标反查新增 Photon 反向地理编码（按县/县级市/区优先，如宁乡市、浏阳市、正定县），系统 Geocoder 回退时优先 `subAdminArea`，小米源按 Photon 区县名回查城市库；应用内检查更新改拉 releases 列表按语义化版本选最高正式版并绕过缓存，进入设置页与点击升级时都会重新检查最新版本。新增 PhotonReverseTest、UpdateCheckerTest 单测通过；Windows/Ubuntu 同版本号重新出包。
 - 2026-12-24：v1.10.13 Android 桌面小组件字号扩展到 5 档（85% / 100% / 115% / 135% / 160%）：主要文字明显放大，2×1 / 4×1 超小尺寸自动封顶约 120%，4×2 特大/超大档隐藏日期行，4×4 隐藏最次要降雨提示，其余次要文字限制在约 115%–120%；设置页 5 档选择器自动改为 3+2 两行（大字号/窄屏 2 列），组件预览按各尺寸安全比例近似展示。Windows/Ubuntu 同版本号重新出包（Windows 组件代码与 v1.10.12 一致）。
 - 2026-12-24：v1.10.12 Windows 桌面组件字号档位扩展为 5 档（90% / 100% / 115% / 135% / 160%），旧配置 `sizeIndex` 0–3 保持兼容，新增 `sizeIndex=4` 超大档；菜单项显示百分比，切换后状态行提示「字号：档位 百分比」。已在本机逐档点击 `Aa` 实测窗口尺寸（396×281 → 440×312 → 506×359 → 594×421 → 704×499），并验证最大档渲染与日志。
 - 2026-12-24：v1.10.11 Windows 桌面组件新增 `runtime.log`：记录启动版本与环境、配置加载、缓存、天气刷新成功/失败与耗时、空气质量失败、系统/IP 定位、城市搜索与切换、更新检查/升级、设置变更、异常堆栈与退出原因；单文件 2 MB 自动归档为 `runtime-YYYYMMDD-HHmmss.log`，托盘/右键菜单新增「查看运行日志（runtime.log）」。本机实测 v1.10.11 正常写入启动、配置、缓存、定位与刷新日志，重复启动会记录「已有实例正在运行」；Windows 编译、Android `assembleRelease + testDebugUnitTest`（20 项通过，LiveEdgeTtsTest 1 项跳过）、Ubuntu `node --check` 与 `package.sh` 打包均通过。

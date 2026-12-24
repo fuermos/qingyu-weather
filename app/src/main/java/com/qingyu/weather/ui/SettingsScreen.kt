@@ -102,7 +102,8 @@ fun SettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(Unit) {
-        if (!state.updateChecked && !state.updateChecking) {
+        // 每次进入设置页都重新检查，避免沿用启动时缓存的旧版本信息（连续发版时会提示升级两次）。
+        if (!state.updateChecking && !state.updateDownloading) {
             vm.checkForUpdates(silent = true)
         }
     }

@@ -675,11 +675,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun downloadUpdate() {
-        val info = _ui.value.updateInfo ?: return
-        if (info.apkUrl == null) {
-            _ui.update { it.copy(updateError = "该版本没有可用的 APK 安装包，请前往 GitHub Release 下载") }
-            return
-        }
+        if (_ui.value.updateInfo == null) return
         if (_ui.value.updateDownloading) return
         _ui.update {
             it.copy(
@@ -691,7 +687,32 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch {
             try {
-                val file = UpdateChecker.downloadApk(app, info) { pct ->
+                // 点击升级时重新检查一次，避免使用进入页面时的旧版本信息而升级两次。
+                val latest = UpdateChecker.checkLatest()
+                if (latest == null) {
+                    _ui.update {
+                        it.copy(
+                            updateDownloading = false,
+                            updateProgress = 0,
+                            updateChecked = true,
+                            updateInfo = null,
+                            updateError = null
+                        )
+                    }
+                    return@launch
+                }
+                if (latest.apkUrl == null) {
+                    _ui.update {
+                        it.copy(
+                            updateDownloading = false,
+                            updateInfo = latest,
+                            updateError = "该版本没有可用的 APK 安装包，请稍后重试或前往 GitHub Release 下载"
+                        )
+                    }
+                    return@launch
+                }
+                _ui.update { it.copy(updateInfo = latest) }
+                val file = UpdateChecker.downloadApk(app, latest) { pct ->
                     _ui.update { it.copy(updateProgress = pct) }
                 }
                 _ui.update {

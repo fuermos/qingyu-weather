@@ -179,12 +179,27 @@ object OpenMeteoWeatherApi {
         return baseScore
     }
 
-    private fun cleanCityName(raw: String): String {
+    internal fun cleanCityName(raw: String): String {
         val name = raw.trim()
         return if (name.length > 1 && name.endsWith("市")) name.dropLast(1) else name
     }
 
     suspend fun geoCity(context: Context, lat: Double, lon: Double): City? = withContext(Dispatchers.IO) {
+        val key = coordKey(lat, lon)
+        // 先用 Photon 反查到区县层级（宁乡市、长沙县、芙蓉区等），避免系统 Geocoder 只返回地级市“长沙市”。
+        val photon = PhotonReverse.reverse(lat, lon)
+        if (photon != null && photon.name.isNotBlank()) {
+            return@withContext City(
+                id = key,
+                name = cleanCityName(photon.name),
+                affiliation = photon.affiliation,
+                lat = lat,
+                lon = lon,
+                locationKey = key
+            )
+        }
+
+        // Photon 无结果或网络不可用时回退系统 Geocoder；subAdminArea 通常是区县（如宁乡市），优先于地级市 locality。
         var name = ""
         var affiliation = ""
         try {
@@ -193,9 +208,14 @@ object OpenMeteoWeatherApi {
             @Suppress("DEPRECATION")
             val address = geocoder.getFromLocation(lat, lon, 1)?.firstOrNull()
             if (address != null) {
-                name = listOfNotNull(address.locality, address.subAdminArea, address.adminArea)
-                    .firstOrNull { it.isNotBlank() } ?: ""
+                val sub = address.subAdminArea?.trim().orEmpty()
+                val locality = address.locality?.trim().orEmpty()
+                val admin = address.adminArea?.trim().orEmpty()
+                name = listOf(sub, locality, admin)
+                    .firstOrNull { it.isNotBlank() && !PhotonReverse.isStreetLevel(it) }
+                    ?: locality.ifBlank { admin }
                 affiliation = listOfNotNull(address.adminArea, address.countryName)
+                    .map { it.trim() }
                     .filter { it.isNotBlank() && it != name }
                     .distinct()
                     .joinToString(" · ")
@@ -203,10 +223,9 @@ object OpenMeteoWeatherApi {
         } catch (_: Exception) {
             // 部分国产系统没有系统级 Geocoder，回退为“当前位置”，天气仍按经纬度获取。
         }
-        val key = coordKey(lat, lon)
         City(
             id = key,
-            name = name.ifBlank { "当前位置" },
+            name = cleanCityName(name).ifBlank { "当前位置" },
             affiliation = affiliation,
             lat = lat,
             lon = lon,

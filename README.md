@@ -4,10 +4,12 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.10.13`（全平台统一版本，Android versionCode = 11013；版本号唯一来源为根目录 [`VERSION`](VERSION)）
+- 当前版本：`v1.10.14`（全平台统一版本，Android versionCode = 11014；版本号唯一来源为根目录 [`VERSION`](VERSION)）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
+
+> v1.10.14：**修复手机定位不到区县（如宁乡显示成长沙/当前位置）**——定位精度本身足够，问题在反查只取到地级市。Open-Meteo 默认源现在优先用 Photon（OpenStreetMap）按坐标反查，并解析到县级市 / 县 / 区（宁乡市 → 宁乡、浏阳市 → 浏阳、长沙县、芙蓉区等，上级写入 affiliation）；Photon 不可用时回退系统 Geocoder 且优先 `subAdminArea` 区县字段。小米源若 geo 接口只返回地级市，会用 Photon 的区县名回查小米城市库并按 `locationKey` 修正。**修复应用内更新拿到旧版本、要升级两次**——检查更新改为拉 Releases 列表按语义化版本选最高正式版（忽略 draft / prerelease）并绕过 CDN 缓存；每次打开设置页重新检查；点击「一键升级」时再次检查最新版本再下载，不再使用页面打开时的旧版本信息。
 
 > v1.10.13：**Android 桌面小组件字号也扩展到 5 档（最高 160%）**——小（85%）/ 标准（100%）/ 大（115%）/ 特大（135%）/ **超大（160%）**；主要文字（温度、天气描述、主要预报行）明显放大，同时为固定桌面网格做防裁切适配：2×1 / 4×1 超小尺寸自动封顶约 120%，4×2 在特大/超大字号隐藏日期行，4×4 隐藏次要降雨提示，其余日期/逐小时/按钮等次要文字限制在约 115%–120%，避免重叠或裁切。设置页 5 档选择器自动改为 3+2 两行（大字号/窄屏 2 列），组件预览同步按各尺寸安全比例展示；应用下方说明会提示各尺寸上限。Windows v1.10.12 的 5 档字号（最高 160%）保持同步。
 
@@ -150,7 +152,7 @@
 - **默认数据源：Open-Meteo**（`open_meteo`）：无需 API Key，非商业使用免费，天气数据采用 CC BY 4.0 许可并保留 Open-Meteo 署名；提供实况、逐小时、15 日预报、日出日落、风力/湿度/气压/能见度/紫外线与空气质量（US AQI 参考值）。不提供中国气象预警与分钟级降水。
 - **可选数据源：小米天气**（`xiaomi`）：国内聚合源，含气象预警、分钟级降水与国内 AQI；但接口并非官方开放 API，仅供个人学习与自用，请勿商用。
 - **切换方式**：设置 → 天气数据源，选择后当前城市、后台任务与桌面组件会改用新数据源并自动刷新；首页底部会显示当前数据来源与许可说明。
-- **城市搜索与定位**：Open-Meteo 模式的城市搜索优先使用 Photon（`photon.komoot.io`，数据 © OpenStreetMap contributors，ODbL），支持全国城市、县级市与区县并按 city/county/district 精确排序，Open-Meteo Geocoding 仅作兜底；定位使用系统 GPS / 网络定位 + 系统 Geocoder（失败时回退为“当前位置”并按经纬度获取天气）；小米天气模式使用其城市搜索与经纬度反查。
+- **城市搜索与定位**：Open-Meteo 模式的城市搜索优先使用 Photon（`photon.komoot.io`，数据 © OpenStreetMap contributors，ODbL），支持全国城市、县级市与区县并按 city/county/district 精确排序，Open-Meteo Geocoding 仅作兜底；定位使用系统 GPS / 网络定位，坐标反查优先 Photon 反向地理编码到县 / 县级市 / 区（如宁乡、浏阳、长沙县），系统 Geocoder 仅在 Photon 不可用时兜底且优先 `subAdminArea` 区县字段；小米天气模式使用其城市搜索与经纬度反查，geo 只到地级市时再用 Photon 区县名回查小米城市库修正。
 
 ### 三档提醒、语音播报与地震速报（v1.8.0）
 
@@ -182,8 +184,8 @@
 
 ### 一键升级（应用内更新）
 
-- 设置 → 应用更新会自动检查 GitHub Releases（每天首次打开 App 静默检查一次，也可手动点「检查更新」）。
-- 发现新版本后点击「一键升级」，应用自动下载 APK 并调起系统安装器；首次需要允许「安装未知应用」。
+- 设置 → 应用更新会自动检查 GitHub Releases（每天首次打开 App 静默检查一次，进入设置页会重新检查，也可手动点「检查更新」）。检查时拉取 Releases 列表按语义化版本选最高正式版（忽略 draft / prerelease）并绕过 CDN 缓存。
+- 发现新版本后点击「一键升级」时会再次检查最新版本，再下载对应 APK 并调起系统安装器，避免使用旧缓存导致连续升级两次；首次需要允许「安装未知应用」。
 - Release 包与本地 Debug 包使用同一调试签名（仅用于个人侧载自用）。**注意**：v1.0.0 尚未内置更新器，需要手动安装一次 v1.1.0；之后的新版本即可在应用内一键升级。
 - 无法访问 GitHub 时更新检查会静默失败，不影响天气功能；可前往 Releases 页面手动下载。
 
@@ -194,7 +196,7 @@
 | 默认数据源 | Open-Meteo 开放天气接口：`api.open-meteo.com`、`air-quality-api.open-meteo.com`；非商业使用免费、无需 Key，需保留 Open-Meteo 署名（CC BY 4.0）。城市搜索优先 Photon / OpenStreetMap（`photon.komoot.io`，ODbL），Open-Meteo Geocoding（`geocoding-api.open-meteo.com`）仅作兜底 |
 | 可选数据源 | 小米天气接口 `weatherapi.market.xiaomi.com/wtr-v3/`，聚合北京市气象局、彩云天气、中国环境监测总站（CNEMC）；非官方开放 API，仅个人学习自用 |
 | 天气内容 | 实况、15 日预报、24 小时逐小时（Open-Meteo 含降水概率）、空气质量（Open-Meteo 为 US AQI 参考值）、日出日落、风力/湿度/气压/能见度/紫外线；小米天气源额外提供国内 AQI、分钟级降水与气象预警 |
-| 城市与定位 | 城市搜索：Photon（OpenStreetMap）优先，Open-Meteo Geocoding 或小米城市搜索兜底；Android 定位使用系统原生 LocationManager + Geocoder（不依赖 Google 服务） |
+| 城市与定位 | 城市搜索与坐标反查：Photon（OpenStreetMap）优先（区县 / 县级市 / 县），Open-Meteo Geocoding、系统 Geocoder（优先 subAdminArea）与小米城市库兜底；Android 定位使用系统原生 LocationManager（不依赖 Google 服务） |
 | 生活指数 / 散步建议 | 根据实况与预报本地计算，不依赖第三方生活指数接口；散步建议时段在本地按逐小时天气、气温、风力、降水概率、AQI 与日出日落筛选 |
 | 地震速报 | 美国地质调查局 USGS 公开 Earthquake GeoJSON：`earthquake.usgs.gov`；仅在用户手动开启后每 15 分钟请求一次，默认关闭；不是官方预警，仅供参考 |
 | 语音合成 | 默认使用设备本地系统 TTS；可选 Edge TTS 在线接口 `speech.platform.bing.com`（非官方接口，可能限流/变更），开启后播报文本会发送到微软服务；不打包任何语音模型 |

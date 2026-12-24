@@ -54,6 +54,24 @@ object XiaomiWeatherApi {
     }
 
     suspend fun geoCity(lat: Double, lon: Double): City? = withContext(Dispatchers.IO) {
+        val base = geoCityApi(lat, lon)
+        // 小米 geo 接口若只返回地级市，用 Photon 的区县名再查小米城市库并按 locationKey 修正。
+        val place = PhotonReverse.reverse(lat, lon) ?: return@withContext base
+        val targetName = OpenMeteoWeatherApi.cleanCityName(place.name)
+        if (targetName.isBlank()) return@withContext base
+        val baseName = base?.name?.let { OpenMeteoWeatherApi.cleanCityName(it) }.orEmpty()
+        if (baseName == targetName) return@withContext base
+        val matched = try {
+            searchCity(targetName).firstOrNull {
+                OpenMeteoWeatherApi.cleanCityName(it.name) == targetName
+            }
+        } catch (_: Exception) {
+            null
+        }
+        matched ?: base
+    }
+
+    private suspend fun geoCityApi(lat: Double, lon: Double): City? = withContext(Dispatchers.IO) {
         val url = BASE.toHttpUrl().newBuilder()
             .addPathSegments("location/city/geo")
             .addQueryParameter("latitude", lat.toString())
