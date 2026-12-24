@@ -270,6 +270,13 @@ class WeatherRepository(context: Context) {
         settings.edit().putString(KEY_ALARM_REPEAT, repeat).apply()
     }
 
+    /** 记录最近一次由 AlarmManager 预约的触发时间（毫秒），用于识别系统/OEM 提前触发。 */
+    fun getAlarmScheduledAt(): Long = settings.getLong(KEY_ALARM_SCHEDULED_AT, 0L)
+
+    fun setAlarmScheduledAt(triggerAt: Long) {
+        settings.edit().putLong(KEY_ALARM_SCHEDULED_AT, triggerAt.coerceAtLeast(0L)).apply()
+    }
+
     // ---------- Earthquake (USGS, default off) ----------
 
     fun getEarthquakeEnabled(): Boolean = settings.getBoolean(KEY_EQ_ENABLED, false)
@@ -398,6 +405,7 @@ class WeatherRepository(context: Context) {
         private const val KEY_ALARM_HOUR = "alarm_hour"
         private const val KEY_ALARM_MINUTE = "alarm_minute"
         private const val KEY_ALARM_REPEAT = "alarm_repeat"
+        private const val KEY_ALARM_SCHEDULED_AT = "alarm_scheduled_at"
         private const val KEY_EQ_ENABLED = "earthquake_enabled"
         private const val KEY_EQ_MIN_MAG = "earthquake_min_mag"
         private const val KEY_EQ_MAX_DIST = "earthquake_max_distance_km"

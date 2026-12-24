@@ -5,13 +5,15 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import com.qingyu.weather.MainActivity
 import com.qingyu.weather.data.WeatherRepository
 import java.util.Calendar
 
 /**
- * 天气闹钟调度：使用 AlarmManager.setAlarmClock（Android 12+ 需精确闹钟权限）；
+ * 天气闹钟调度：使用 AlarmManager.setExactAndAllowWhileIdle（Android 12+ 需精确闹钟权限）；
  * 未授权时退化为 setAndAllowWhileIdle 近似调度，并在设置页提示用户授权。
+ *
+ * 不使用 setAlarmClock：部分系统/OEM 会把该类闹钟接入系统闹钟提醒或智能唤醒，
+ * 可能出现提前几分钟触发；同时记录预约时间，供接收器识别提前触发后重新预约。
  */
 object WeatherAlarmScheduler {
     const val ACTION_ALARM = "com.qingyu.weather.action.WEATHER_ALARM"
@@ -20,7 +22,10 @@ object WeatherAlarmScheduler {
     const val REPEAT_WEEKEND = "weekend"
 
     private const val REQUEST_CODE = 9101
-    private const val SHOW_REQUEST_CODE = 9102
+    /** 允许的极小系统时钟误差；早于设定时间超过该值视为提前触发。 */
+    const val EARLY_TOLERANCE_MS = 10_000L
+    /** 只把 6 小时内的早到当作“提前触发”，避免把跨午夜迟到的旧闹钟误判。 */
+    const val EARLY_MAX_LEAD_MS = 6 * 60 * 60 * 1000L
 
     fun sync(context: Context, leadMs: Long = 1000L) {
         val app = context.applicationContext
@@ -40,34 +45,47 @@ object WeatherAlarmScheduler {
             System.currentTimeMillis(),
             leadMs
         )
-        val manager = context.getSystemService(AlarmManager::class.java) ?: return
-        val operation = alarmPendingIntent(context)
-        val showIntent = PendingIntent.getActivity(
-            context,
-            SHOW_REQUEST_CODE,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        scheduleAt(context.applicationContext, repo, triggerAt)
+    }
+
+    /** 按明确的目标时间重新预约（用于接收器纠正提前触发）。 */
+    fun rearmAt(context: Context, triggerAt: Long) {
+        val app = context.applicationContext
+        val repo = WeatherRepository(app)
+        if (!repo.getAlarmEnabled()) {
+            cancel(app)
+            return
+        }
+        scheduleAt(app, repo, triggerAt)
+    }
+
+    private fun scheduleAt(app: Context, repo: WeatherRepository, triggerAt: Long) {
+        val manager = app.getSystemService(AlarmManager::class.java) ?: return
+        val operation = alarmPendingIntent(app)
+        // 先取消同一 PendingIntent 的旧预约，避免旧时间点残留。
+        manager.cancel(operation)
         val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()
+        var scheduled = false
         try {
             if (canExact) {
-                manager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, showIntent), operation)
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
             } else {
                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
             }
+            scheduled = true
         } catch (_: SecurityException) {
-            runCatching {
+            scheduled = runCatching {
                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
-            }
+            }.isSuccess
         }
+        if (scheduled) repo.setAlarmScheduledAt(triggerAt)
     }
 
     fun cancel(context: Context) {
-        val manager = context.getSystemService(AlarmManager::class.java) ?: return
-        manager.cancel(alarmPendingIntent(context))
+        val app = context.applicationContext
+        val manager = app.getSystemService(AlarmManager::class.java) ?: return
+        manager.cancel(alarmPendingIntent(app))
+        WeatherRepository(app).setAlarmScheduledAt(0L)
     }
 
     fun canScheduleExact(context: Context): Boolean {
@@ -80,6 +98,32 @@ object WeatherAlarmScheduler {
         REPEAT_WEEKDAYS -> dayOfWeek in Calendar.MONDAY..Calendar.FRIDAY
         REPEAT_WEEKEND -> dayOfWeek == Calendar.SATURDAY || dayOfWeek == Calendar.SUNDAY
         else -> true
+    }
+
+    /** 今天设定的闹钟时间点（秒和毫秒归零），纯时间计算，便于单元测试。 */
+    fun todayTargetMillis(hour: Int, minute: Int, nowMillis: Long): Long =
+        Calendar.getInstance().apply {
+            timeInMillis = nowMillis
+            set(Calendar.HOUR_OF_DAY, hour.coerceIn(0, 23))
+            set(Calendar.MINUTE, minute.coerceIn(0, 59))
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+    /**
+     * 如果本次广播早于设定时间（系统/OEM 提前触发、旧预约残留或系统时间回调），
+     * 返回应重新预约的目标时间；正常到点或迟到返回 null。
+     */
+    fun earlyRearmTarget(
+        nowMillis: Long,
+        todayTargetMillis: Long,
+        scheduledAtMillis: Long,
+        toleranceMs: Long = EARLY_TOLERANCE_MS
+    ): Long? {
+        val leadToday = todayTargetMillis - nowMillis
+        if (leadToday > toleranceMs && leadToday <= EARLY_MAX_LEAD_MS) return todayTargetMillis
+        if (scheduledAtMillis > nowMillis + toleranceMs) return scheduledAtMillis
+        return null
     }
 
     /** 计算下一次触发时间；纯时间计算，便于单元测试。 */

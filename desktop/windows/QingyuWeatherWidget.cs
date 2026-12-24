@@ -52,6 +52,11 @@ namespace QingyuWeatherDesktop
         public bool autoLocate = true;
         // 天气数据源：open_meteo（默认，Open-Meteo 开放数据）或 xiaomi（小米天气非官方接口，个人自用）。
         public string dataSource = "open_meteo";
+        // 桌面天气闹钟：仅在程序运行（含托盘）时触发；时间格式 HH:mm，重复 daily/weekdays/weekend。
+        public bool weatherAlarmEnabled = false;
+        public string weatherAlarmTime = "07:00";
+        public string weatherAlarmRepeat = "daily";
+        public string weatherAlarmLastFired = "";
     }
 
     public class UpdateInfo
@@ -963,7 +968,7 @@ namespace QingyuWeatherDesktop
         private readonly string[] fontNames = new string[] { "系统默认", "思源黑体", "霞鹜文楷" };
 
         private AppConfig config;
-        private WeatherSnapshot snapshot;
+        private volatile WeatherSnapshot snapshot;
         private bool loading;
         private bool locating;
         private string errorMessage;
@@ -994,6 +999,9 @@ namespace QingyuWeatherDesktop
         private Bitmap trayBitmap;
         private bool checkingUpdate;
         private System.Windows.Forms.Timer updateTimer;
+        private System.Windows.Forms.Timer alarmTimer;
+        private DateTime nextWeatherAlarmAt = DateTime.MinValue;
+        private int alarmRunSerial;
         private string exitReason = "正常退出";
 
         private PrivateFontCollection pfcNoto;
@@ -1045,7 +1053,8 @@ namespace QingyuWeatherDesktop
                 "，透明度=" + config.opacity + "%" +
                 "，启动自动定位=" + config.autoLocate +
                 "，刷新间隔=" + config.refreshMinutes + " 分钟" +
-                "，开机自启=" + IsStartupEnabled());
+                "，开机自启=" + IsStartupEnabled() +
+                "，天气闹钟=" + (config.weatherAlarmEnabled ? (AlarmRepeatLabel(config.weatherAlarmRepeat) + " " + config.weatherAlarmTime) : "关闭"));
             // 必须先构建菜单再创建托盘图标，否则 tray.ContextMenuStrip 会绑定到 null，
             // 导致托盘图标右键没有菜单（也就看不到“退出”）。
             BuildMenu();
@@ -1074,6 +1083,12 @@ namespace QingyuWeatherDesktop
             };
             updateTimer.Start();
 
+            alarmTimer = new System.Windows.Forms.Timer();
+            alarmTimer.Interval = 10000;
+            alarmTimer.Tick += delegate { CheckWeatherAlarm(); };
+            alarmTimer.Start();
+            SyncWeatherAlarmSchedule();
+
             toastTimer = new System.Windows.Forms.Timer();
             toastTimer.Interval = 2300;
             toastTimer.Tick += delegate { toastTimer.Stop(); UpdateLayered(); };
@@ -1090,6 +1105,7 @@ namespace QingyuWeatherDesktop
                 refreshTimer.Stop();
                 if (toastTimer != null) toastTimer.Stop();
                 if (updateTimer != null) updateTimer.Stop();
+                if (alarmTimer != null) alarmTimer.Stop();
                 if (tray != null) { tray.Visible = false; tray.Dispose(); }
             };
         }
@@ -1159,11 +1175,48 @@ namespace QingyuWeatherDesktop
             config.alwaysOnTop = false;
             config.opacity = Math.Max(30, Math.Min(100, (config.opacity / 10) * 10));
             config.dataSource = NormalizeDataSource(config.dataSource);
+            config.weatherAlarmTime = NormalizeAlarmTime(config.weatherAlarmTime);
+            config.weatherAlarmRepeat = NormalizeAlarmRepeat(config.weatherAlarmRepeat);
+            if (config.weatherAlarmLastFired == null) config.weatherAlarmLastFired = "";
         }
 
         private static string NormalizeDataSource(string value)
         {
             return value == "xiaomi" ? "xiaomi" : "open_meteo";
+        }
+
+        private static string NormalizeAlarmRepeat(string value)
+        {
+            if (value == "weekdays" || value == "weekend") return value;
+            return "daily";
+        }
+
+        private static string AlarmRepeatLabel(string value)
+        {
+            if (value == "weekdays") return "工作日";
+            if (value == "weekend") return "周末";
+            return "每天";
+        }
+
+        private static string NormalizeAlarmTime(string value)
+        {
+            int hour;
+            int minute;
+            if (TryParseAlarmTime(value, out hour, out minute))
+                return hour.ToString("00", CultureInfo.InvariantCulture) + ":" + minute.ToString("00", CultureInfo.InvariantCulture);
+            return "07:00";
+        }
+
+        private static bool TryParseAlarmTime(string value, out int hour, out int minute)
+        {
+            hour = 0;
+            minute = 0;
+            string text = (value ?? "").Trim().Replace('：', ':');
+            string[] parts = text.Split(':');
+            if (parts.Length != 2) return false;
+            if (!int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out hour)) return false;
+            if (!int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out minute)) return false;
+            return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
         }
 
         private static string DataSourceLabel(string value)
@@ -1429,6 +1482,38 @@ namespace QingyuWeatherDesktop
             sourceMenu.DropDownItems.Add(xiaomiItem);
             menu.Items.Add(sourceMenu);
 
+            ToolStripMenuItem alarmMenu = new ToolStripMenuItem(config.weatherAlarmEnabled
+                ? "天气闹钟（" + AlarmRepeatLabel(config.weatherAlarmRepeat) + " " + config.weatherAlarmTime + "）"
+                : "天气闹钟（未开启）");
+            ToolStripMenuItem alarmToggle = new ToolStripMenuItem("开启天气闹钟");
+            alarmToggle.Checked = config.weatherAlarmEnabled;
+            alarmToggle.Click += delegate { SetWeatherAlarmEnabled(!config.weatherAlarmEnabled); };
+            alarmMenu.DropDownItems.Add(alarmToggle);
+            alarmMenu.DropDownItems.Add("设置时间…（当前 " + config.weatherAlarmTime + "）", null, delegate
+            {
+                if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)SetWeatherAlarmTimeDialog);
+            });
+            ToolStripMenuItem alarmRepeatMenu = new ToolStripMenuItem("重复");
+            string[] repeatValues = new string[] { "daily", "weekdays", "weekend" };
+            for (int i = 0; i < repeatValues.Length; i++)
+            {
+                string repeatValue = repeatValues[i];
+                ToolStripMenuItem repeatItem = new ToolStripMenuItem(AlarmRepeatLabel(repeatValue));
+                repeatItem.Checked = NormalizeAlarmRepeat(config.weatherAlarmRepeat) == repeatValue;
+                repeatItem.Click += delegate { SetWeatherAlarmRepeat(repeatValue); };
+                alarmRepeatMenu.DropDownItems.Add(repeatItem);
+            }
+            alarmMenu.DropDownItems.Add(alarmRepeatMenu);
+            alarmMenu.DropDownItems.Add(new ToolStripSeparator());
+            alarmMenu.DropDownItems.Add("试听天气播报（刷新当前城市）", null, delegate
+            {
+                if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)PreviewWeatherAlarm);
+            });
+            ToolStripMenuItem alarmHint = new ToolStripMenuItem("需保持程序运行（可隐藏到托盘）");
+            alarmHint.Enabled = false;
+            alarmMenu.DropDownItems.Add(alarmHint);
+            menu.Items.Add(alarmMenu);
+
             ToolStripMenuItem skinMenu = new ToolStripMenuItem("主题皮肤");
             for (int i = 0; i < skins.Length; i++)
             {
@@ -1664,6 +1749,274 @@ namespace QingyuWeatherDesktop
             // 字号按钮为无边框自绘，没有系统 tooltip；切换后在状态行短暂提示当前档位与百分比，
             // 避免用户点了 Aa 只看到卡片变化却不确定是否生效。
             ShowToast("字号：" + sizeNames[config.sizeIndex] + " " + SizePercent(config.sizeIndex) + "%", 2200);
+        }
+
+        // ---------------- weather alarm ----------------
+
+        private static bool AlarmRepeatMatches(string repeat, DayOfWeek day)
+        {
+            if (repeat == "weekdays") return day != DayOfWeek.Saturday && day != DayOfWeek.Sunday;
+            if (repeat == "weekend") return day == DayOfWeek.Saturday || day == DayOfWeek.Sunday;
+            return true;
+        }
+
+        private static string AlarmKey(DateTime time)
+        {
+            return time.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        }
+
+        private DateTime ComputeNextWeatherAlarm(DateTime now)
+        {
+            int hour;
+            int minute;
+            if (!TryParseAlarmTime(config.weatherAlarmTime, out hour, out minute))
+            {
+                hour = 7;
+                minute = 0;
+            }
+            DateTime baseTime = now.Date.AddHours(hour).AddMinutes(minute);
+            for (int i = 0; i <= 8; i++)
+            {
+                DateTime candidate = baseTime.AddDays(i);
+                if (candidate <= now) continue;
+                if (!AlarmRepeatMatches(NormalizeAlarmRepeat(config.weatherAlarmRepeat), candidate.DayOfWeek)) continue;
+                if (AlarmKey(candidate) == (config.weatherAlarmLastFired ?? "")) continue;
+                return candidate;
+            }
+            return now.Date.AddDays(1).AddHours(hour).AddMinutes(minute);
+        }
+
+        private void SyncWeatherAlarmSchedule()
+        {
+            if (!config.weatherAlarmEnabled)
+            {
+                nextWeatherAlarmAt = DateTime.MinValue;
+                return;
+            }
+            nextWeatherAlarmAt = ComputeNextWeatherAlarm(DateTime.Now);
+            RuntimeLog.Info("闹钟", "下一次天气闹钟：" + AlarmKey(nextWeatherAlarmAt) +
+                "（" + AlarmRepeatLabel(config.weatherAlarmRepeat) + " " + config.weatherAlarmTime + "）");
+        }
+
+        private void SetWeatherAlarmEnabled(bool enabled)
+        {
+            config.weatherAlarmEnabled = enabled;
+            if (enabled) config.weatherAlarmLastFired = "";
+            SaveConfig();
+            SyncWeatherAlarmSchedule();
+            RuntimeLog.Info("设置", "天气闹钟：" + (enabled ? "开启（" + AlarmRepeatLabel(config.weatherAlarmRepeat) + " " + config.weatherAlarmTime + "）" : "关闭"));
+            ShowToast(enabled ? "天气闹钟：" + AlarmRepeatLabel(config.weatherAlarmRepeat) + " " + config.weatherAlarmTime : "天气闹钟已关闭", 2600);
+        }
+
+        private void SetWeatherAlarmRepeat(string repeat)
+        {
+            string next = NormalizeAlarmRepeat(repeat);
+            if (NormalizeAlarmRepeat(config.weatherAlarmRepeat) == next) return;
+            config.weatherAlarmRepeat = next;
+            config.weatherAlarmLastFired = "";
+            SaveConfig();
+            SyncWeatherAlarmSchedule();
+            RuntimeLog.Info("设置", "天气闹钟重复：" + AlarmRepeatLabel(next));
+            ShowToast("天气闹钟重复：" + AlarmRepeatLabel(next), 2200);
+        }
+
+        private void SetWeatherAlarmTimeDialog()
+        {
+            string input = Interaction.InputBox("请输入闹钟时间（24 小时制，例如 06:20）：", "天气闹钟时间", config.weatherAlarmTime, -1, -1);
+            if (input == null) return;
+            int hour;
+            int minute;
+            if (!TryParseAlarmTime(input, out hour, out minute))
+            {
+                MessageBox.Show("时间格式不正确，请输入 00:00 到 23:59 之间的 24 小时制时间，例如 06:20。",
+                    "天气闹钟", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            string next = hour.ToString("00", CultureInfo.InvariantCulture) + ":" + minute.ToString("00", CultureInfo.InvariantCulture);
+            if (next == config.weatherAlarmTime) return;
+            config.weatherAlarmTime = next;
+            config.weatherAlarmLastFired = "";
+            SaveConfig();
+            SyncWeatherAlarmSchedule();
+            RuntimeLog.Info("设置", "天气闹钟时间：" + next);
+            ShowToast("天气闹钟时间：" + next, 2400);
+        }
+
+        private void CheckWeatherAlarm()
+        {
+            if (!config.weatherAlarmEnabled) return;
+            DateTime now = DateTime.Now;
+            if (nextWeatherAlarmAt == DateTime.MinValue)
+            {
+                SyncWeatherAlarmSchedule();
+                return;
+            }
+            // 系统时间被大幅调整（向前/向后）时重新计算，避免旧目标长期不触发或误触发。
+            if (nextWeatherAlarmAt > now.AddDays(9) || nextWeatherAlarmAt < now.AddDays(-2))
+            {
+                SyncWeatherAlarmSchedule();
+                return;
+            }
+            if (now < nextWeatherAlarmAt) return;
+            DateTime target = nextWeatherAlarmAt;
+            TimeSpan late = now - target;
+            if (late > TimeSpan.FromMinutes(15))
+            {
+                RuntimeLog.Warn("闹钟", "已错过天气闹钟 " + AlarmKey(target) + "（延迟 " + (int)late.TotalMinutes + " 分钟），不补播");
+                nextWeatherAlarmAt = ComputeNextWeatherAlarm(now);
+                return;
+            }
+            config.weatherAlarmLastFired = AlarmKey(target);
+            SaveConfig();
+            nextWeatherAlarmAt = ComputeNextWeatherAlarm(now);
+            RuntimeLog.Info("闹钟", "天气闹钟触发：" + AlarmKey(target) + "，实际=" + now.ToString("HH:mm:ss") +
+                "，延迟=" + (int)Math.Max(0, late.TotalSeconds) + " 秒");
+            RunWeatherAlarm(false);
+        }
+
+        private void PreviewWeatherAlarm()
+        {
+            RuntimeLog.Info("闹钟", "用户试听天气播报");
+            RunWeatherAlarm(true);
+        }
+
+        private void RunWeatherAlarm(bool preview)
+        {
+            int serial = ++alarmRunSerial;
+            string fallbackCity = CurrentCity.name;
+            ManualResetEventSlim refreshDone = new ManualResetEventSlim(false);
+            Action onFinished = delegate { try { refreshDone.Set(); } catch { } };
+            try
+            {
+                RefreshWeather(false, onFinished);
+            }
+            catch
+            {
+                try { refreshDone.Set(); } catch { }
+            }
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                bool refreshed = false;
+                try { refreshed = refreshDone.Wait(12000); } catch { }
+                WeatherSnapshot snap = snapshot;
+                string cityName = (snap != null && !string.IsNullOrEmpty(snap.cityName)) ? snap.cityName : fallbackCity;
+                string text = BuildWeatherAlarmText(snap, cityName, DateTime.Now);
+                if (preview) text = "你好，这是晴屿天气的语音播报试听。" + text;
+                if (!refreshed) RuntimeLog.Warn("闹钟", "刷新天气超过 12 秒，使用" + (snap != null ? "现有数据" : "兜底文本") + "播报");
+                if (serial != alarmRunSerial) return;
+                SafeInvoke(delegate
+                {
+                    if (serial != alarmRunSerial) return;
+                    string balloon = text.Length > 240 ? text.Substring(0, 238) + "…" : text;
+                    try
+                    {
+                        if (tray != null)
+                            tray.ShowBalloonTip(10000, "晴屿天气 · 天气闹钟", balloon, ToolTipIcon.Info);
+                    }
+                    catch { }
+                    RuntimeLog.Info("闹钟", "播报文本：" + text);
+                });
+                SpeakWeatherAlarmText(text, preview);
+            });
+        }
+
+        private static string AlarmGreeting(int hour)
+        {
+            if (hour >= 5 && hour <= 8) return "早上好";
+            if (hour >= 9 && hour <= 11) return "上午好";
+            if (hour >= 12 && hour <= 13) return "中午好";
+            if (hour >= 14 && hour <= 17) return "下午好";
+            if (hour >= 18 && hour <= 22) return "晚上好";
+            return "夜深了";
+        }
+
+        private static string BuildWeatherAlarmText(WeatherSnapshot snap, string cityName, DateTime now)
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.Append(AlarmGreeting(now.Hour)).Append("，");
+            if (snap == null)
+            {
+                sb.Append("暂时没有最新的天气数据，请打开晴屿天气查看。");
+                return sb.ToString();
+            }
+            sb.Append(cityName).Append("今天").Append(WmoWeather.Text(snap.code));
+            DayPoint today = (snap.daily != null && snap.daily.Count > 0) ? snap.daily[0] : null;
+            int current = (int)Math.Round(snap.currentTemp);
+            if (today != null)
+            {
+                sb.Append("，气温").Append(today.low).Append("到").Append(today.high).Append("度");
+                sb.Append("，当前").Append(current).Append("度");
+                int maxProb = today.precipProb;
+                if (snap.hourly != null)
+                {
+                    for (int i = 0; i < snap.hourly.Count; i++)
+                    {
+                        if (snap.hourly[i].precipProb > maxProb) maxProb = snap.hourly[i].precipProb;
+                    }
+                }
+                if (maxProb >= 50) sb.Append("，降水概率约").Append(maxProb).Append("%，出门记得带伞");
+            }
+            else
+            {
+                sb.Append("，当前气温").Append(current).Append("度");
+                if (snap.humidity > 0) sb.Append("，湿度").Append(snap.humidity).Append("%");
+            }
+            sb.Append("。祝你今天顺利。");
+            return sb.ToString();
+        }
+
+        private static string FindChineseVoice(System.Speech.Synthesis.SpeechSynthesizer synth)
+        {
+            try
+            {
+                foreach (System.Speech.Synthesis.InstalledVoice voice in synth.GetInstalledVoices())
+                {
+                    if (!voice.Enabled) continue;
+                    string culture = voice.VoiceInfo.Culture != null ? voice.VoiceInfo.Culture.Name : "";
+                    if (culture.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return voice.VoiceInfo.Name;
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private void SpeakWeatherAlarmText(string text, bool preview)
+        {
+            try
+            {
+                using (System.Speech.Synthesis.SpeechSynthesizer synth = new System.Speech.Synthesis.SpeechSynthesizer())
+                {
+                    string voice = FindChineseVoice(synth);
+                    if (!string.IsNullOrEmpty(voice))
+                    {
+                        try { synth.SelectVoice(voice); } catch { }
+                    }
+                    synth.Rate = 0;
+                    synth.Volume = 100;
+                    synth.SetOutputToDefaultAudioDevice();
+                    synth.Speak(text);
+                }
+                RuntimeLog.Info("闹钟", (preview ? "试听" : "天气闹钟") + "语音播报完成");
+            }
+            catch (Exception ex)
+            {
+                RuntimeLog.Warn("闹钟", "系统 TTS 不可用，改用提示音鸣响 6 秒", ex);
+                PlayAlarmFallbackSound();
+            }
+        }
+
+        private static void PlayAlarmFallbackSound()
+        {
+            try
+            {
+                DateTime until = DateTime.UtcNow.AddSeconds(6);
+                while (DateTime.UtcNow < until)
+                {
+                    System.Media.SystemSounds.Exclamation.Play();
+                    Thread.Sleep(750);
+                }
+            }
+            catch { }
         }
 
         // ---------------- actions ----------------
@@ -2413,9 +2766,13 @@ namespace QingyuWeatherDesktop
             });
         }
 
-        private void RefreshWeather(bool userInitiated)
+        private void RefreshWeather(bool userInitiated, Action onFinished = null)
         {
-            if (loading) return;
+            if (loading)
+            {
+                if (onFinished != null) SafeInvoke(onFinished);
+                return;
+            }
             CityConfig city = CurrentCity;
             string source = NormalizeDataSource(config.dataSource);
             bool useXiaomi = source == "xiaomi";
@@ -2469,6 +2826,7 @@ namespace QingyuWeatherDesktop
                     if (serial != requestSerial)
                     {
                         RuntimeLog.Info("天气", "已忽略过期的刷新结果（请求 " + serial + "，当前 " + requestSerial + "）");
+                        if (onFinished != null) onFinished();
                         return;
                     }
                     WeatherSnapshot fresh = WeatherParser.Parse(city, weatherJson, airJson, source);
@@ -2485,6 +2843,7 @@ namespace QingyuWeatherDesktop
                         if (serial != requestSerial)
                         {
                             RuntimeLog.Info("天气", "已忽略过期的刷新结果（请求 " + serial + "，当前 " + requestSerial + "）");
+                            if (onFinished != null) onFinished();
                             return;
                         }
                         snapshot = fresh;
@@ -2492,6 +2851,7 @@ namespace QingyuWeatherDesktop
                         errorMessage = null;
                         animTimer.Stop();
                         UpdateLayered();
+                        if (onFinished != null) onFinished();
                     });
                 }
                 catch (Exception ex)
@@ -2505,11 +2865,16 @@ namespace QingyuWeatherDesktop
                     catch { }
                     SafeInvoke(delegate
                     {
-                        if (serial != requestSerial) return;
+                        if (serial != requestSerial)
+                        {
+                            if (onFinished != null) onFinished();
+                            return;
+                        }
                         loading = false;
                         animTimer.Stop();
                         errorMessage = snapshot != null ? "更新失败，已保留上次数据" : "获取天气失败，请检查网络或切换天气数据源后重试";
                         UpdateLayered();
+                        if (onFinished != null) onFinished();
                     });
                 }
             });

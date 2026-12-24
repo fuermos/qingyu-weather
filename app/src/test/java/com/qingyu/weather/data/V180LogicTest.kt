@@ -298,6 +298,42 @@ class V180LogicTest {
     }
 
     @Test
+    fun alarmScheduler_defersEarlyDeliveryAndRearmsConfiguredTime() {
+        // 设定 06:20，系统在 06:12 提前触发：不能播报，应重新预约到当天 06:20。
+        val nowCal = Calendar.getInstance().apply {
+            set(2026, Calendar.DECEMBER, 25, 6, 12, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val now = nowCal.timeInMillis
+        val target = WeatherAlarmScheduler.todayTargetMillis(6, 20, now)
+        val targetCal = Calendar.getInstance().apply { timeInMillis = target }
+        assertEquals(6, targetCal.get(Calendar.HOUR_OF_DAY))
+        assertEquals(20, targetCal.get(Calendar.MINUTE))
+        assertEquals(25, targetCal.get(Calendar.DAY_OF_MONTH))
+        assertEquals(target, WeatherAlarmScheduler.earlyRearmTarget(now, target, target))
+
+        // 旧预约残留（scheduledAt 尚未写入）：按设定时间判断同样会延后到 06:20。
+        assertEquals(target, WeatherAlarmScheduler.earlyRearmTarget(now, target, 0L))
+
+        // 系统时钟被回调 8 分钟：记录的 epoch 恰为当前时间，但墙上时钟仍是 06:12，也应延后。
+        assertEquals(target, WeatherAlarmScheduler.earlyRearmTarget(now, target, now))
+
+        // 正常到点或迟到几分钟：正常播报，不重排。
+        assertNull(WeatherAlarmScheduler.earlyRearmTarget(target, target, target))
+        assertNull(WeatherAlarmScheduler.earlyRearmTarget(target, target, target - 1000L))
+        assertNull(WeatherAlarmScheduler.earlyRearmTarget(target + 5 * 60_000L, target, target))
+
+        // 跨午夜提前到前一天 23:59（设定次日 00:10）：按已预约时间识别并重排。
+        val lateNight = Calendar.getInstance().apply {
+            set(2026, Calendar.DECEMBER, 25, 23, 59, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val tomorrowTarget = WeatherAlarmScheduler.todayTargetMillis(0, 10, lateNight + 11 * 60_000L)
+        val todayTarget = WeatherAlarmScheduler.todayTargetMillis(0, 10, lateNight)
+        assertEquals(tomorrowTarget, WeatherAlarmScheduler.earlyRearmTarget(lateNight, todayTarget, tomorrowTarget))
+    }
+
+    @Test
     fun broadcastText_containsGreetingWeatherRainAndAlert() {
         val data = weatherData(
             current = current(temp = 18.0),

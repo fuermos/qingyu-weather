@@ -17,15 +17,16 @@
 - 11 套主题：深色玻璃、浅色卡片、暖阳橘、深海蓝、极简灰、赛博霓虹、林境冒险、精灵乐园、史诗符文、粉彩少女、国风青瓷
   - 后 6 套为原创主题视觉（渐变、网格/光斑/圆点/符文/气泡/水墨山形），**不使用任何第三方 IP 名称、标志或素材**
 - 3 种字体：系统默认（微软雅黑 UI）、思源黑体 Noto Sans SC、霞鹜文楷 LXGW WenKai（后两者内嵌，SIL OFL 1.1）
-- 右键菜单 / 托盘菜单：刷新天气、切换/添加城市（联网地理编码）、**天气数据源（Open-Meteo / 小米天气）**、主题皮肤、字体、字体大小（5 档，菜单项标注 90%–160%）、刷新间隔（30/60/120 分钟）、固定在桌面（只读勾选）、窗口透明度、开机自动启动、检查更新、查看运行日志、开源许可、隐藏到托盘、退出；切换字号后状态行短暂显示「字号：当前档位 百分比」
+- 右键菜单 / 托盘菜单：刷新天气、切换/添加城市（联网地理编码）、**天气数据源（Open-Meteo / 小米天气）**、**天气闹钟（开关/时间/重复/试听）**、主题皮肤、字体、字体大小（5 档，菜单项标注 90%–160%）、刷新间隔（30/60/120 分钟）、固定在桌面（只读勾选）、窗口透明度、开机自动启动、检查更新、查看运行日志、开源许可、隐藏到托盘、退出；切换字号后状态行短暂显示「字号：当前档位 百分比」
 - **天气数据源**：右键/托盘菜单「天气数据源」可切换 **Open-Meteo（推荐，开放许可）** 或 **小米天气（非官方接口，个人学习自用）**；小米源显示接口返回的国内 AQI，天气码自动转换为桌面端通用码，底部来源和开源许可弹窗同步更新；不同数据源的缓存分别标记，切换后不会误读旧源缓存，旧配置自动默认 Open-Meteo
+- **天气闹钟（v1.11.0）**：右键/托盘菜单「天气闹钟」可开关、设置时间（24 小时制，如 `06:20`）、选择重复（每天 / 工作日 / 周末）和「试听天气播报」。到点先刷新当前城市（最多等 12 秒），再弹托盘气泡并用系统中文 TTS 播报「问候 + 城市 + 今日天气 + 今日低高温 + 当前温度 + 降水带伞提醒」；TTS 不可用时提示音鸣响约 6 秒兜底。需保持程序运行（可隐藏到托盘），退出或关机期间不会响铃；设置与触发均写入 `config.json` / `runtime.log`
 - **运行日志**：自动写入 `%APPDATA%\QingyuWeatherDesktop\runtime.log`，记录启动环境、配置、天气刷新、空气质量、系统/IP 定位、城市搜索、更新升级、设置变更、异常堆栈和退出原因；托盘/右键菜单「查看运行日志（runtime.log）」可直接用记事本打开。单文件达到 2 MB 自动另存为 `runtime-YYYYMMDD-HHmmss.log`，不删除历史日志；`crash.log` 与 `last_error.log` 继续保留。
 - 自动刷新（默认 30 分钟）；断网保留上次缓存并提示；手动刷新失败保留旧数据
 - 主题切换时状态行短暂显示「主题已切换：xxx」
 
 ## 直接下载与自动升级
 
-- 下载：统一 Release `v1.10.17`（与 Android 同一版本）中的 `qingyu-weather-desktop-win-x64-v1.10.17.exe`，双击即可运行，无需安装。旧版 v1.0.0 需手动替换一次，之后可自动升级。
+- 下载：统一 Release `v1.11.0`（与 Android 同一版本）中的 `qingyu-weather-desktop-win-x64-v1.11.0.exe`，双击即可运行，无需安装。旧版 v1.0.0 需手动替换一次，之后可自动升级。
 - 手动检查：右键托盘图标 →「检查更新（当前 vX.Y.Z）」，发现新版本后确认即自动下载、退出、替换当前 exe 并重启（替换由后台 PowerShell 脚本完成，失败会写入 `%APPDATA%\QingyuWeatherDesktop\update_error.log` 并保留旧版）。
 - 自动检查：每天首次启动 6 秒后静默检查一次，有新版本时弹出托盘气泡提示，不打断使用；当天不重复检查（`lastUpdateCheck` 记录在 config.json）。
 - 更新源为 GitHub Releases API 中的统一 `v*` 标签（同时兼容旧 `desktop-v*`），取带 `win` 的 `.exe` 资产；配置与缓存目录不受升级影响。
@@ -45,7 +46,7 @@ powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1
 - `desktop\windows\dist\QingyuWeatherDesktop.exe`（本地直接运行）
 - `desktop\windows\dist\qingyu-weather-desktop-win-x64-v<VERSION>.exe`（上传到统一 Release 的资产名）
 
-版本号自动读取仓库根目录 `VERSION`（如 `1.10.17`），由 `build.ps1` 生成 `AssemblyVersion.g.cs` 注入程序集，托盘菜单与升级检查显示的版本一致。
+版本号自动读取仓库根目录 `VERSION`（如 `1.11.0`），由 `build.ps1` 生成 `AssemblyVersion.g.cs` 注入程序集，托盘菜单与升级检查显示的版本一致。
 
 脚本使用系统自带的 .NET Framework 4.x `csc.exe`，直接把仓库 `app\src\main\res\font` 下的 OFL 字体和 `app\src\main\assets\licenses` 下许可文本内嵌到 exe；无需安装 Visual Studio 或 .NET SDK。
 
@@ -87,7 +88,11 @@ powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1
   "hasPosition": false,
   "opacity": 100,
   "refreshMinutes": 30,
-  "autoLocate": true
+  "autoLocate": true,
+  "weatherAlarmEnabled": false,
+  "weatherAlarmTime": "07:00",
+  "weatherAlarmRepeat": "daily",
+  "weatherAlarmLastFired": ""
 }
 ```
 
@@ -97,6 +102,7 @@ powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1
 - `opacity`：30–100，组件整体不透明度；旧版 `alwaysOnTop` 字段已废弃，组件始终固定在桌面层
 - 拖到合适位置会自动写入 `x` / `y` 并置 `hasPosition=true`
 - `autoLocate`：默认 `true`，启动时先系统定位、失败回退 IP 并切换城市；手动选城或添加城市后自动置为 `false`，可在右键菜单「切换城市」中重新开启
+- `weatherAlarmEnabled` / `weatherAlarmTime` / `weatherAlarmRepeat`：天气闹钟开关、24 小时制时间（`HH:mm`）与重复规则（`daily` / `weekdays` / `weekend`）；`weatherAlarmLastFired` 记录最近一次已触发时间点（如 `2026-12-26 06:20`），用于避免重复触发
 
 ## 目录
 

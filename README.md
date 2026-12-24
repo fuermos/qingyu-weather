@@ -4,10 +4,12 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.10.17`（全平台统一版本，Android versionCode = 11017；版本号唯一来源为根目录 [`VERSION`](VERSION)）
+- 当前版本：`v1.11.0`（全平台统一版本，Android versionCode = 11100；版本号唯一来源为根目录 [`VERSION`](VERSION)）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
+
+> v1.11.0：**Windows 桌面组件新增天气闹钟**——右键/托盘菜单「天气闹钟」可开启/关闭、设置 24 小时制时间（如 06:20）、选择重复（每天 / 工作日 / 周末）并支持「试听天气播报」。到点后先刷新当前城市（最多等 12 秒），再弹出托盘气泡通知并用系统中文 TTS 播报「问候 + 城市 + 今日天气 + 今日低高温 + 当前温度 + 降水带伞提醒」；系统 TTS 不可用时默认提示音鸣响约 6 秒兜底。闹钟配置与触发记录写入 `%APPDATA%\QingyuWeatherDesktop\config.json` 和 `runtime.log`；需保持程序运行（可隐藏到托盘），电脑关机或程序退出期间不会响铃。**Android 修复天气闹钟提前响**——不再使用可能被系统/OEM 接入智能唤醒的 `setAlarmClock`，改用 `setExactAndAllowWhileIdle` 并记录实际预约时间；接收器识别提前触发（允许 10 秒时钟误差，最多提前 6 小时）或旧预约残留时不会播报，而是静默重新预约到设定时间，修复设置 06:20 却在 06:12 响铃的问题。
 
 > v1.10.17：**Windows 桌面组件新增「天气数据源」切换入口**——右键/托盘菜单现在可以选择 **Open-Meteo（默认，推荐，CC BY 4.0 开放许可）** 或 **小米天气（非官方接口，仅供个人学习自用）**。小米源通过 `location/city/geo` 反查 `locationKey`，请求 `weather/all` 并解析当前实况、逐小时（6 小时，首格「现在」）、未来 3 天、AQI，小米 0–56 天气码统一转换为 WMO 码后沿用原有图标与文案；组件底部来源与「开源许可与数据来源」弹窗同步标注当前数据源；缓存新增 `source` 字段，切换数据源后自动忽略旧源缓存并重新拉取，避免串数据；旧配置缺少 `dataSource` 时自动迁移为 `open_meteo`。本机已实测小米接口反查、解析与构建通过。
 
@@ -110,6 +112,7 @@
 | macOS 12+ | `qingyu-weather-desktop-macos-v<VERSION>.zip` | 由 GitHub Actions macOS 运行器编译并上传到同一 Release |
 
 - 发版流程：只改根目录 `VERSION` → 构建各平台安装包 → 打 `v<VERSION>` tag → 创建同名 Release 并上传资产；桌面端升级器与 Android 更新器都会自动找到该版本。
+- **Windows 桌面天气闹钟（v1.11.0）**：右键/托盘菜单「天气闹钟」支持开关、24 小时制时间、重复（每天 / 工作日 / 周末）和试听；到点刷新当前城市后弹出托盘气泡并用系统中文 TTS 播报天气，TTS 不可用时提示音兜底。需保持程序运行（可隐藏到托盘），退出或关机期间不会触发。
 - macOS 预编译 zip 仍依赖 GitHub Actions：需在 GitHub 网页端把 `desktop/ci/desktop-release.yml` 复制到 `.github/workflows/release-desktop-assets.yml` 一次（本机 Token 无 workflow 权限），之后每次推送 `v*` tag 或手动触发工作流都会自动把 macOS / Ubuntu 资产补进同一个 Release。
 - 详细说明见 [`desktop/README.md`](desktop/README.md)。
 

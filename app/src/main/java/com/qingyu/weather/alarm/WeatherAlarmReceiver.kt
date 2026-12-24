@@ -34,6 +34,22 @@ class WeatherAlarmReceiver : BroadcastReceiver() {
             WeatherAlarmScheduler.sync(app)
             return
         }
+        // 系统/OEM 提前触发、旧时间点残留或系统时钟回调时不播报，重新预约到设定时间。
+        val now = System.currentTimeMillis()
+        val todayTarget = WeatherAlarmScheduler.todayTargetMillis(
+            repo.getAlarmHour(),
+            repo.getAlarmMinute(),
+            now
+        )
+        val rearmTarget = WeatherAlarmScheduler.earlyRearmTarget(
+            now,
+            todayTarget,
+            repo.getAlarmScheduledAt()
+        )
+        if (rearmTarget != null) {
+            WeatherAlarmScheduler.rearmAt(app, rearmTarget)
+            return
+        }
         // 立即预约下一次，避免播报失败影响后续闹钟；提前 60 秒避免系统提前几秒触发时重复预约当天。
         WeatherAlarmScheduler.sync(app, leadMs = 60_000L)
 

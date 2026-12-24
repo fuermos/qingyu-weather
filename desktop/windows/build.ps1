@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
     构建 Windows 桌面组件（单文件 exe，内嵌 OFL 开源字体与许可文本）
     用法：powershell -ExecutionPolicy Bypass -File build.ps1
@@ -23,6 +23,16 @@ if (-not (Test-Path $csc)) {
 }
 if (-not (Test-Path $csc)) {
     throw '未找到 .NET Framework 4.x 的 csc.exe'
+}
+
+# 系统离线 TTS（System.Speech）：Framework 目录可能没有副本，按 GAC 路径回退查找。
+$speech = Join-Path (Split-Path -Parent $csc) 'System.Speech.dll'
+if (-not (Test-Path -LiteralPath $speech)) {
+    $speech = Get-ChildItem -LiteralPath (Join-Path $env:WINDIR 'Microsoft.NET\assembly\GAC_MSIL\System.Speech') -Recurse -Filter 'System.Speech.dll' -ErrorAction SilentlyContinue |
+        Select-Object -First 1 -ExpandProperty FullName
+}
+if (-not $speech -or -not (Test-Path -LiteralPath $speech)) {
+    throw '未找到 System.Speech.dll（.NET Framework 4.x 系统 TTS 依赖）'
 }
 
 $noto = Join-Path $repo 'app\src\main\res\font\noto_sans_sc_medium.otf'
@@ -54,6 +64,7 @@ $argsList = @(
     '/r:System.Windows.Forms.dll',
     '/r:System.Web.Extensions.dll',
     '/r:Microsoft.VisualBasic.dll',
+    "/r:$speech",
     "/resource:$noto,NotoSansSC.otf",
     "/resource:$wenkai,LXGWWenKai.ttf",
     "/resource:$licNoto,OFL-NotoSansSC.txt",
