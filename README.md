@@ -4,10 +4,12 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.10.11`（全平台统一版本，Android versionCode = 11011；版本号唯一来源为根目录 [`VERSION`](VERSION)）
+- 当前版本：`v1.10.12`（全平台统一版本，Android versionCode = 11012；版本号唯一来源为根目录 [`VERSION`](VERSION)）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
+
+> v1.10.12：**Windows 桌面组件字号可真正调大**——「字体大小」档位从 4 档扩展为 5 档：小（90%）/ 标准（100%）/ 大（115%）/ 特大（135%）/ **超大（160%）**；点击右上角 `Aa` 或右键/托盘菜单「字体大小」即可切换，组件整体等比缩放、排版不裁切；切换后状态行短暂提示「字号：当前档位 百分比」，菜单项直接标出百分比，解决此前最大仅 120%、点了 Aa 不确定是否生效的问题。
 
 > v1.10.11：**Windows 桌面组件新增运行日志 `runtime.log`**——记录启动版本/系统环境、配置加载、天气刷新（成功/失败与耗时、空气质量失败）、系统/IP 定位结果、城市搜索与添加、更新检查与升级、设置变更、异常堆栈和退出原因；日志位于 `%APPDATA%\QingyuWeatherDesktop\runtime.log`，单文件达到 2 MB 自动另存为带时间戳的 `runtime-*.log`，不删除历史日志。托盘/右键菜单新增「查看运行日志（runtime.log）」，原有 `crash.log` / `last_error.log` 继续保留。
 

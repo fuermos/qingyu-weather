@@ -703,8 +703,8 @@ namespace QingyuWeatherDesktop
         private readonly string cacheDir;
         private readonly JavaScriptSerializer serializer = new JavaScriptSerializer();
         private readonly Skin[] skins = Skin.All();
-        private readonly float[] sizeScales = new float[] { 0.9f, 1.0f, 1.10f, 1.20f };
-        private readonly string[] sizeNames = new string[] { "小", "标准", "大", "特大" };
+        private readonly float[] sizeScales = new float[] { 0.9f, 1.0f, 1.15f, 1.35f, 1.6f };
+        private readonly string[] sizeNames = new string[] { "小", "标准", "大", "特大", "超大" };
         private readonly string[] fontNames = new string[] { "系统默认", "思源黑体", "霞鹜文楷" };
 
         private AppConfig config;
@@ -855,11 +855,12 @@ namespace QingyuWeatherDesktop
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            RuntimeLog.Info("界面", "组件已显示：位置=" + config.x + "," + config.y +
-                "，DPI缩放=" + dpiScale.ToString("0.##", CultureInfo.InvariantCulture) +
-                "，屏幕=" + pixelW + "x" + pixelH);
             ApplyZOrder();
             UpdateLayered();
+            RuntimeLog.Info("界面", "组件已显示：位置=" + Left + "," + Top +
+                "，DPI缩放=" + dpiScale.ToString("0.##", CultureInfo.InvariantCulture) +
+                "，字号=" + sizeNames[config.sizeIndex] + "（" + SizePercent(config.sizeIndex) + "%）" +
+                "，屏幕=" + pixelW + "x" + pixelH);
             RefreshWeather(false);
             if (config.autoLocate) LocateCurrentCity(false);
         }
@@ -1158,7 +1159,7 @@ namespace QingyuWeatherDesktop
             for (int i = 0; i < sizeNames.Length; i++)
             {
                 int idx = i;
-                ToolStripMenuItem item = new ToolStripMenuItem(sizeNames[i]);
+                ToolStripMenuItem item = new ToolStripMenuItem(sizeNames[i] + "（" + SizePercent(i) + "%）");
                 item.Checked = idx == config.sizeIndex;
                 item.Click += delegate { SetSizeIndex(idx); };
                 sizeMenu.DropDownItems.Add(item);
@@ -1345,13 +1346,22 @@ namespace QingyuWeatherDesktop
             UpdateLayered();
         }
 
+        private int SizePercent(int idx)
+        {
+            idx = Math.Max(0, Math.Min(sizeScales.Length - 1, idx));
+            return (int)Math.Round(sizeScales[idx] * 100f);
+        }
+
         private void SetSizeIndex(int idx)
         {
             config.sizeIndex = Math.Max(0, Math.Min(sizeScales.Length - 1, idx));
             SaveConfig();
-            RuntimeLog.Info("设置", "切换字体大小：" + sizeNames[config.sizeIndex]);
+            string label = sizeNames[config.sizeIndex] + "（" + SizePercent(config.sizeIndex) + "%）";
+            RuntimeLog.Info("设置", "切换字体大小：" + label);
             ClampAndUpdateSize(false);
-            UpdateLayered();
+            // 字号按钮为无边框自绘，没有系统 tooltip；切换后在状态行短暂提示当前档位与百分比，
+            // 避免用户点了 Aa 只看到卡片变化却不确定是否生效。
+            ShowToast("字号：" + sizeNames[config.sizeIndex] + " " + SizePercent(config.sizeIndex) + "%", 2200);
         }
 
         // ---------------- actions ----------------
