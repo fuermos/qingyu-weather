@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import com.qingyu.weather.MainActivity
 import com.qingyu.weather.R
@@ -189,97 +190,105 @@ object WidgetUpdater {
      *
      * 使用 COMPLEX_UNIT_DIP 而不是 SP：桌面组件高度由启动器网格固定，若再叠加系统「最大字体」
      * （可达 200%），标题、按钮与多日行会互相重叠/被裁切。组件字号只由 App 内「组件字体大小」
-     * 控制（上限 120%），预览与桌面实际效果保持一致。
+     * 控制，预览与桌面实际效果保持近似一致。
+     *
+     * 为兼容 135% / 160% 的「特大 / 超大」档位：
+     * - 主信息（温度、天气描述、主要预报行）放大更明显；
+     * - 日期、状态行、逐小时、小按钮等次要文字最高约 115%–120%，避免横向挤压与逐行溢出；
+     * - 2×1 / 4×1 超小尺寸整体封顶约 120%，4×2 超过 120% 时隐藏日期行，4×4 超过 130% 时隐藏降雨提示，
+     *   把有限高度留给主要天气信息和多日预报。
      */
     private fun applyTextSize(rv: RemoteViews, kind: WidgetKind, scale: Float) {
-        fun s(id: Int, baseSp: Float) {
-            rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, baseSp * scale)
+        fun s(id: Int, baseSp: Float, cap: Float = scale) {
+            rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, baseSp * minOf(scale, cap))
         }
         when (kind) {
             WidgetKind.MINI -> {
-                s(R.id.w_emoji, 19f)
-                s(R.id.w_temp, 23f)
-                s(R.id.w_city, 11.5f)
-                s(R.id.w_desc, 9.5f)
-                s(R.id.w_style, 11f)
-                s(R.id.w_refresh, 16f)
+                s(R.id.w_emoji, 19f, 1.20f)
+                s(R.id.w_temp, 23f, 1.20f)
+                s(R.id.w_city, 11.5f, 1.20f)
+                s(R.id.w_desc, 9.5f, 1.20f)
+                s(R.id.w_style, 11f, 1.15f)
+                s(R.id.w_refresh, 16f, 1.15f)
             }
             WidgetKind.COMPACT -> {
-                s(R.id.w_emoji, 23f)
-                s(R.id.w_temp, 29f)
-                s(R.id.w_city, 13.5f)
-                s(R.id.w_desc, 10.5f)
-                s(R.id.w_aqi, 10.5f)
-                s(R.id.w_time, 9.5f)
-                s(R.id.w_style, 11f)
-                s(R.id.w_font, 10f)
-                s(R.id.w_refresh, 10f)
+                s(R.id.w_emoji, 23f, 1.20f)
+                s(R.id.w_temp, 29f, 1.20f)
+                s(R.id.w_city, 13.5f, 1.20f)
+                s(R.id.w_desc, 10.5f, 1.20f)
+                s(R.id.w_aqi, 10.5f, 1.15f)
+                s(R.id.w_time, 9.5f, 1.15f)
+                s(R.id.w_style, 11f, 1.15f)
+                s(R.id.w_font, 10f, 1.15f)
+                s(R.id.w_refresh, 10f, 1.15f)
             }
             WidgetKind.SMALL -> {
-                s(R.id.w_city, 13f)
-                s(R.id.w_date, 8.5f)
-                s(R.id.w_style, 10.5f)
-                s(R.id.w_font, 9.5f)
-                s(R.id.w_refresh, 15f)
-                s(R.id.w_emoji, 24f)
-                s(R.id.w_temp, 32f)
-                s(R.id.w_desc, 11.5f)
-                s(R.id.w_range, 9.5f)
-                s(R.id.w_day_1, 9f)
-                s(R.id.w_day_2, 9f)
+                s(R.id.w_city, 13f, 1.20f)
+                s(R.id.w_date, 8.5f, 1.20f)
+                s(R.id.w_style, 10.5f, 1.15f)
+                s(R.id.w_font, 9.5f, 1.15f)
+                s(R.id.w_refresh, 15f, 1.15f)
+                s(R.id.w_emoji, 24f, 1.25f)
+                s(R.id.w_temp, 32f, 1.45f)
+                s(R.id.w_desc, 11.5f, 1.45f)
+                s(R.id.w_range, 9.5f, 1.15f)
+                s(R.id.w_day_1, 9f, 1.30f)
+                s(R.id.w_day_2, 9f, 1.30f)
             }
             WidgetKind.LARGE -> {
-                s(R.id.w_city, 14.5f)
-                s(R.id.w_date, 9f)
-                s(R.id.w_time, 9.5f)
-                s(R.id.w_style, 11f)
-                s(R.id.w_font, 10f)
-                s(R.id.w_refresh, 10f)
-                s(R.id.w_emoji, 24f)
-                s(R.id.w_temp, 30f)
-                s(R.id.w_desc, 11.5f)
-                s(R.id.w_range, 10f)
-                s(R.id.w_aqi, 10f)
-                hourIds.forEach { s(it, 9.5f) }
-                s(R.id.w_day_1, 9.5f)
-                s(R.id.w_day_2, 9.5f)
-                s(R.id.w_day_3, 9.5f)
+                rv.setViewVisibility(R.id.w_date, if (scale > 1.20f) View.GONE else View.VISIBLE)
+                s(R.id.w_city, 14.5f, 1.20f)
+                s(R.id.w_date, 9f, 1.15f)
+                s(R.id.w_time, 9.5f, 1.15f)
+                s(R.id.w_style, 11f, 1.15f)
+                s(R.id.w_font, 10f, 1.15f)
+                s(R.id.w_refresh, 10f, 1.15f)
+                s(R.id.w_emoji, 24f, 1.20f)
+                s(R.id.w_temp, 30f, 1.35f)
+                s(R.id.w_desc, 11.5f, 1.35f)
+                s(R.id.w_range, 10f, 1.15f)
+                s(R.id.w_aqi, 10f, 1.15f)
+                hourIds.forEach { s(it, 9.5f, 1.15f) }
+                s(R.id.w_day_1, 9.5f, 1.20f)
+                s(R.id.w_day_2, 9.5f, 1.20f)
+                s(R.id.w_day_3, 9.5f, 1.20f)
             }
             WidgetKind.FORECAST -> {
-                s(R.id.w_city, 14.5f)
-                s(R.id.w_date, 9f)
-                s(R.id.w_time, 9.5f)
-                s(R.id.w_style, 11f)
-                s(R.id.w_font, 10f)
-                s(R.id.w_refresh, 10f)
-                s(R.id.w_emoji, 24f)
-                s(R.id.w_temp, 30f)
-                s(R.id.w_desc, 11.5f)
-                s(R.id.w_range, 10f)
-                s(R.id.w_aqi, 10f)
-                hourIds.forEach { s(it, 9.5f) }
+                s(R.id.w_city, 14.5f, 1.20f)
+                s(R.id.w_date, 9f, 1.20f)
+                s(R.id.w_time, 9.5f, 1.15f)
+                s(R.id.w_style, 11f, 1.15f)
+                s(R.id.w_font, 10f, 1.15f)
+                s(R.id.w_refresh, 10f, 1.15f)
+                s(R.id.w_emoji, 24f, 1.20f)
+                s(R.id.w_temp, 30f, 1.50f)
+                s(R.id.w_desc, 11.5f, 1.50f)
+                s(R.id.w_range, 10f, 1.15f)
+                s(R.id.w_aqi, 10f, 1.15f)
+                hourIds.forEach { s(it, 9.5f, 1.15f) }
                 intArrayOf(
                     R.id.w_day_1, R.id.w_day_2, R.id.w_day_3, R.id.w_day_4, R.id.w_day_5
-                ).forEach { s(it, 11f) }
+                ).forEach { s(it, 11f, 1.45f) }
             }
             WidgetKind.FULL -> {
-                s(R.id.w_city, 14.5f)
-                s(R.id.w_date, 9f)
-                s(R.id.w_time, 9.5f)
-                s(R.id.w_style, 11f)
-                s(R.id.w_font, 10f)
-                s(R.id.w_refresh, 10f)
-                s(R.id.w_emoji, 24f)
-                s(R.id.w_temp, 30f)
-                s(R.id.w_desc, 11.5f)
-                s(R.id.w_range, 10f)
-                s(R.id.w_aqi, 10f)
-                hourIds.forEach { s(it, 9.5f) }
-                s(R.id.w_rain, 9.5f)
+                rv.setViewVisibility(R.id.w_rain, if (scale > 1.30f) View.GONE else View.VISIBLE)
+                s(R.id.w_city, 14.5f, 1.20f)
+                s(R.id.w_date, 9f, 1.20f)
+                s(R.id.w_time, 9.5f, 1.15f)
+                s(R.id.w_style, 11f, 1.15f)
+                s(R.id.w_font, 10f, 1.15f)
+                s(R.id.w_refresh, 10f, 1.15f)
+                s(R.id.w_emoji, 24f, 1.20f)
+                s(R.id.w_temp, 30f, 1.60f)
+                s(R.id.w_desc, 11.5f, 1.60f)
+                s(R.id.w_range, 10f, 1.15f)
+                s(R.id.w_aqi, 10f, 1.15f)
+                hourIds.forEach { s(it, 9.5f, 1.15f) }
+                s(R.id.w_rain, 9.5f, 1.15f)
                 intArrayOf(
                     R.id.w_day_1, R.id.w_day_2, R.id.w_day_3,
                     R.id.w_day_4, R.id.w_day_5, R.id.w_day_6
-                ).forEach { s(it, 10.5f) }
+                ).forEach { s(it, 10.5f, 1.50f) }
             }
         }
     }

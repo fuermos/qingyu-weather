@@ -496,7 +496,7 @@ fun SettingsScreen(
                     )
                 }
                 Text(
-                    "同时调整所有桌面组件里的城市、温度、逐小时与预报文字；修改后立即刷新桌面组件。",
+                    "同时调整所有桌面组件里的城市、温度、逐小时与预报文字；修改后立即刷新桌面组件。5 档最高 160%，2×1 / 4×1 超小尺寸自动封顶约 120%，特大/超大字号会隐藏最次要的提示行，避免被桌面网格裁切。",
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -885,12 +885,13 @@ private fun FontSizeSelector(
 ) {
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        // 常规字号一行四档；系统字体与 App 特大字号叠加、或窄屏时拆成 2×2，
-        // 避免四个等宽选项互相挤压、文字换行或高度参差。
-        val columns = if (options.size > 2 && (fontScale >= 1.45f || maxWidth < 300.dp)) {
-            2
-        } else {
-            options.size.coerceAtLeast(1)
+        // 常规字号最多一行四档；5 档字号折成两行（3+2）；系统字体与 App 特大字号叠加、
+        // 或窄屏时拆成 2 列，避免等宽选项互相挤压、文字换行或高度参差。
+        val columns = when {
+            options.size <= 2 -> options.size
+            fontScale >= 1.45f || maxWidth < 300.dp -> 2
+            options.size > 4 -> 3
+            else -> options.size
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             options.chunked(columns).forEach { rowOptions ->

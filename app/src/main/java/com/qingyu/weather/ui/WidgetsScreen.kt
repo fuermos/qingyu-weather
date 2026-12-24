@@ -155,7 +155,7 @@ fun WidgetsScreen(
             )
         }
         Text(
-            "点一下直接放到桌面；5 套配色 + 跟随系统、4 款开源字体、4 档字号、4 档背景透明度，每个组件可单独设置配色与字体。点组件上的城市名（带 ›）或天气内容进入应用；桌面上的 ◐ 换风格、Aa 换字体、↻ 刷新天气，都不会打开应用。",
+            "点一下直接放到桌面；5 套配色 + 跟随系统、4 款开源字体、5 档字号、4 档背景透明度，每个组件可单独设置配色与字体。点组件上的城市名（带 ›）或天气内容进入应用；桌面上的 ◐ 换风格、Aa 换字体、↻ 刷新天气，都不会打开应用。\n\n字号支持最高 160%：4×4 / 4×3 等大尺寸主要文字可放到最大；2×1 / 4×1 等超小尺寸自动封顶约 120%，特大/超大字号下会自动收起最次要的提示行，避免文字被桌面网格裁切。",
             fontSize = 13.sp,
             lineHeight = 19.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -207,7 +207,7 @@ fun WidgetsScreen(
         }
 
         Text(
-            "预览字号（所有组件同步） · 当前 ${selectedFontSize.label} ${selectedFontSize.percentText}",
+            "预览字号（所有组件同步） · 当前 ${selectedFontSize.label} ${selectedFontSize.percentText}（预览按安全比例示意）",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
@@ -413,17 +413,19 @@ private fun WidgetPreview(
     opacity: WidgetOpacity
 ) {
     when (kind) {
-        WidgetKind.MINI -> WidgetSurface(Modifier.height(54.dp), style, font, fontSize, opacity) { MiniPreview() }
-        WidgetKind.COMPACT -> WidgetSurface(Modifier.height(82.dp), style, font, fontSize, opacity) { CompactPreview() }
+        WidgetKind.MINI -> WidgetSurface(Modifier.height(54.dp), style, font, fontSize, opacity, kind) { MiniPreview() }
+        WidgetKind.COMPACT -> WidgetSurface(Modifier.height(82.dp), style, font, fontSize, opacity, kind) { CompactPreview() }
         WidgetKind.SMALL -> Box(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            WidgetSurface(Modifier.width(176.dp).height(172.dp), style, font, fontSize, opacity) { SmallPreview() }
+            WidgetSurface(Modifier.width(176.dp).height(172.dp), style, font, fontSize, opacity, kind) { SmallPreview() }
         }
-        WidgetKind.LARGE -> WidgetSurface(Modifier.height(148.dp), style, font, fontSize, opacity) { LargePreview() }
-        WidgetKind.FORECAST -> WidgetSurface(Modifier.height(246.dp), style, font, fontSize, opacity) { ForecastPreview() }
-        WidgetKind.FULL -> WidgetSurface(Modifier.height(260.dp), style, font, fontSize, opacity) { FullPreview() }
+        WidgetKind.LARGE -> WidgetSurface(Modifier.height(148.dp), style, font, fontSize, opacity, kind) { LargePreview() }
+        WidgetKind.FORECAST -> WidgetSurface(Modifier.height(246.dp), style, font, fontSize, opacity, kind) { ForecastPreview() }
+        WidgetKind.FULL -> WidgetSurface(Modifier.height(260.dp), style, font, fontSize, opacity, kind) {
+            FullPreview(hideRain = fontSize.scale > 1.30f)
+        }
     }
 }
 
@@ -434,6 +436,7 @@ private fun WidgetSurface(
     font: WidgetFont,
     fontSize: WidgetFontSize,
     opacity: WidgetOpacity = WidgetOpacity.FULL,
+    kind: WidgetKind,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(24.dp)
@@ -451,8 +454,10 @@ private fun WidgetSurface(
     val density = LocalDensity.current
     // 预览要还原桌面上的真实字号：桌面 RemoteViews 用 dp 字号（不随系统字体放大），
     // 只乘「组件字号」，不叠加系统字体缩放与 App 自己的字号设置。
-    val previewDensity = remember(density.density, fontSize) {
-        Density(density.density, fontSize.scale)
+    // 预览用统一缩放近似展示；真实组件会限制次要文字并精简行，按组件尺寸取安全预览上限。
+    val previewScale = fontSize.previewScaleFor(kind)
+    val previewDensity = remember(density.density, previewScale) {
+        Density(density.density, previewScale)
     }
     CompositionLocalProvider(
         LocalDensity provides previewDensity,
@@ -742,7 +747,7 @@ private fun ForecastPreview() {
 }
 
 @Composable
-private fun FullPreview() {
+private fun FullPreview(hideRain: Boolean = false) {
     val c = previewColors(LocalPreviewStyle.current)
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -775,13 +780,15 @@ private fun FullPreview() {
         }
         Spacer(Modifier.height(2.dp))
         HourCells(c)
-        Text(
-            "☔ 未来两小时不会下雨，放心出门",
-            color = c.rain,
-            fontSize = 8.5.sp,
-            maxLines = 1,
-            modifier = Modifier.padding(top = 2.dp)
-        )
+        if (!hideRain) {
+            Text(
+                "☔ 未来两小时不会下雨，放心出门",
+                color = c.rain,
+                fontSize = 8.5.sp,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
         PreviewDivider(c, top = 3, bottom = 1)
         listOf(
             Triple("今天", "☀️ 晴", "5° / 12°"),
