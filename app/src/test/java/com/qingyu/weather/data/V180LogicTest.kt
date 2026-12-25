@@ -334,6 +334,30 @@ class V180LogicTest {
     }
 
     @Test
+    fun alarmScheduler_preRefreshesOneMinuteBeforeConfiguredTime() {
+        val targetCal = Calendar.getInstance().apply {
+            set(2026, Calendar.DECEMBER, 25, 6, 20, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val target = targetCal.timeInMillis
+        val pre = WeatherAlarmScheduler.preAlarmTriggerMillis(target)
+        val preCal = Calendar.getInstance().apply { timeInMillis = pre }
+        assertEquals(6, preCal.get(Calendar.HOUR_OF_DAY))
+        assertEquals(19, preCal.get(Calendar.MINUTE))
+        assertEquals(0, preCal.get(Calendar.SECOND))
+
+        // 06:17（系统提前 2 分钟触发）仍会执行本次提前刷新，随后 06:20 正式播报。
+        val earlyByTwoMinutes = pre - 2 * 60_000L
+        assertTrue(WeatherAlarmScheduler.isPreAlarmDue(earlyByTwoMinutes, target))
+        // 正常 06:19 及 06:20 前 10 秒都视为本次提前刷新。
+        assertTrue(WeatherAlarmScheduler.isPreAlarmDue(pre, target))
+        assertTrue(WeatherAlarmScheduler.isPreAlarmDue(target - 10_000L, target))
+        // 06:12 提前 8 分钟触发、06:20 之后到达的旧广播都不刷新，交给 sync 重排。
+        assertFalse(WeatherAlarmScheduler.isPreAlarmDue(target - 8 * 60_000L, target))
+        assertFalse(WeatherAlarmScheduler.isPreAlarmDue(target + 1000L, target))
+    }
+
+    @Test
     fun broadcastText_containsGreetingWeatherRainAndAlert() {
         val data = weatherData(
             current = current(temp = 18.0),

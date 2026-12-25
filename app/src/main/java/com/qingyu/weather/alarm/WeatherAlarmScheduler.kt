@@ -17,11 +17,15 @@ import java.util.Calendar
  */
 object WeatherAlarmScheduler {
     const val ACTION_ALARM = "com.qingyu.weather.action.WEATHER_ALARM"
+    const val ACTION_ALARM_PRE = "com.qingyu.weather.action.WEATHER_ALARM_PRE"
     const val REPEAT_DAILY = "daily"
     const val REPEAT_WEEKDAYS = "weekdays"
     const val REPEAT_WEEKEND = "weekend"
 
     private const val REQUEST_CODE = 9101
+    private const val REQUEST_CODE_PRE = 9103
+    /** 正式播报前提前刷新天气数据的时长。 */
+    const val PRE_REFRESH_LEAD_MS = 60_000L
     /** 允许的极小系统时钟误差；早于设定时间超过该值视为提前触发。 */
     const val EARLY_TOLERANCE_MS = 10_000L
     /** 只把 6 小时内的早到当作“提前触发”，避免把跨午夜迟到的旧闹钟误判。 */
@@ -61,31 +65,52 @@ object WeatherAlarmScheduler {
 
     private fun scheduleAt(app: Context, repo: WeatherRepository, triggerAt: Long) {
         val manager = app.getSystemService(AlarmManager::class.java) ?: return
+        // 先取消旧的正式/提前刷新预约，避免旧时间点残留。
         val operation = alarmPendingIntent(app)
-        // 先取消同一 PendingIntent 的旧预约，避免旧时间点残留。
+        val preOperation = preAlarmPendingIntent(app)
         manager.cancel(operation)
+        manager.cancel(preOperation)
         val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()
-        var scheduled = false
-        try {
+        // 提前 1 分钟刷新当前城市天气数据（已进入 1 分钟内才设置则跳过，到点直接用现有缓存播报）。
+        val preAt = preAlarmTriggerMillis(triggerAt)
+        if (preAt > System.currentTimeMillis() + 1_000L) {
+            setAlarm(manager, canExact, preAt, preOperation)
+        }
+        if (setAlarm(manager, canExact, triggerAt, operation)) {
+            repo.setAlarmScheduledAt(triggerAt)
+        }
+    }
+
+    private fun setAlarm(manager: AlarmManager, canExact: Boolean, triggerAt: Long, operation: PendingIntent): Boolean {
+        return try {
             if (canExact) {
                 manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
             } else {
                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
             }
-            scheduled = true
+            true
         } catch (_: SecurityException) {
-            scheduled = runCatching {
+            runCatching {
                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, operation)
             }.isSuccess
         }
-        if (scheduled) repo.setAlarmScheduledAt(triggerAt)
     }
 
     fun cancel(context: Context) {
         val app = context.applicationContext
         val manager = app.getSystemService(AlarmManager::class.java) ?: return
         manager.cancel(alarmPendingIntent(app))
+        manager.cancel(preAlarmPendingIntent(app))
         WeatherRepository(app).setAlarmScheduledAt(0L)
+    }
+
+    /** 正式闹钟提前 1 分钟刷新数据的预约时间。 */
+    fun preAlarmTriggerMillis(triggerAt: Long): Long = triggerAt - PRE_REFRESH_LEAD_MS
+
+    /** 提前刷新广播是否仍对应即将到来的正式闹钟（容忍系统提前约 2 分钟触发，过早则重新预约）。 */
+    fun isPreAlarmDue(nowMillis: Long, scheduledMainAt: Long): Boolean {
+        val lead = scheduledMainAt - nowMillis
+        return lead > 0L && lead <= PRE_REFRESH_LEAD_MS + 120_000L
     }
 
     fun canScheduleExact(context: Context): Boolean {
@@ -159,6 +184,18 @@ object WeatherAlarmScheduler {
         return PendingIntent.getBroadcast(
             context,
             REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun preAlarmPendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, WeatherAlarmReceiver::class.java).apply {
+            action = ACTION_ALARM_PRE
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_PRE,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

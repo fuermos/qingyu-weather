@@ -8,6 +8,7 @@ import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 import Soup from 'gi://Soup?version=3.0';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), 'qingyu-weather-desktop']);
@@ -50,6 +51,10 @@ const LUNAR_DAY_NAMES = [
     '廿一', '廿二', '廿三', '廿四', '廿五', '廿六', '廿七', '廿八', '廿九', '三十',
 ];
 
+const ALARM_REPEATS = ['daily', 'weekdays', 'weekend'];
+const ALARM_REPEAT_LABELS = {daily: '每天', weekdays: '工作日', weekend: '周末'};
+const ALARM_PRE_LEAD_MS = 60_000;
+
 function defaultConfig() {
     return {
         cityIndex: 0,
@@ -60,8 +65,92 @@ function defaultConfig() {
         y: null,
         opacity: 100,
         refreshMinutes: 30,
+        weatherAlarmEnabled: false,
+        weatherAlarmTime: '07:00',
+        weatherAlarmRepeat: 'daily',
+        weatherAlarmLastFired: '',
         cities: DEFAULT_CITIES.map(c => ({name: c.name, lat: c.lat, lon: c.lon})),
     };
+}
+
+function normalizeAlarmTime(value) {
+    const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(value || '').trim());
+    if (!m)
+        return null;
+    return `${String(Number(m[1])).padStart(2, '0')}:${m[2]}`;
+}
+
+function normalizeAlarmRepeat(value) {
+    return ALARM_REPEATS.includes(value) ? value : 'daily';
+}
+
+function alarmKey(date) {
+    const p = n => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())} ${p(date.getHours())}:${p(date.getMinutes())}`;
+}
+
+function alarmRepeatMatches(repeat, weekday) {
+    if (repeat === 'weekdays')
+        return weekday >= 1 && weekday <= 5;
+    if (repeat === 'weekend')
+        return weekday === 0 || weekday === 6;
+    return true;
+}
+
+function computeNextAlarm(now, time, repeat, lastFired) {
+    const normalized = normalizeAlarmTime(time) || '07:00';
+    const [hour, minute] = normalized.split(':').map(Number);
+    const rule = normalizeAlarmRepeat(repeat);
+    for (let i = 0; i <= 8; i++) {
+        const candidate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, hour, minute, 0, 0);
+        if (candidate.getTime() <= now.getTime())
+            continue;
+        if (!alarmRepeatMatches(rule, candidate.getDay()))
+            continue;
+        if (alarmKey(candidate) === (lastFired || ''))
+            continue;
+        return candidate;
+    }
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, hour, minute, 0, 0);
+}
+
+function alarmGreeting(hour) {
+    if (hour >= 5 && hour <= 8)
+        return '早上好';
+    if (hour >= 9 && hour <= 11)
+        return '上午好';
+    if (hour >= 12 && hour <= 13)
+        return '中午好';
+    if (hour >= 14 && hour <= 17)
+        return '下午好';
+    if (hour >= 18 && hour <= 22)
+        return '晚上好';
+    return '夜深了';
+}
+
+function buildWeatherAlarmText(snap, cityName, now) {
+    const parts = [alarmGreeting(now.getHours()), '，'];
+    if (!snap) {
+        parts.push('暂时没有最新的天气数据，请打开晴屿天气查看。');
+        return parts.join('');
+    }
+    parts.push(cityName, '今天', wmoText(snap.code));
+    const today = snap.daily && snap.daily[0];
+    const current = round(snap.currentTemp);
+    if (today) {
+        parts.push('，气温', String(today.low), '到', String(today.high), '度', '，当前', String(current), '度');
+        let maxProb = today.precipProb || 0;
+        for (const hp of (snap.hourly || []))
+            maxProb = Math.max(maxProb, hp.precipProb || 0);
+        if (maxProb >= 50)
+            parts.push('，降水概率约', String(maxProb), '%，出门记得带伞');
+    } else {
+        parts.push('，当前气温', String(current), '度');
+        if (snap.humidity > 0)
+            parts.push('，湿度', String(snap.humidity), '%');
+    }
+    parts.push('。祝你今天顺利。');
+    return parts.join('');
 }
 
 function readTextFile(path) {
@@ -397,6 +486,10 @@ export default class QingyuWeatherExtension extends Extension {
         this._timerId = 0;
         this._renderId = 0;
         this._monitorChangedId = 0;
+        this._alarmTimerId = 0;
+        this._alarmDialog = null;
+        this._nextAlarmAt = null;
+        this._alarmPreparedFor = 0;
         this._serial = 0;
         this._loading = false;
         this._error = '';
@@ -421,6 +514,11 @@ export default class QingyuWeatherExtension extends Extension {
             this._refresh(false);
             return GLib.SOURCE_CONTINUE;
         });
+        this._syncAlarmSchedule();
+        this._alarmTimerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
+            this._checkWeatherAlarm();
+            return GLib.SOURCE_CONTINUE;
+        });
         this._monitorChangedId = Main.layoutManager.connect('monitors-changed', () => {
             this._clampPosition();
         });
@@ -432,10 +530,24 @@ export default class QingyuWeatherExtension extends Extension {
             GLib.source_remove(this._timerId);
             this._timerId = 0;
         }
+        if (this._alarmTimerId) {
+            GLib.source_remove(this._alarmTimerId);
+            this._alarmTimerId = 0;
+        }
         if (this._renderId) {
             GLib.source_remove(this._renderId);
             this._renderId = 0;
         }
+        if (this._alarmDialog) {
+            try {
+                this._alarmDialog.close();
+            } catch (e) {
+                // 忽略
+            }
+            this._alarmDialog = null;
+        }
+        this._nextAlarmAt = null;
+        this._alarmPreparedFor = 0;
         if (this._monitorChangedId) {
             Main.layoutManager.disconnect(this._monitorChangedId);
             this._monitorChangedId = 0;
@@ -484,6 +596,10 @@ export default class QingyuWeatherExtension extends Extension {
             cfg.font = clamp(Number(cfg.font) || 0, 0, FONTS.length - 1);
             cfg.opacity = OPACITIES.includes(Number(cfg.opacity)) ? Number(cfg.opacity) : 100;
             cfg.refreshMinutes = [30, 60, 120].includes(Number(cfg.refreshMinutes)) ? Number(cfg.refreshMinutes) : 30;
+            cfg.weatherAlarmEnabled = cfg.weatherAlarmEnabled === true;
+            cfg.weatherAlarmTime = normalizeAlarmTime(cfg.weatherAlarmTime) || '07:00';
+            cfg.weatherAlarmRepeat = normalizeAlarmRepeat(cfg.weatherAlarmRepeat);
+            cfg.weatherAlarmLastFired = typeof cfg.weatherAlarmLastFired === 'string' ? cfg.weatherAlarmLastFired : '';
             cfg.x = cfg.x === null || cfg.x === undefined || !Number.isFinite(Number(cfg.x)) ? null : Number(cfg.x);
             cfg.y = cfg.y === null || cfg.y === undefined || !Number.isFinite(Number(cfg.y)) ? null : Number(cfg.y);
             return cfg;
@@ -547,7 +663,7 @@ export default class QingyuWeatherExtension extends Extension {
 
     _refresh() {
         if (!this._active || this._loading)
-            return;
+            return false;
         const city = this._currentCity();
         this._loading = true;
         this._error = '';
@@ -589,6 +705,7 @@ export default class QingyuWeatherExtension extends Extension {
                 this._scheduleRender();
             });
         });
+        return true;
     }
 
     _getJson(url, callback) {
@@ -620,6 +737,197 @@ export default class QingyuWeatherExtension extends Extension {
                 callback(null, e);
             }
         });
+    }
+
+    // ---------------- weather alarm ----------------
+
+    _syncAlarmSchedule() {
+        this._alarmPreparedFor = 0;
+        if (!this._config || !this._config.weatherAlarmEnabled) {
+            this._nextAlarmAt = null;
+            return;
+        }
+        this._nextAlarmAt = computeNextAlarm(
+            new Date(),
+            this._config.weatherAlarmTime,
+            this._config.weatherAlarmRepeat,
+            this._config.weatherAlarmLastFired
+        );
+    }
+
+    _checkWeatherAlarm() {
+        if (!this._active || !this._config || !this._config.weatherAlarmEnabled)
+            return;
+        const now = new Date();
+        if (!this._nextAlarmAt) {
+            this._syncAlarmSchedule();
+            return;
+        }
+        const nowMs = now.getTime();
+        const targetMs = this._nextAlarmAt.getTime();
+        if (targetMs > nowMs + 9 * 86400_000 || targetMs < nowMs - 2 * 86400_000) {
+            this._syncAlarmSchedule();
+            return;
+        }
+        // 提前 1 分钟刷新当前城市数据，到点直接用已更新的数据播报，不等待网络。
+        if (nowMs >= targetMs - ALARM_PRE_LEAD_MS && nowMs < targetMs) {
+            if (this._alarmPreparedFor !== targetMs) {
+                this._alarmPreparedFor = targetMs;
+                if (!this._loading)
+                    this._refresh();
+            }
+            return;
+        }
+        if (nowMs < targetMs)
+            return;
+        if (nowMs - targetMs > 15 * 60_000) {
+            this._syncAlarmSchedule();
+            return;
+        }
+        const firedKey = alarmKey(this._nextAlarmAt);
+        this._config.weatherAlarmLastFired = firedKey;
+        this._saveConfig();
+        this._syncAlarmSchedule();
+        const cityName = (this._data && this._data.cityName) || this._currentCity().name;
+        const text = buildWeatherAlarmText(this._data, cityName, now);
+        this._notifyAndSpeakWeatherAlarm(text);
+    }
+
+    _runCommand(argv) {
+        try {
+            Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE);
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    _notifyAndSpeakWeatherAlarm(text) {
+        if (GLib.find_program_in_path('notify-send'))
+            this._runCommand(['notify-send', '-a', '晴屿天气', '-t', '10000', '晴屿天气 · 天气闹钟', text]);
+        if (GLib.find_program_in_path('spd-say')) {
+            this._runCommand(['spd-say', '-w', '-l', 'zh-CN', text]);
+        } else if (GLib.find_program_in_path('espeak-ng')) {
+            this._runCommand(['espeak-ng', '-v', 'zh', text]);
+        } else if (GLib.find_program_in_path('espeak')) {
+            this._runCommand(['espeak', '-v', 'zh', text]);
+        } else if (GLib.find_program_in_path('canberra-gtk-play')) {
+            this._runCommand(['canberra-gtk-play', '-i', 'alarm-clock-elapsed']);
+        } else if (GLib.find_program_in_path('paplay')) {
+            this._runCommand(['paplay', '/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga']);
+        }
+    }
+
+    _showWeatherAlarmDialog() {
+        if (this._alarmDialog) {
+            try {
+                this._alarmDialog.close();
+            } catch (e) {
+                // 忽略
+            }
+            this._alarmDialog = null;
+        }
+        const dialog = new ModalDialog.ModalDialog({styleClass: 'qy-alarm-dialog'});
+        this._alarmDialog = dialog;
+        try {
+            dialog.connect('destroy', () => {
+                if (this._alarmDialog === dialog)
+                    this._alarmDialog = null;
+            });
+        } catch (e) {
+            // 忽略
+        }
+        const box = new St.BoxLayout({
+            vertical: true,
+            spacing: 10,
+            style_class: 'qy-alarm-box',
+        });
+        const statusLabel = new St.Label({text: '', style_class: 'qy-primary'});
+        const hintLabel = new St.Label({text: '提前 1 分钟刷新当前城市数据，到点立即播报；需保持登录并运行 GNOME Shell。', style_class: 'qy-secondary qy-alarm-hint'});
+        const toggleBtn = new St.Button({label: '', can_focus: true, style_class: 'qy-dialog-btn'});
+        const refreshStatus = () => {
+            const cfg = this._config;
+            statusLabel.text = cfg.weatherAlarmEnabled
+                ? `天气闹钟：已开启（${ALARM_REPEAT_LABELS[cfg.weatherAlarmRepeat]} ${cfg.weatherAlarmTime}）`
+                : '天气闹钟：已关闭';
+            toggleBtn.label = cfg.weatherAlarmEnabled ? '关闭天气闹钟' : '开启天气闹钟';
+        };
+        toggleBtn.connect('clicked', () => {
+            this._config.weatherAlarmEnabled = !this._config.weatherAlarmEnabled;
+            this._config.weatherAlarmLastFired = '';
+            this._saveConfig();
+            this._syncAlarmSchedule();
+            refreshStatus();
+        });
+
+        box.add_child(statusLabel);
+        box.add_child(toggleBtn);
+
+        const timeRow = new St.BoxLayout({vertical: false, spacing: 8});
+        timeRow.add_child(new St.Label({text: '时间（24 小时制）：', y_align: Clutter.ActorAlign.CENTER}));
+        const timeEntry = new St.Entry({
+            text: this._config.weatherAlarmTime,
+            hint_text: 'HH:MM',
+            can_focus: true,
+            style_class: 'qy-alarm-entry',
+        });
+        const saveTimeBtn = new St.Button({label: '保存时间', can_focus: true, style_class: 'qy-dialog-btn'});
+        timeRow.add_child(timeEntry);
+        timeRow.add_child(saveTimeBtn);
+        box.add_child(timeRow);
+
+        const repeatRow = new St.BoxLayout({vertical: false, spacing: 8});
+        const repeatLabel = new St.Label({
+            text: `重复：${ALARM_REPEAT_LABELS[this._config.weatherAlarmRepeat]}`,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        repeatRow.add_child(repeatLabel);
+        for (const rule of ALARM_REPEATS) {
+            const btn = new St.Button({label: ALARM_REPEAT_LABELS[rule], can_focus: true, style_class: 'qy-dialog-btn'});
+            btn.connect('clicked', () => {
+                this._config.weatherAlarmRepeat = rule;
+                this._config.weatherAlarmLastFired = '';
+                this._saveConfig();
+                this._syncAlarmSchedule();
+                repeatLabel.text = `重复：${ALARM_REPEAT_LABELS[rule]}`;
+                refreshStatus();
+            });
+            repeatRow.add_child(btn);
+        }
+        box.add_child(repeatRow);
+
+        saveTimeBtn.connect('clicked', () => {
+            const next = normalizeAlarmTime(timeEntry.get_text());
+            if (!next) {
+                hintLabel.text = '时间格式应为 24 小时制 HH:MM，例如 06:20';
+                return;
+            }
+            this._config.weatherAlarmTime = next;
+            this._config.weatherAlarmLastFired = '';
+            this._saveConfig();
+            this._syncAlarmSchedule();
+            timeEntry.set_text(next);
+            hintLabel.text = '时间已保存：' + next + '（提前 1 分钟刷新数据）';
+            refreshStatus();
+        });
+
+        const previewBtn = new St.Button({label: '试听天气播报', can_focus: true, style_class: 'qy-dialog-btn'});
+        previewBtn.connect('clicked', () => {
+            const cityName = (this._data && this._data.cityName) || this._currentCity().name;
+            const text = buildWeatherAlarmText(this._data, cityName, new Date());
+            this._notifyAndSpeakWeatherAlarm('你好，这是晴屿天气的语音播报试听。' + text);
+        });
+        box.add_child(previewBtn);
+        box.add_child(hintLabel);
+
+        dialog.contentLayout.add_child(box);
+        dialog.setButtons([{
+            label: '关闭',
+            action: () => dialog.close(),
+            key: Clutter.KEY_Escape,
+        }]);
+        refreshStatus();
+        dialog.open();
     }
 
     // ---------------- widget ----------------
@@ -812,6 +1120,7 @@ export default class QingyuWeatherExtension extends Extension {
         header.add_child(this._makeButton('Aa', '调整字号', 'qy-icon-btn qy-size-btn', () => this._cycleSize()));
         header.add_child(this._makeButton('◐', '切换配色风格', 'qy-icon-btn qy-skin-btn', () => this._cycleSkin()));
         header.add_child(this._makeButton('◑', '调整透明度', 'qy-icon-btn qy-opacity-btn', () => this._cycleOpacity()));
+        header.add_child(this._makeButton('⏰', '天气闹钟', 'qy-icon-btn qy-alarm-btn', () => this._showWeatherAlarmDialog()));
         header.add_child(this._makeButton('↻', '刷新天气', 'qy-icon-btn qy-refresh-btn', () => this._refresh(true)));
         this._root.add_child(header);
 

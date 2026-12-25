@@ -1001,6 +1001,7 @@ namespace QingyuWeatherDesktop
         private System.Windows.Forms.Timer updateTimer;
         private System.Windows.Forms.Timer alarmTimer;
         private DateTime nextWeatherAlarmAt = DateTime.MinValue;
+        private DateTime weatherAlarmPreparedFor = DateTime.MinValue;
         private int alarmRunSerial;
         private string exitReason = "正常退出";
 
@@ -1084,7 +1085,7 @@ namespace QingyuWeatherDesktop
             updateTimer.Start();
 
             alarmTimer = new System.Windows.Forms.Timer();
-            alarmTimer.Interval = 10000;
+            alarmTimer.Interval = 1000;
             alarmTimer.Tick += delegate { CheckWeatherAlarm(); };
             alarmTimer.Start();
             SyncWeatherAlarmSchedule();
@@ -1788,6 +1789,7 @@ namespace QingyuWeatherDesktop
 
         private void SyncWeatherAlarmSchedule()
         {
+            weatherAlarmPreparedFor = DateTime.MinValue;
             if (!config.weatherAlarmEnabled)
             {
                 nextWeatherAlarmAt = DateTime.MinValue;
@@ -1795,7 +1797,7 @@ namespace QingyuWeatherDesktop
             }
             nextWeatherAlarmAt = ComputeNextWeatherAlarm(DateTime.Now);
             RuntimeLog.Info("闹钟", "下一次天气闹钟：" + AlarmKey(nextWeatherAlarmAt) +
-                "（" + AlarmRepeatLabel(config.weatherAlarmRepeat) + " " + config.weatherAlarmTime + "）");
+                "（" + AlarmRepeatLabel(config.weatherAlarmRepeat) + " " + config.weatherAlarmTime + "；提前 1 分钟刷新数据）");
         }
 
         private void SetWeatherAlarmEnabled(bool enabled)
@@ -1857,8 +1859,30 @@ namespace QingyuWeatherDesktop
                 SyncWeatherAlarmSchedule();
                 return;
             }
-            if (now < nextWeatherAlarmAt) return;
+            // 提前 1 分钟刷新当前城市，到点直接用已更新的数据播报，不在播报前等待网络。
             DateTime target = nextWeatherAlarmAt;
+            DateTime preAt = target.AddMinutes(-1);
+            if (now >= preAt && now < target)
+            {
+                if (weatherAlarmPreparedFor != target)
+                {
+                    weatherAlarmPreparedFor = target;
+                    RuntimeLog.Info("闹钟", "提前 1 分钟刷新天气数据：" + AlarmKey(target));
+                    try
+                    {
+                        RefreshWeather(false, delegate
+                        {
+                            RuntimeLog.Info("闹钟", "闹钟前刷新结束（目标 " + AlarmKey(target) + "），到点将直接播报");
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        RuntimeLog.Warn("闹钟", "闹钟前刷新启动失败，到点将使用现有缓存播报", ex);
+                    }
+                }
+                return;
+            }
+            if (now < target) return;
             TimeSpan late = now - target;
             if (late > TimeSpan.FromMinutes(15))
             {
@@ -1869,6 +1893,7 @@ namespace QingyuWeatherDesktop
             config.weatherAlarmLastFired = AlarmKey(target);
             SaveConfig();
             nextWeatherAlarmAt = ComputeNextWeatherAlarm(now);
+            weatherAlarmPreparedFor = DateTime.MinValue;
             RuntimeLog.Info("闹钟", "天气闹钟触发：" + AlarmKey(target) + "，实际=" + now.ToString("HH:mm:ss") +
                 "，延迟=" + (int)Math.Max(0, late.TotalSeconds) + " 秒");
             RunWeatherAlarm(false);
@@ -1884,25 +1909,39 @@ namespace QingyuWeatherDesktop
         {
             int serial = ++alarmRunSerial;
             string fallbackCity = CurrentCity.name;
-            ManualResetEventSlim refreshDone = new ManualResetEventSlim(false);
-            Action onFinished = delegate { try { refreshDone.Set(); } catch { } };
-            try
+            bool refreshStillRunning = !preview && loading;
+            ManualResetEventSlim refreshDone = null;
+            if (preview)
             {
-                RefreshWeather(false, onFinished);
-            }
-            catch
-            {
-                try { refreshDone.Set(); } catch { }
+                // 试听是用户主动操作，允许先刷新再播报；正式闹钟到点直接使用提前 1 分钟刷新好的数据。
+                refreshDone = new ManualResetEventSlim(false);
+                ManualResetEventSlim previewDone = refreshDone;
+                Action onFinished = delegate { try { previewDone.Set(); } catch { } };
+                try
+                {
+                    RefreshWeather(false, onFinished);
+                }
+                catch
+                {
+                    try { previewDone.Set(); } catch { }
+                }
             }
             ThreadPool.QueueUserWorkItem(delegate
             {
-                bool refreshed = false;
-                try { refreshed = refreshDone.Wait(12000); } catch { }
+                if (preview && refreshDone != null)
+                {
+                    bool refreshed = false;
+                    try { refreshed = refreshDone.Wait(12000); } catch { }
+                    if (!refreshed) RuntimeLog.Warn("闹钟", "试听前刷新天气超过 12 秒，使用现有数据播报");
+                }
+                else if (refreshStillRunning)
+                {
+                    RuntimeLog.Warn("闹钟", "到点前天气刷新尚未完成，直接用现有缓存准时播报，不等待网络");
+                }
                 WeatherSnapshot snap = snapshot;
                 string cityName = (snap != null && !string.IsNullOrEmpty(snap.cityName)) ? snap.cityName : fallbackCity;
                 string text = BuildWeatherAlarmText(snap, cityName, DateTime.Now);
                 if (preview) text = "你好，这是晴屿天气的语音播报试听。" + text;
-                if (!refreshed) RuntimeLog.Warn("闹钟", "刷新天气超过 12 秒，使用" + (snap != null ? "现有数据" : "兜底文本") + "播报");
                 if (serial != alarmRunSerial) return;
                 SafeInvoke(delegate
                 {

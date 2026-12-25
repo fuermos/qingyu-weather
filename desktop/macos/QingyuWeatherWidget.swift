@@ -104,6 +104,98 @@ struct AppConfig {
     var alwaysOnTop: Bool = false
     var opacity: Int = 100
     var refreshMinutes: Int = 30
+    var weatherAlarmEnabled: Bool = false
+    var weatherAlarmTime: String = "07:00"
+    var weatherAlarmRepeat: String = "daily"
+    var weatherAlarmLastFired: String = ""
+}
+
+func normalizeAlarmTime(_ raw: String?) -> String? {
+    let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let parts = trimmed.split(separator: ":", omittingEmptySubsequences: false)
+    guard parts.count == 2, let h = Int(parts[0]), let m = Int(parts[1]),
+          h >= 0, h <= 23, m >= 0, m <= 59 else { return nil }
+    return String(format: "%02d:%02d", h, m)
+}
+
+func normalizeAlarmRepeat(_ raw: String?) -> String {
+    let value = raw ?? "daily"
+    return ["daily", "weekdays", "weekend"].contains(value) ? value : "daily"
+}
+
+func alarmRepeatLabel(_ rule: String) -> String {
+    switch normalizeAlarmRepeat(rule) {
+    case "weekdays": return "工作日"
+    case "weekend": return "周末"
+    default: return "每天"
+    }
+}
+
+/// Calendar weekday: 1 = 周日, 2 = 周一 ... 7 = 周六。
+func alarmRepeatMatches(_ rule: String, weekday: Int) -> Bool {
+    switch normalizeAlarmRepeat(rule) {
+    case "weekdays": return weekday >= 2 && weekday <= 6
+    case "weekend": return weekday == 1 || weekday == 7
+    default: return true
+    }
+}
+
+func alarmKey(_ date: Date) -> String {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.dateFormat = "yyyy-MM-dd HH:mm"
+    return f.string(from: date)
+}
+
+func computeNextWeatherAlarm(now: Date, time: String, repeatRule: String, lastFired: String) -> Date? {
+    let norm = normalizeAlarmTime(time) ?? "07:00"
+    let parts = norm.split(separator: ":").compactMap { Int($0) }
+    guard parts.count == 2 else { return nil }
+    let cal = Calendar.current
+    let start = cal.startOfDay(for: now)
+    for i in 0...8 {
+        guard let day = cal.date(byAdding: .day, value: i, to: start) else { continue }
+        var comps = cal.dateComponents([.year, .month, .day], from: day)
+        comps.hour = parts[0]
+        comps.minute = parts[1]
+        comps.second = 0
+        guard let candidate = cal.date(from: comps), candidate > now else { continue }
+        if !alarmRepeatMatches(repeatRule, weekday: cal.component(.weekday, from: candidate)) { continue }
+        if alarmKey(candidate) == lastFired { continue }
+        return candidate
+    }
+    return nil
+}
+
+func alarmGreeting(_ hour: Int) -> String {
+    switch hour {
+    case 5...8: return "早上好"
+    case 9...11: return "上午好"
+    case 12...13: return "中午好"
+    case 14...17: return "下午好"
+    case 18...22: return "晚上好"
+    default: return "夜深了"
+    }
+}
+
+func buildWeatherAlarmText(_ snap: WeatherSnapshot?, cityName: String, now: Date) -> String {
+    let hour = Calendar.current.component(.hour, from: now)
+    var text = alarmGreeting(hour) + "，"
+    guard let snap = snap else {
+        return text + "暂时没有最新的天气数据，请打开晴屿天气查看。"
+    }
+    text += cityName + "今天" + wmoText(snap.code)
+    let current = Int(snap.currentTemp.rounded())
+    if let today = snap.daily.first {
+        text += "，气温\(today.low)到\(today.high)度，当前\(current)度"
+        var maxProb = today.precipProb
+        for hp in snap.hourly { maxProb = max(maxProb, hp.precipProb) }
+        if maxProb >= 50 { text += "，降水概率约\(maxProb)%，出门记得带伞" }
+    } else {
+        text += "，当前气温\(current)度"
+        if snap.humidity > 0 { text += "，湿度\(snap.humidity)%" }
+    }
+    return text + "。祝你今天顺利。"
 }
 
 func rgba(_ r: Int, _ g: Int, _ b: Int, _ a: CGFloat = 1) -> NSColor {
@@ -899,6 +991,10 @@ final class WidgetController: NSObject, NSMenuDelegate {
     var menu: NSMenu!
     var refreshTimer: Timer?
     var toastTimer: Timer?
+    var alarmTimer: Timer?
+    var nextWeatherAlarmAt: Date?
+    var alarmPreparedFor: Date?
+    var speechSynth: NSSpeechSynthesizer?
 
     var zoom: CGFloat {
         let idx = max(0, min(sizeScales.count - 1, config.size))
@@ -919,6 +1015,8 @@ final class WidgetController: NSObject, NSMenuDelegate {
         setupStatusItem()
         snap = loadCacheForCity(currentCity())
         startTimer()
+        syncAlarmSchedule()
+        startAlarmTimer()
         refresh()
     }
 
@@ -949,6 +1047,10 @@ final class WidgetController: NSObject, NSMenuDelegate {
         cfg.opacity = [100, 90, 80, 70, 60, 50, 40, 30].contains(rawOpacity) ? rawOpacity : 100
         let minutes = intValue(obj["refreshMinutes"], 30)
         cfg.refreshMinutes = [30, 60, 120].contains(minutes) ? minutes : 30
+        cfg.weatherAlarmEnabled = (obj["weatherAlarmEnabled"] as? Bool) ?? false
+        cfg.weatherAlarmTime = normalizeAlarmTime(obj["weatherAlarmTime"] as? String) ?? "07:00"
+        cfg.weatherAlarmRepeat = normalizeAlarmRepeat(obj["weatherAlarmRepeat"] as? String)
+        cfg.weatherAlarmLastFired = (obj["weatherAlarmLastFired"] as? String) ?? ""
         if let nx = numValue(obj["x"]), let ny = numValue(obj["y"]) {
             cfg.x = nx; cfg.y = ny
         }
@@ -964,6 +1066,10 @@ final class WidgetController: NSObject, NSMenuDelegate {
             "alwaysOnTop": false,
             "opacity": config.opacity,
             "refreshMinutes": config.refreshMinutes,
+            "weatherAlarmEnabled": config.weatherAlarmEnabled,
+            "weatherAlarmTime": config.weatherAlarmTime,
+            "weatherAlarmRepeat": config.weatherAlarmRepeat,
+            "weatherAlarmLastFired": config.weatherAlarmLastFired,
             "cities": config.cities.map { ["name": $0.name, "lat": $0.lat, "lon": $0.lon] },
         ]
         if let x = config.x { dict["x"] = x }
@@ -1224,6 +1330,44 @@ final class WidgetController: NSObject, NSMenuDelegate {
         intervalItem.submenu = intervalMenu
         menu.addItem(intervalItem)
 
+        let alarmMenu = NSMenu()
+        let alarmToggle = NSMenuItem(
+            title: config.weatherAlarmEnabled ? "关闭天气闹钟" : "开启天气闹钟",
+            action: #selector(toggleWeatherAlarm(_:)),
+            keyEquivalent: ""
+        )
+        alarmToggle.target = self
+        alarmToggle.state = config.weatherAlarmEnabled ? .on : .off
+        alarmMenu.addItem(alarmToggle)
+        let alarmTimeItem = NSMenuItem(
+            title: "设置时间…（当前 \(config.weatherAlarmTime)）",
+            action: #selector(setWeatherAlarmTimeFromMenu(_:)),
+            keyEquivalent: ""
+        )
+        alarmTimeItem.target = self
+        alarmMenu.addItem(alarmTimeItem)
+        for rule in ["daily", "weekdays", "weekend"] {
+            let item = NSMenuItem(
+                title: "重复：\(alarmRepeatLabel(rule))",
+                action: #selector(selectAlarmRepeatFromMenu(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.representedObject = rule
+            item.state = normalizeAlarmRepeat(config.weatherAlarmRepeat) == rule ? .on : .off
+            alarmMenu.addItem(item)
+        }
+        alarmMenu.addItem(.separator())
+        let previewItem = NSMenuItem(title: "试听天气播报", action: #selector(previewWeatherAlarm(_:)), keyEquivalent: "")
+        previewItem.target = self
+        alarmMenu.addItem(previewItem)
+        let alarmItemTitle = config.weatherAlarmEnabled
+            ? "天气闹钟（\(alarmRepeatLabel(config.weatherAlarmRepeat)) \(config.weatherAlarmTime)）"
+            : "天气闹钟（未开启）"
+        let alarmItem = NSMenuItem(title: alarmItemTitle, action: nil, keyEquivalent: "")
+        alarmItem.submenu = alarmMenu
+        menu.addItem(alarmItem)
+
         menu.addItem(.separator())
         let pinItem = NSMenuItem(title: "固定在桌面（不遮挡其他窗口）", action: nil, keyEquivalent: "")
         pinItem.state = .on
@@ -1358,6 +1502,138 @@ final class WidgetController: NSObject, NSMenuDelegate {
         applyOpacity()
     }
 
+    // ---------------- weather alarm ----------------
+
+    @objc func toggleWeatherAlarm(_ sender: Any?) {
+        config.weatherAlarmEnabled = !config.weatherAlarmEnabled
+        config.weatherAlarmLastFired = ""
+        saveConfig()
+        syncAlarmSchedule()
+    }
+
+    @objc func setWeatherAlarmTimeFromMenu(_ sender: Any?) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "天气闹钟时间"
+        alert.informativeText = "请输入 24 小时制时间（例如 06:20）。提前 1 分钟刷新当前城市数据，到点立即播报，不等待网络。"
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 180, height: 24))
+        field.stringValue = config.weatherAlarmTime
+        alert.accessoryView = field
+        alert.addButton(withTitle: "保存")
+        alert.addButton(withTitle: "取消")
+        if alert.runModal() == .alertFirstButtonReturn {
+            guard let next = normalizeAlarmTime(field.stringValue) else {
+                let err = NSAlert()
+                err.messageText = "时间格式不正确"
+                err.informativeText = "请输入 24 小时制 HH:MM，例如 06:20。"
+                err.addButton(withTitle: "好")
+                err.runModal()
+                return
+            }
+            config.weatherAlarmTime = next
+            config.weatherAlarmLastFired = ""
+            saveConfig()
+            syncAlarmSchedule()
+        }
+    }
+
+    @objc func selectAlarmRepeatFromMenu(_ sender: NSMenuItem) {
+        guard let rule = sender.representedObject as? String else { return }
+        config.weatherAlarmRepeat = normalizeAlarmRepeat(rule)
+        config.weatherAlarmLastFired = ""
+        saveConfig()
+        syncAlarmSchedule()
+    }
+
+    @objc func previewWeatherAlarm(_ sender: Any?) {
+        let cityName = snap?.cityName ?? currentCity().name
+        let text = "你好，这是晴屿天气的语音播报试听。" + buildWeatherAlarmText(snap, cityName: cityName, now: Date())
+        notifyAndSpeakWeatherAlarm(text)
+    }
+
+    func syncAlarmSchedule() {
+        alarmPreparedFor = nil
+        guard config.weatherAlarmEnabled else {
+            nextWeatherAlarmAt = nil
+            return
+        }
+        nextWeatherAlarmAt = computeNextWeatherAlarm(
+            now: Date(),
+            time: config.weatherAlarmTime,
+            repeatRule: normalizeAlarmRepeat(config.weatherAlarmRepeat),
+            lastFired: config.weatherAlarmLastFired
+        )
+    }
+
+    func startAlarmTimer() {
+        alarmTimer?.invalidate()
+        alarmTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.checkWeatherAlarm()
+        }
+    }
+
+    func checkWeatherAlarm() {
+        guard config.weatherAlarmEnabled else { return }
+        let now = Date()
+        guard let target = nextWeatherAlarmAt else {
+            syncAlarmSchedule()
+            return
+        }
+        if target.timeIntervalSince(now) > 9 * 86400 || target.timeIntervalSince(now) < -2 * 86400 {
+            syncAlarmSchedule()
+            return
+        }
+        // 提前 1 分钟刷新当前城市数据，到点直接用已更新的数据播报，不等待网络。
+        let preAt = target.addingTimeInterval(-60)
+        if now >= preAt && now < target {
+            if alarmPreparedFor != target {
+                alarmPreparedFor = target
+                if !loading { refresh() }
+            }
+            return
+        }
+        if now < target { return }
+        if now.timeIntervalSince(target) > 15 * 60 {
+            syncAlarmSchedule()
+            return
+        }
+        config.weatherAlarmLastFired = alarmKey(target)
+        saveConfig()
+        syncAlarmSchedule()
+        let cityName = snap?.cityName ?? currentCity().name
+        let text = buildWeatherAlarmText(snap, cityName: cityName, now: now)
+        notifyAndSpeakWeatherAlarm(text)
+    }
+
+    func notifyAndSpeakWeatherAlarm(_ text: String) {
+        let escaped = text
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: " ")
+        let script = "display notification \"\(escaped)\" with title \"晴屿天气 · 天气闹钟\""
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        p.arguments = ["-e", script]
+        try? p.run()
+
+        let synth = NSSpeechSynthesizer()
+        for v in NSSpeechSynthesizer.availableVoices {
+            let id = v.rawValue.lowercased()
+            if id.contains("tingting") || id.contains("meijia") || id.contains("sinji") || id.contains("zh_cn") || id.contains("zh-cn") {
+                _ = synth.setVoice(v)
+                break
+            }
+        }
+        speechSynth = synth
+        if !synth.startSpeaking(text) {
+            if let sound = NSSound(named: NSSound.Name("Glass")) {
+                sound.play()
+            } else {
+                NSSound.beep()
+            }
+        }
+    }
+
     @objc func showAbout(_ sender: Any?) {
         let alert = NSAlert()
         alert.messageText = "晴屿天气桌面组件"
@@ -1423,6 +1699,8 @@ final class WidgetController: NSObject, NSMenuDelegate {
         saveConfig()
         refreshTimer?.invalidate()
         toastTimer?.invalidate()
+        alarmTimer?.invalidate()
+        speechSynth?.stopSpeaking()
     }
 }
 

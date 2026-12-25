@@ -430,3 +430,18 @@
 .qy-skin-classic .qy-pill-text { color: #346e5c; }
 .qy-skin-classic .qy-btn:hover { background-color: rgba(64, 110, 92, 0.10); }
 .qy-skin-classic .qy-btn:active { background-color: rgba(64, 110, 92, 0.17); }
+
+/* ---------------- 天气闹钟设置弹窗 ---------------- */
+.qy-alarm-box {
+    min-width: 380px;
+    padding: 8px 4px;
+}
+.qy-alarm-entry {
+    min-width: 96px;
+}
+.qy-alarm-hint {
+    font-size: 0.9em;
+}
+.qy-dialog-btn {
+    padding: 5px 12px;
+}
