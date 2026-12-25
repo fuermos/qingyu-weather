@@ -42,7 +42,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.qingyu.weather.i18n.AppText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,6 +67,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.qingyu.weather.BuildConfig
 import com.qingyu.weather.data.TimeZoneMode
+import com.qingyu.weather.i18n.AppLanguage
 import com.qingyu.weather.data.WeatherSource
 import com.qingyu.weather.notify.NotificationHelper
 import com.qingyu.weather.ui.theme.AppFontSize
@@ -116,15 +117,15 @@ fun SettingsScreen(
     val launchInstall = {
         val path = state.updateApkPath
         if (path == null) {
-            Toast.makeText(context, "还没有下载安装包", Toast.LENGTH_SHORT).show()
+            com.qingyu.weather.i18n.localizedToast(context, "还没有下载安装包", Toast.LENGTH_SHORT).show()
         } else if (!ApkInstaller.canInstall(context)) {
             canInstallPackages = false
-            Toast.makeText(context, "请先允许「安装未知应用」，返回后再点立即安装", Toast.LENGTH_LONG).show()
+            com.qingyu.weather.i18n.localizedToast(context, "请先允许「安装未知应用」，返回后再点立即安装", Toast.LENGTH_LONG).show()
             ApkInstaller.openInstallPermissionSettings(context)
         } else {
             val ok = ApkInstaller.install(context, File(path))
             if (!ok) {
-                Toast.makeText(context, "无法启动系统安装器，请到 GitHub Release 手动下载", Toast.LENGTH_LONG).show()
+                com.qingyu.weather.i18n.localizedToast(context, "无法启动系统安装器，请到 GitHub Release 手动下载", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -159,6 +160,31 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(10.dp))
 
+        SectionLabel("语言 / Language")
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(vertical = 6.dp)) {
+                AppLanguage.entries.forEach { language ->
+                    ChoiceRow(
+                        label = language.nativeName,
+                        selected = state.language == language.id,
+                        onClick = { if (state.language != language.id) vm.setLanguage(language.id) }
+                    )
+                }
+            }
+        }
+        Text(
+            "默认简体中文；切换后立即生效，并同步桌面小组件与提醒文案。",
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+        )
+
+        Spacer(Modifier.height(18.dp))
         SectionLabel("应用更新")
         Surface(
             shape = RoundedCornerShape(24.dp),

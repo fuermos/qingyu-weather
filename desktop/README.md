@@ -19,7 +19,7 @@
 
 发布页：<https://github.com/fuermos/qingyu-weather/releases>（取最新版本 `vX.Y.Z`，与 Android APK 在同一个 Release）
 
-| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.12.0） | 使用方式 | 升级方式 |
+| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.13.0） | 使用方式 | 升级方式 |
 | --- | --- | --- | --- |
 | Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe`（单文件，双击即用，无需安装） | 双击运行 | 右键托盘图标 →「检查更新」：自动下载新 exe、后台替换并重启；每天首次启动也会静默检查一次，发现新版本用托盘气泡提示 |
 | Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（内含扩展、内置字体、安装与升级脚本） | 解压后 `bash install.sh` | 解压包内 `bash upgrade.sh` 一键拉取最新发布并重装 |
@@ -42,6 +42,7 @@
   - `◐`：切换主题皮肤（11 套）
   - `◑`（Ubuntu）：切换透明度（100% → 90% → … → 30%）
   - `↻`：手动刷新，不跳转其他界面
+- **多语言（v1.13.0）**：默认简体中文，首批支持简体中文 / English；Windows 右键/托盘菜单「语言 / Language」、Ubuntu 组件右上角 `中/EN`、macOS 状态栏/右键菜单「语言 / Language」切换，配置保存在 `config.json` 的 `language`（缺省或非法值回落 `zh`）。共享英文包 `app/src/main/resources/i18n/en.json`（767 条），界面、菜单、扩展面板、天气闹钟、通知与 TTS 均随语言切换；后续新增语言只需增加语言包与规则。
 - **独立扩展包（v1.12.0）**：Windows / Ubuntu / macOS 各自新增独立扩展模块并打进安装包，折叠状态下原有紧凑布局、字体/主题/刷新/天气闹钟等主体功能保持不变。展开时每 5 秒采样一次本机状态，收起后停止采样并清理计时器，不常驻、不联网、不新增权限；展开状态写入 `config.json`（`extensionExpanded`），重启后恢复。
 - 城市切换（预置 8 个国内城市：长沙、北京、上海、广州、深圳、成都、杭州、武汉；Windows 点击城市名弹出下拉菜单，可搜索并添加全国任意城市 / 县级市 / 区县，如「宁乡」；Ubuntu/macOS 可在配置文件中添加）
 - 天气数据源（Windows）：右键/托盘菜单「天气数据源」可在 **Open-Meteo**（默认，CC BY 4.0）与 **小米天气**（非官方接口，个人学习自用，仅供参考）之间切换，底部显示当前来源并自动隔离不同数据源缓存；Ubuntu / macOS 目前固定使用 Open-Meteo
@@ -86,6 +87,8 @@
 - 所有预报与 AQI 仅供参考，以当地气象台官方发布为准。
 
 ## 验证记录
+
+- 2026-12-25：v1.13.0 多语言（默认中文 / 可选 English）。Windows 本机实测中文默认界面与展开面板、右键菜单含「语言 / Language」；切换英文后验证当前天气、体感/高低温/风、逐小时、逐日（Today / Tmrw / Day 2 紧凑标签）、AQI、日期/农历/节日、扩展面板（Walk OK、Sunrise/Sunset/Daylight、CPU/RAM、Disk free · Uptime）全部英文且无截断，随后恢复原中文配置并验证 v1.13.0 正常启动刷新（日志确认配置加载与 Open-Meteo 刷新成功）。Android 单测 `testDebugUnitTest` 44 项通过（其中 1 项默认跳过的联网 Edge TTS 测试）、0 失败，`assembleRelease` 通过，APK v1.13.0 / versionCode 11300（23,846,088 字节）。Ubuntu `node --check` 通过、扩展单测 6 项通过，`package.sh` 生成 `qingyu-weather-desktop-ubuntu-v1.13.0.zip`（15,591,082 字节），核对内含 `localization.js` 与 `i18n-en.json`；本机无 GNOME 运行态未做界面实测。macOS 已接入 `Localization.swift` 与配置/菜单/弹窗翻译并在 `build.sh` 合并编译，本机无 Swift 工具链未编译，需 macOS 或 GitHub Actions 验证。
 
 - 2026-12-25：v1.12.0 三端桌面新增独立扩展包（`DesktopExtension.cs` / `desktop-extension.js` / `DesktopExtension.swift`）：紧凑组件不变，右上角新增展开按钮，展开后显示散步建议、日出日落/日照和 CPU 负载/内存/磁盘/运行时长，仅在展开时每 5 秒采样。Windows 本机实测：折叠 `440×312` 与原界面一致；点击展开按钮变 `440×460`，面板显示「适合散步 今天 12:00–14:00 散步 / 日出 07:19 · 日落 17:40 · 日照 10小时21分 / CPU 24% · 内存 18.6/27.9 GB (67%) / 磁盘可用 96.7 GB / 223 GB · 已运行 1小时57分」；5 秒后再次采样 CPU 数值变化；收起后 `extensionExpanded=false` 并恢复 `440×312`；以展开状态重启后配置恢复、窗口 `440×460` 且采样继续。Android `testDebugUnitTest` 40 项（39 通过、LiveEdgeTtsTest 1 项跳过），`assembleRelease` 通过，APK `1.12.0` / versionCode `11200`，签名 SHA-256 仍为 `fae9f9d5606213a41e38029191c82e15d86ca59466ff6fb1636f44bbb16de7ff`。Ubuntu `node --check` 与扩展包单测 6 项通过，`package.sh` 生成 `qingyu-weather-desktop-ubuntu-v1.12.0.zip` 并核对内含 `desktop-extension.js`；Ubuntu 脚本 `bash -n` 通过，本机无 GNOME 会话未做运行态验证。macOS 本机无 Swift 工具链，`build.sh` 已改为合并编译 `DesktopExtension.swift`，`bash -n` 通过，仍需 macOS 或 GitHub Actions 编译验证。
 - 2026-12-25：v1.11.1 天气闹钟升级为「提前 1 分钟刷新、到点准时播报」并补齐 Ubuntu / macOS。Windows 实测临时设置 08:02：08:01:31 记录「提前 1 分钟刷新天气数据」与「闹钟前刷新结束」，08:02:01 触发并立即开始播报（延迟 1 秒，随后把检查间隔收紧为 1 秒），08:02:10 语音播报完成，随后恢复原配置。Android 新增提前 1 分钟 `ACTION_ALARM_PRE` 仅刷新缓存、正式闹钟只读缓存立即播报，新增单测覆盖预刷新时间 06:19、提前 2 分钟容忍、过早/过期广播拒绝；`testDebugUnitTest` 共 35 项（34 通过、LiveEdgeTtsTest 1 项跳过），`assembleRelease` 通过，APK 签名仍与旧版一致（`fae9f9d5…`）。Ubuntu 扩展通过 `node --check`、闹钟纯函数测试（同日/次日/工作日跳过/lastFired 去重/播报文本）并重新打包；macOS 源码已加入闹钟菜单、提前刷新与系统语音播报，需在 macOS 上由 `build.sh` 或 GitHub Actions 编译验证。

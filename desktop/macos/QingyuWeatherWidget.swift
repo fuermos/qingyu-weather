@@ -133,6 +133,7 @@ struct AppConfig {
     var weatherAlarmRepeat: String = "daily"
     var weatherAlarmLastFired: String = ""
     var extensionExpanded: Bool = false
+    var language: String = "zh"
 }
 
 func normalizeAlarmTime(_ raw: String?) -> String? {
@@ -193,6 +194,13 @@ func computeNextWeatherAlarm(now: Date, time: String, repeatRule: String, lastFi
 }
 
 func alarmGreeting(_ hour: Int) -> String {
+    if Loc.isEnglish {
+        if hour >= 5 && hour <= 11 { return "Good morning" }
+        if hour >= 12 && hour <= 13 { return "Good noon" }
+        if hour >= 14 && hour <= 17 { return "Good afternoon" }
+        if hour >= 18 && hour <= 22 { return "Good evening" }
+        return "Good night"
+    }
     switch hour {
     case 5...8: return "早上好"
     case 9...11: return "上午好"
@@ -204,6 +212,25 @@ func alarmGreeting(_ hour: Int) -> String {
 }
 
 func buildWeatherAlarmText(_ snap: WeatherSnapshot?, cityName: String, now: Date) -> String {
+    if Loc.isEnglish {
+        let h = Calendar.current.component(.hour, from: now)
+        let greeting = alarmGreeting(h)
+        guard let snap = snap else {
+            return "\(greeting). No fresh weather data yet — please open Qingyu Weather."
+        }
+        var text = "\(greeting). \(cityName) today: \(Loc.T(wmoText(snap.code)))"
+        let current = Int(snap.currentTemp.rounded())
+        if let today = snap.daily.first {
+            text += ", low \(today.low) to high \(today.high) degrees, currently \(current) degrees"
+            var maxProb = today.precipProb
+            for hp in snap.hourly { maxProb = max(maxProb, hp.precipProb) }
+            if maxProb >= 50 { text += ". There is about a \(maxProb)% chance of precipitation — take an umbrella" }
+        } else {
+            text += ". Currently \(current) degrees"
+            if snap.humidity > 0 { text += ", humidity \(snap.humidity)%" }
+        }
+        return text + ". Have a good day."
+    }
     let hour = Calendar.current.component(.hour, from: now)
     var text = alarmGreeting(hour) + "，"
     guard let snap = snap else {
@@ -445,8 +472,26 @@ func solarTerm(year: Int, month: Int, day: Int) -> String {
 func dateLineText(year: Int, month: Int, day: Int) -> String {
     var comps = DateComponents()
     comps.year = year; comps.month = month; comps.day = day
-    let wd = Calendar.current.date(from: comps).map { weekdayCn($0) } ?? ""
+    let date = Calendar.current.date(from: comps)
     let fest = festivalText(year: year, month: month, day: day)
+    if Loc.isEnglish {
+        var parts: [String] = []
+        if !fest.isEmpty {
+            parts.append("\(Loc.T(fest)) (\(Loc.monthShort(month)) \(day))")
+        } else {
+            let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+            let idx = date.map { Calendar.current.component(.weekday, from: $0) - 1 } ?? 0
+            let name = (idx >= 0 && idx < names.count) ? names[idx] : ""
+            parts.append("\(Loc.monthShort(month)) \(day) \(name)".trimmingCharacters(in: .whitespaces))
+        }
+        if let info = lunarInfo(year: year, month: month, day: day) {
+            parts.append("Lunar \(info.leap ? "leap " : "")\(info.month)/\(info.day)")
+        }
+        let term = solarTerm(year: year, month: month, day: day)
+        if !term.isEmpty { parts.append(Loc.Term(term)) }
+        return parts.joined(separator: " · ")
+    }
+    let wd = date.map { weekdayCn($0) } ?? ""
     var parts: [String] = []
     if !fest.isEmpty {
         parts.append("\(month)月\(day)日 \(fest)")
@@ -746,7 +791,8 @@ final class WidgetView: NSView {
     private func drawText(_ text: String, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat,
                           size: CGFloat, bold: Bool = false, color: NSColor,
                           align: NSTextAlignment = .left, fontIndex: Int? = nil) {
-        if text.isEmpty { return }
+        let shown = Loc.T(text)
+        if shown.isEmpty { return }
         let para = NSMutableParagraphStyle()
         para.alignment = align
         para.lineBreakMode = .byTruncatingTail
@@ -755,7 +801,7 @@ final class WidgetView: NSView {
             .foregroundColor: color,
             .paragraphStyle: para,
         ]
-        let ns = text as NSString
+        let ns = shown as NSString
         let measured = ns.size(withAttributes: attrs)
         let drawY = y + (h - measured.height) / 2.0
         ns.draw(in: NSRect(x: x, y: drawY, width: w, height: measured.height + 2), withAttributes: attrs)
@@ -988,7 +1034,7 @@ final class WidgetView: NSView {
                     ctx.strokePath()
                     ctx.restoreGState()
                 }
-                drawText(dp.weekday, x: left + 10, y: dailyRect.minY + 1, w: 42, h: dailyRect.height, size: 12, bold: true, color: skin.primary, align: .left, fontIndex: fontIndex)
+                drawText(Loc.CompactDay(dp.weekday), x: left + 10, y: dailyRect.minY + 1, w: 42, h: dailyRect.height, size: 12, bold: true, color: skin.primary, align: .left, fontIndex: fontIndex)
                 drawText(weatherEmoji(dp.code, false), x: left + cellW / 2 - 13, y: dailyRect.minY + 8, w: 26, h: 26, size: 18, color: skin.primary, align: .center, fontIndex: nil)
                 drawText("\(dp.low)° / \(dp.high)°", x: left + 60, y: dailyRect.minY + 1, w: cellW - 68, h: dailyRect.height, size: 12, color: skin.secondary, align: .right, fontIndex: fontIndex)
             }
@@ -1103,7 +1149,10 @@ final class WidgetController: NSObject, NSMenuDelegate {
 
     func loadConfig() {
         guard let data = try? Data(contentsOf: configURL),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            Loc.setLanguage("zh")
+            return
+        }
         var cfg = AppConfig()
         if let rawCities = obj["cities"] as? [[String: Any]] {
             let parsed = rawCities.compactMap { d -> City? in
@@ -1126,10 +1175,12 @@ final class WidgetController: NSObject, NSMenuDelegate {
         cfg.weatherAlarmRepeat = normalizeAlarmRepeat(obj["weatherAlarmRepeat"] as? String)
         cfg.weatherAlarmLastFired = (obj["weatherAlarmLastFired"] as? String) ?? ""
         cfg.extensionExpanded = (obj["extensionExpanded"] as? Bool) ?? false
+        cfg.language = Loc.normalize(obj["language"] as? String)
         if let nx = numValue(obj["x"]), let ny = numValue(obj["y"]) {
             cfg.x = nx; cfg.y = ny
         }
         config = cfg
+        Loc.setLanguage(cfg.language)
     }
 
     func saveConfig() {
@@ -1146,6 +1197,7 @@ final class WidgetController: NSObject, NSMenuDelegate {
             "weatherAlarmRepeat": config.weatherAlarmRepeat,
             "weatherAlarmLastFired": config.weatherAlarmLastFired,
             "extensionExpanded": config.extensionExpanded,
+            "language": config.language,
             "cities": config.cities.map { ["name": $0.name, "lat": $0.lat, "lon": $0.lon] },
         ]
         if let x = config.x { dict["x"] = x }
@@ -1328,7 +1380,7 @@ final class WidgetController: NSObject, NSMenuDelegate {
 
     func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.title = "晴屿"
+        statusItem.button?.title = Loc.isEnglish ? "Qingyu" : "晴屿"
         menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -1340,7 +1392,7 @@ final class WidgetController: NSObject, NSMenuDelegate {
     }
 
     func addMenuItem(_ menu: NSMenu, _ title: String, _ action: Selector, _ tag: Int = 0, state: Bool = false) {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        let item = NSMenuItem(title: L(title), action: action, keyEquivalent: "")
         item.target = self
         item.tag = tag
         item.state = state ? .on : .off
@@ -1361,7 +1413,7 @@ final class WidgetController: NSObject, NSMenuDelegate {
             item.target = self; item.tag = i; item.state = i == config.cityIndex ? .on : .off
             cityMenu.addItem(item)
         }
-        let cityItem = NSMenuItem(title: "切换城市", action: nil, keyEquivalent: "")
+        let cityItem = NSMenuItem(title: L("切换城市"), action: nil, keyEquivalent: "")
         cityItem.submenu = cityMenu
         menu.addItem(cityItem)
 
@@ -1371,27 +1423,27 @@ final class WidgetController: NSObject, NSMenuDelegate {
             item.target = self; item.tag = i; item.state = i == config.skin ? .on : .off
             skinMenu.addItem(item)
         }
-        let skinItem = NSMenuItem(title: "主题皮肤", action: nil, keyEquivalent: "")
+        let skinItem = NSMenuItem(title: L("主题皮肤"), action: nil, keyEquivalent: "")
         skinItem.submenu = skinMenu
         menu.addItem(skinItem)
 
         let fontMenu = NSMenu()
         for (i, name) in fontNames.enumerated() {
-            let item = NSMenuItem(title: name, action: #selector(selectFontFromMenu(_:)), keyEquivalent: "")
+            let item = NSMenuItem(title: L(name), action: #selector(selectFontFromMenu(_:)), keyEquivalent: "")
             item.target = self; item.tag = i; item.state = i == config.font ? .on : .off
             fontMenu.addItem(item)
         }
-        let fontItem = NSMenuItem(title: "字体", action: nil, keyEquivalent: "")
+        let fontItem = NSMenuItem(title: L("字体"), action: nil, keyEquivalent: "")
         fontItem.submenu = fontMenu
         menu.addItem(fontItem)
 
         let sizeMenu = NSMenu()
         for (i, name) in sizeNames.enumerated() {
-            let item = NSMenuItem(title: name, action: #selector(selectSizeFromMenu(_:)), keyEquivalent: "")
+            let item = NSMenuItem(title: L(name), action: #selector(selectSizeFromMenu(_:)), keyEquivalent: "")
             item.target = self; item.tag = i; item.state = i == config.size ? .on : .off
             sizeMenu.addItem(item)
         }
-        let sizeItem = NSMenuItem(title: "字体大小", action: nil, keyEquivalent: "")
+        let sizeItem = NSMenuItem(title: L("字体大小"), action: nil, keyEquivalent: "")
         sizeItem.submenu = sizeMenu
         menu.addItem(sizeItem)
 
@@ -1399,17 +1451,17 @@ final class WidgetController: NSObject, NSMenuDelegate {
         let minuteOptions = [30, 60, 120]
         let labels = ["每 30 分钟", "每 1 小时", "每 2 小时"]
         for (i, m) in minuteOptions.enumerated() {
-            let item = NSMenuItem(title: labels[i], action: #selector(selectIntervalFromMenu(_:)), keyEquivalent: "")
+            let item = NSMenuItem(title: L(labels[i]), action: #selector(selectIntervalFromMenu(_:)), keyEquivalent: "")
             item.target = self; item.tag = m; item.state = m == config.refreshMinutes ? .on : .off
             intervalMenu.addItem(item)
         }
-        let intervalItem = NSMenuItem(title: "刷新间隔", action: nil, keyEquivalent: "")
+        let intervalItem = NSMenuItem(title: L("刷新间隔"), action: nil, keyEquivalent: "")
         intervalItem.submenu = intervalMenu
         menu.addItem(intervalItem)
 
         let alarmMenu = NSMenu()
         let alarmToggle = NSMenuItem(
-            title: config.weatherAlarmEnabled ? "关闭天气闹钟" : "开启天气闹钟",
+            title: L(config.weatherAlarmEnabled ? "关闭天气闹钟" : "开启天气闹钟"),
             action: #selector(toggleWeatherAlarm(_:)),
             keyEquivalent: ""
         )
@@ -1417,7 +1469,7 @@ final class WidgetController: NSObject, NSMenuDelegate {
         alarmToggle.state = config.weatherAlarmEnabled ? .on : .off
         alarmMenu.addItem(alarmToggle)
         let alarmTimeItem = NSMenuItem(
-            title: "设置时间…（当前 \(config.weatherAlarmTime)）",
+            title: L("设置时间…（当前 \(config.weatherAlarmTime)）"),
             action: #selector(setWeatherAlarmTimeFromMenu(_:)),
             keyEquivalent: ""
         )
@@ -1425,7 +1477,7 @@ final class WidgetController: NSObject, NSMenuDelegate {
         alarmMenu.addItem(alarmTimeItem)
         for rule in ["daily", "weekdays", "weekend"] {
             let item = NSMenuItem(
-                title: "重复：\(alarmRepeatLabel(rule))",
+                title: L("重复：\(alarmRepeatLabel(rule))"),
                 action: #selector(selectAlarmRepeatFromMenu(_:)),
                 keyEquivalent: ""
             )
@@ -1435,18 +1487,30 @@ final class WidgetController: NSObject, NSMenuDelegate {
             alarmMenu.addItem(item)
         }
         alarmMenu.addItem(.separator())
-        let previewItem = NSMenuItem(title: "试听天气播报", action: #selector(previewWeatherAlarm(_:)), keyEquivalent: "")
+        let previewItem = NSMenuItem(title: L("试听天气播报"), action: #selector(previewWeatherAlarm(_:)), keyEquivalent: "")
         previewItem.target = self
         alarmMenu.addItem(previewItem)
         let alarmItemTitle = config.weatherAlarmEnabled
             ? "天气闹钟（\(alarmRepeatLabel(config.weatherAlarmRepeat)) \(config.weatherAlarmTime)）"
             : "天气闹钟（未开启）"
-        let alarmItem = NSMenuItem(title: alarmItemTitle, action: nil, keyEquivalent: "")
+        let alarmItem = NSMenuItem(title: L(alarmItemTitle), action: nil, keyEquivalent: "")
         alarmItem.submenu = alarmMenu
         menu.addItem(alarmItem)
 
+        let langMenu = NSMenu()
+        for (id, label) in [("zh", "简体中文"), ("en", "English")] {
+            let item = NSMenuItem(title: label, action: #selector(selectLanguageFromMenu(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = id
+            item.state = Loc.normalize(config.language) == id ? .on : .off
+            langMenu.addItem(item)
+        }
+        let langItem = NSMenuItem(title: L("语言"), action: nil, keyEquivalent: "")
+        langItem.submenu = langMenu
+        menu.addItem(langItem)
+
         menu.addItem(.separator())
-        let pinItem = NSMenuItem(title: "固定在桌面（不遮挡其他窗口）", action: nil, keyEquivalent: "")
+        let pinItem = NSMenuItem(title: L("固定在桌面（不遮挡其他窗口）"), action: nil, keyEquivalent: "")
         pinItem.state = .on
         pinItem.isEnabled = false
         menu.addItem(pinItem)
@@ -1457,7 +1521,7 @@ final class WidgetController: NSObject, NSMenuDelegate {
             item.target = self; item.tag = v; item.state = v == config.opacity ? .on : .off
             opacityMenu.addItem(item)
         }
-        let opacityItem = NSMenuItem(title: "窗口透明度", action: nil, keyEquivalent: "")
+        let opacityItem = NSMenuItem(title: L("窗口透明度"), action: nil, keyEquivalent: "")
         opacityItem.submenu = opacityMenu
         menu.addItem(opacityItem)
 
@@ -1570,6 +1634,21 @@ final class WidgetController: NSObject, NSMenuDelegate {
 
     @objc func refreshClicked(_ sender: Any?) { refresh() }
 
+    @objc func selectLanguageFromMenu(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        applyLanguage(id)
+    }
+
+    func applyLanguage(_ raw: String) {
+        config.language = Loc.normalize(raw)
+        Loc.setLanguage(config.language)
+        saveConfig()
+        statusItem?.button?.title = Loc.isEnglish ? "Qingyu" : "晴屿"
+        rebuildMenu()
+        view?.needsDisplay = true
+        refresh()
+    }
+
     @objc func toggleVisibility(_ sender: Any?) {
         guard let window = window else { return }
         if window.isVisible { window.orderOut(nil) } else { window.orderFrontRegardless() }
@@ -1626,19 +1705,19 @@ final class WidgetController: NSObject, NSMenuDelegate {
     @objc func setWeatherAlarmTimeFromMenu(_ sender: Any?) {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "天气闹钟时间"
-        alert.informativeText = "请输入 24 小时制时间（例如 06:20）。提前 1 分钟刷新当前城市数据，到点立即播报，不等待网络。"
+        alert.messageText = L("天气闹钟时间")
+        alert.informativeText = L("请输入 24 小时制时间（例如 06:20）。提前 1 分钟刷新当前城市数据，到点立即播报，不等待网络。")
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 180, height: 24))
         field.stringValue = config.weatherAlarmTime
         alert.accessoryView = field
-        alert.addButton(withTitle: "保存")
-        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: L("保存"))
+        alert.addButton(withTitle: L("取消"))
         if alert.runModal() == .alertFirstButtonReturn {
             guard let next = normalizeAlarmTime(field.stringValue) else {
                 let err = NSAlert()
-                err.messageText = "时间格式不正确"
-                err.informativeText = "请输入 24 小时制 HH:MM，例如 06:20。"
-                err.addButton(withTitle: "好")
+                err.messageText = L("时间格式不正确")
+                err.informativeText = L("请输入 24 小时制 HH:MM，例如 06:20。")
+                err.addButton(withTitle: L("好"))
                 err.runModal()
                 return
             }
@@ -1659,7 +1738,7 @@ final class WidgetController: NSObject, NSMenuDelegate {
 
     @objc func previewWeatherAlarm(_ sender: Any?) {
         let cityName = snap?.cityName ?? currentCity().name
-        let text = "你好，这是晴屿天气的语音播报试听。" + buildWeatherAlarmText(snap, cityName: cityName, now: Date())
+        let text = L("你好，这是晴屿天气的语音播报试听。") + buildWeatherAlarmText(snap, cityName: cityName, now: Date())
         notifyAndSpeakWeatherAlarm(text)
     }
 
@@ -1722,7 +1801,8 @@ final class WidgetController: NSObject, NSMenuDelegate {
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
             .replacingOccurrences(of: "\n", with: " ")
-        let script = "display notification \"\(escaped)\" with title \"晴屿天气 · 天气闹钟\""
+        let title = Loc.isEnglish ? "Qingyu Weather · Weather alarm" : "晴屿天气 · 天气闹钟"
+        let script = "display notification \"\(escaped)\" with title \"\(title)\""
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         p.arguments = ["-e", script]
@@ -1731,7 +1811,10 @@ final class WidgetController: NSObject, NSMenuDelegate {
         let synth = NSSpeechSynthesizer()
         for v in NSSpeechSynthesizer.availableVoices {
             let id = v.rawValue.lowercased()
-            if id.contains("tingting") || id.contains("meijia") || id.contains("sinji") || id.contains("zh_cn") || id.contains("zh-cn") {
+            let matches = Loc.isEnglish
+                ? (id.contains("samantha") || id.contains("alex") || id.contains("en_us") || id.contains("en-us"))
+                : (id.contains("tingting") || id.contains("meijia") || id.contains("sinji") || id.contains("zh_cn") || id.contains("zh-cn"))
+            if matches {
                 _ = synth.setVoice(v)
                 break
             }
@@ -1748,9 +1831,9 @@ final class WidgetController: NSObject, NSMenuDelegate {
 
     @objc func showAbout(_ sender: Any?) {
         let alert = NSAlert()
-        alert.messageText = "晴屿天气桌面组件"
-        alert.informativeText = "开源 MIT License\n\n天气与空气质量数据：Open-Meteo（CC BY 4.0）\n内置字体：Noto Sans SC、LXGW WenKai（SIL OFL 1.1）\n\n数据与预报仅供参考，请以当地气象台发布为准。\n许可全文随应用包附带。"
-        alert.addButton(withTitle: "好")
+        alert.messageText = L("晴屿天气桌面组件")
+        alert.informativeText = Loc.licenseText()
+        alert.addButton(withTitle: L("好"))
         alert.runModal()
     }
 

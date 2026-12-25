@@ -23,7 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.qingyu.weather.i18n.AppText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -387,7 +387,7 @@ fun ReminderSettingsSection(
                                     }
                                 )
                             } catch (_: Exception) {
-                                Toast.makeText(context, "无法打开权限页面，请到系统设置手动授权", Toast.LENGTH_SHORT).show()
+                                com.qingyu.weather.i18n.localizedToast(context, "无法打开权限页面，请到系统设置手动授权", Toast.LENGTH_SHORT).show()
                             }
                         },
                         shape = RoundedCornerShape(14.dp)

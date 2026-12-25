@@ -28,6 +28,7 @@ import com.qingyu.weather.data.WeatherChangeReminder
 import com.qingyu.weather.data.WeatherData
 import com.qingyu.weather.data.WeatherRepository
 import com.qingyu.weather.data.WeatherSource
+import com.qingyu.weather.i18n.I18n
 import com.qingyu.weather.tts.TtsPlayer
 import java.util.Calendar
 import kotlin.math.roundToInt
@@ -73,40 +74,40 @@ object NotificationHelper {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val alertChannel = NotificationChannel(
             CHANNEL_ALERTS,
-            "气象预警",
+            I18n.tr("气象预警"),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "暴雨、暴雪、道路结冰、大风等气象预警；等级与类型可在设置中筛选"
+            description = I18n.tr("暴雨、暴雪、道路结冰、大风等气象预警；等级与类型可在设置中筛选")
         }
         val rainChannel = NotificationChannel(
             CHANNEL_RAIN,
-            "降雨降雪提醒",
+            I18n.tr("降雨降雪提醒"),
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "即将降雨或降雪时提醒；Open-Meteo 源按未来 3 小时降水概率（22:00–08:00 静音）"
+            description = I18n.tr("即将降雨或降雪时提醒；Open-Meteo 源按未来 3 小时降水概率（22:00–08:00 静音）")
         }
         val changeChannel = NotificationChannel(
             CHANNEL_CHANGE,
-            "天气突变提醒",
+            I18n.tr("天气突变提醒"),
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "未来 3 小时气温骤变或降水概率跃升时提醒（22:00–08:00 静音）"
+            description = I18n.tr("未来 3 小时气温骤变或降水概率跃升时提醒（22:00–08:00 静音）")
         }
         val alarmChannel = NotificationChannel(
             CHANNEL_ALARM,
-            "天气闹钟",
+            I18n.tr("天气闹钟"),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "天气闹钟播报时的静音通知，语音由系统 TTS / Edge TTS 播放"
+            description = I18n.tr("天气闹钟播报时的静音通知，语音由系统 TTS / Edge TTS 播放")
             setSound(null, null)
             enableVibration(true)
         }
         val eqChannel = NotificationChannel(
             CHANNEL_EARTHQUAKE,
-            "地震速报（信息参考）",
+            I18n.tr("地震速报（信息参考）"),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "USGS 公开地震目录速报；非官方地震预警，仅供参考"
+            description = I18n.tr("USGS 公开地震目录速报；非官方地震预警，仅供参考")
         }
         manager.createNotificationChannel(alertChannel)
         manager.createNotificationChannel(rainChannel)
@@ -482,9 +483,9 @@ object NotificationHelper {
         val requestCode = 5000 + (alertKey(alert).hashCode() and 0x3FF)
         return NotificationCompat.Builder(context, CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_weather)
-            .setContentTitle(title)
-            .setContentText(detail)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
+            .setContentTitle(I18n.tr(title))
+            .setContentText(I18n.tr(detail))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(I18n.tr(detail)))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setAutoCancel(true)
@@ -502,9 +503,9 @@ object NotificationHelper {
         val title = if (isSnow) "❄️ ${data.city.name} 降雪提醒" else "☔ ${data.city.name} 降雨提醒"
         return NotificationCompat.Builder(context, CHANNEL_RAIN)
             .setSmallIcon(R.drawable.ic_stat_weather)
-            .setContentTitle(title)
-            .setContentText(desc)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(desc))
+            .setContentTitle(I18n.tr(title))
+            .setContentText(I18n.tr(desc))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(I18n.tr(desc)))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
@@ -526,9 +527,9 @@ object NotificationHelper {
     ): Notification {
         return NotificationCompat.Builder(context, CHANNEL_CHANGE)
             .setSmallIcon(R.drawable.ic_stat_weather)
-            .setContentTitle("🌡️ ${data.city.name} 天气突变提醒")
-            .setContentText(desc)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(desc))
+            .setContentTitle(I18n.tr("🌡️ ${data.city.name} 天气突变提醒"))
+            .setContentText(I18n.tr(desc))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(I18n.tr(desc)))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
@@ -554,9 +555,9 @@ object NotificationHelper {
         val mag = String.format(java.util.Locale.CHINA, "%.1f", hit.event.magnitude)
         return NotificationCompat.Builder(context, CHANNEL_EARTHQUAKE)
             .setSmallIcon(R.drawable.ic_stat_weather)
-            .setContentTitle("🌐 地震速报（信息参考）· M$mag · 距${cityName}约 ${dist}km")
-            .setContentText(desc)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(desc))
+            .setContentTitle(I18n.tr("🌐 地震速报（信息参考）· M$mag · 距${cityName}约 ${dist}km"))
+            .setContentText(I18n.tr(desc))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(I18n.tr(desc)))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
@@ -575,9 +576,9 @@ object NotificationHelper {
         val cityName = data?.city?.name ?: "晴屿天气"
         return NotificationCompat.Builder(context, CHANNEL_ALARM)
             .setSmallIcon(R.drawable.ic_stat_weather)
-            .setContentTitle("⏰ 天气闹钟 · $cityName")
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentTitle(I18n.tr("⏰ 天气闹钟 · $cityName"))
+            .setContentText(I18n.tr(text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(I18n.tr(text)))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)

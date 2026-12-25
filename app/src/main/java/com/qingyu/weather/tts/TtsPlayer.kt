@@ -61,7 +61,10 @@ object TtsPlayer {
             pendingDone = onDone
             val repo = WeatherRepository(app)
             val engine = EdgeTtsOptions.normalizeEngine(repo.getTtsEngine())
-            val voice = EdgeTtsOptions.normalizeVoice(repo.getTtsVoice())
+            val voice = EdgeTtsOptions.voiceForLanguage(
+                repo.getTtsVoice(),
+                com.qingyu.weather.i18n.I18n.isEnglish
+            )
             if (engine == EdgeTtsOptions.ENGINE_EDGE) {
                 speakEdge(app, clean, voice, usageAlarm, ringtoneFallback, mySeq)
             } else {
@@ -197,9 +200,10 @@ object TtsPlayer {
                     fallback(app, ringtoneFallback, mySeq)
                     return@post
                 }
-                var lang = t.setLanguage(Locale.SIMPLIFIED_CHINESE)
+                val english = com.qingyu.weather.i18n.I18n.isEnglish
+                var lang = t.setLanguage(if (english) Locale.ENGLISH else Locale.SIMPLIFIED_CHINESE)
                 if (lang == TextToSpeech.LANG_MISSING_DATA || lang == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    lang = t.setLanguage(Locale.CHINA)
+                    lang = t.setLanguage(if (english) Locale.US else Locale.CHINA)
                 }
                 if (lang == TextToSpeech.LANG_MISSING_DATA || lang == TextToSpeech.LANG_NOT_SUPPORTED) {
                     fallback(app, ringtoneFallback, mySeq)

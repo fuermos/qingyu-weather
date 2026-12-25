@@ -35,7 +35,7 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
 
     private fun refreshWeather(context: Context, widgetId: Int) {
         if (!hasNetwork(context)) {
-            Toast.makeText(context, "当前无网络，已保留上次天气", Toast.LENGTH_SHORT).show()
+            com.qingyu.weather.i18n.localizedToast(context, "当前无网络，已保留上次天气", Toast.LENGTH_SHORT).show()
             return
         }
         // 不把「刷新中」写入桌面 RemoteViews：部分系统/启动器会延迟或丢弃后台任务，
@@ -48,9 +48,9 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
             // 重新按缓存绘制一次，把上一次失败留下的「重试 / !」恢复为正常刷新图标，
             // 之后由 Worker 成功/失败结果再更新组件。
             WidgetUpdater.updateWidget(context, widgetId)
-            Toast.makeText(context, "正在刷新天气…", Toast.LENGTH_SHORT).show()
+            com.qingyu.weather.i18n.localizedToast(context, "正在刷新天气…", Toast.LENGTH_SHORT).show()
         } else {
-            Toast.makeText(context, "刷新失败，请稍后再试", Toast.LENGTH_SHORT).show()
+            com.qingyu.weather.i18n.localizedToast(context, "刷新失败，请稍后再试", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -66,7 +66,7 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
         val next = WidgetStyle.next(repo.getWidgetStyle(widgetId))
         repo.setWidgetStyle(widgetId, next.id)
         WidgetUpdater.updateWidget(context, widgetId)
-        Toast.makeText(context, "组件配色：${next.label}", Toast.LENGTH_SHORT).show()
+        com.qingyu.weather.i18n.localizedToast(context, "组件配色：${next.label}", Toast.LENGTH_SHORT).show()
     }
 
     private fun cycleFont(context: Context, widgetId: Int) {
@@ -74,7 +74,7 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
         val next = WidgetFont.next(repo.getWidgetFont(widgetId))
         repo.setWidgetFont(widgetId, next.id)
         WidgetUpdater.updateWidget(context, widgetId)
-        Toast.makeText(context, "组件字体：${next.label}", Toast.LENGTH_SHORT).show()
+        com.qingyu.weather.i18n.localizedToast(context, "组件字体：${next.label}", Toast.LENGTH_SHORT).show()
     }
 
     companion object {

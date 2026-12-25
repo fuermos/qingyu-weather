@@ -14,6 +14,7 @@ $version = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "仓库根目录 VERSION 格式应为 x.y.z：$version" }
 $cs = Join-Path $here 'QingyuWeatherWidget.cs'
 $extCs = Join-Path $here 'DesktopExtension.cs'
+$locCs = Join-Path $here 'Localization.cs'
 $dist = Join-Path $here 'dist'
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
 $out = Join-Path $dist 'QingyuWeatherDesktop.exe'
@@ -40,7 +41,8 @@ $noto = Join-Path $repo 'app\src\main\res\font\noto_sans_sc_medium.otf'
 $wenkai = Join-Path $repo 'app\src\main\res\font\lxgwwenkai_lite_regular.ttf'
 $licNoto = Join-Path $repo 'app\src\main\assets\licenses\OFL-NotoSansSC.txt'
 $licWenkai = Join-Path $repo 'app\src\main\assets\licenses\OFL-LXGWWenKai.txt'
-foreach ($f in @($cs, $extCs, $noto, $wenkai, $licNoto, $licWenkai)) {
+$enJson = Join-Path $repo 'app\src\main\resources\i18n\en.json'
+foreach ($f in @($cs, $extCs, $locCs, $noto, $wenkai, $licNoto, $licWenkai, $enJson)) {
     if (-not (Test-Path $f)) { throw "缺少构建所需文件：$f" }
 }
 
@@ -70,10 +72,12 @@ $argsList = @(
     "/resource:$wenkai,LXGWWenKai.ttf",
     "/resource:$licNoto,OFL-NotoSansSC.txt",
     "/resource:$licWenkai,OFL-LXGWWenKai.txt",
+    "/resource:$enJson,i18n-en.json",
     "/out:$out",
     $asmInfo,
     $cs,
-    $extCs
+    $extCs,
+    $locCs
 )
 
 # Windows 10/11 自带 WinRT 定位元数据：启用系统定位（Wi-Fi/GPS）优先，不可用时自动回退 IP。

@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Qingyu Weather</string>
+    <string name="widget_config_title">Choose widget city</string>
+
+    <string name="widget_compact_label">Qingyu · 4×1 Compact</string>
+    <string name="widget_compact_desc">City, current temperature, tomorrow and air quality, with theme, font and refresh buttons; tap city or weather to open the app</string>
+    <string name="widget_small_label">Qingyu · 2×2 Current</string>
+    <string name="widget_small_desc">Current weather, next 2 days and air quality, with theme, font and refresh buttons; tap city or weather to open the app</string>
+    <string name="widget_large_label">Qingyu · 4×2 Overview</string>
+    <string name="widget_large_desc">Current conditions, hourly, next 3 days and air quality, with theme, font and refresh buttons; tap city or weather to open the app</string>
+    <string name="widget_forecast_label">Qingyu · 4×3 Forecast</string>
+    <string name="widget_forecast_desc">Current conditions, hourly and next 5 days, with theme, font and refresh buttons; tap city or weather to open the app</string>
+    <string name="widget_mini_label">Qingyu · 2×1 Mini</string>
+    <string name="widget_mini_desc">Icon, temperature, city, theme and refresh buttons; tap city or weather to open the app</string>
+    <string name="widget_full_label">Qingyu · 4×4 Large</string>
+    <string name="widget_full_desc">Current conditions, hourly, short-term rain and next 6 days; tap city or weather to open the app</string>
+</resources>

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -495,10 +495,11 @@ namespace QingyuWeatherDesktop
 
             WalkingAdvice advice = DesktopExtensionLogic.BuildWalkingAdvice(snapshot, DateTime.Now);
             Color verdictColor = advice.Verdict == "适合散步" ? skin.primary : skin.accent;
+            float verdictW = Loc.IsEnglish ? 92f : 78f;
             DrawText(g, advice.Verdict, 11.5f, FontStyle.Bold, verdictColor,
-                new RectangleF(tx, panelY + 22f, 78f, 18f), StringAlignment.Near, StringAlignment.Center);
+                new RectangleF(tx, panelY + 22f, verdictW, 18f), StringAlignment.Near, StringAlignment.Center);
             DrawText(g, advice.Headline, 11.5f, FontStyle.Regular, skin.primary,
-                new RectangleF(tx + 78f, panelY + 22f, tw - 78f, 18f), StringAlignment.Near, StringAlignment.Center);
+                new RectangleF(tx + verdictW, panelY + 22f, tw - verdictW, 18f), StringAlignment.Near, StringAlignment.Center);
             DrawText(g, advice.Detail, 9.5f, FontStyle.Regular, skin.secondary,
                 new RectangleF(tx, panelY + 39f, tw, 15f), StringAlignment.Near, StringAlignment.Center);
             DrawText(g, advice.SunLine(), 10.5f, FontStyle.Regular, skin.secondary,

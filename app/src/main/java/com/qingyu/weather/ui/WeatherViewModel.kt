@@ -49,6 +49,7 @@ data class WeatherUiState(
     val locating: Boolean = false,
     val dataSource: WeatherSource = WeatherSource.OPEN_METEO,
     val timeZoneMode: TimeZoneMode = TimeZoneMode.CHINA,
+    val language: String = com.qingyu.weather.i18n.AppLanguage.DEFAULT_ID,
     val appSkin: String = "system",
     val refreshMinutes: Int = 60,
     val notifyAlertsEnabled: Boolean = true,
@@ -105,6 +106,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             loading = active != null && cached == null,
             dataSource = repo.getDataSource(),
             timeZoneMode = repo.getTimeZoneMode(),
+            language = repo.getLanguage(),
             appSkin = repo.getAppSkin(),
             refreshMinutes = repo.getRefreshMinutes(),
             notifyAlertsEnabled = repo.getNotifyAlertsEnabled(),
@@ -155,6 +157,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 weatherByCity = state.weatherByCity.filterKeys { it in cityIds } + cachedByCity,
                 dataSource = repo.getDataSource(),
                 timeZoneMode = repo.getTimeZoneMode(),
+                language = repo.getLanguage(),
                 notifyAlertsEnabled = repo.getNotifyAlertsEnabled(),
                 notifyRainEnabled = repo.getNotifyRainEnabled(),
                 notifyChangeEnabled = repo.getNotifyChangeEnabled(),
@@ -474,6 +477,14 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     fun setAppSkin(skinId: String) {
         repo.setAppSkin(skinId)
         _ui.update { it.copy(appSkin = skinId) }
+    }
+
+    fun setLanguage(languageId: String) {
+        val normalized = com.qingyu.weather.i18n.AppLanguage.normalize(languageId)
+        repo.setLanguage(normalized)
+        com.qingyu.weather.i18n.I18n.setLanguage(normalized)
+        _ui.update { it.copy(language = normalized) }
+        WidgetUpdater.updateAll(app)
     }
 
     fun setRefreshMinutes(minutes: Int) {

@@ -1,6 +1,7 @@
 package com.qingyu.weather.data
 
 import com.nlf.calendar.Solar
+import com.qingyu.weather.i18n.I18n
 import java.time.LocalDate
 
 /** 农历显示：只依赖纯 Java 的 lunar-java，不联网、不打包额外资源。 */
@@ -9,10 +10,15 @@ object LunarCalendar {
     fun display(date: LocalDate): String {
         return try {
             val lunar = Solar.fromYmd(date.year, date.monthValue, date.dayOfMonth).lunar
-            val month = lunar.monthInChinese
-            val day = lunar.dayInChinese
-            val leap = if (lunar.month < 0) "闰" else ""
-            "农历$leap${month}月$day"
+            if (I18n.isEnglish) {
+                val leap = if (lunar.month < 0) "leap " else ""
+                "Lunar $leap${kotlin.math.abs(lunar.month)}/${lunar.day}"
+            } else {
+                val month = lunar.monthInChinese
+                val day = lunar.dayInChinese
+                val leap = if (lunar.month < 0) "闰" else ""
+                "农历$leap${month}月$day"
+            }
         } catch (_: Exception) {
             ""
         }
@@ -22,7 +28,13 @@ object LunarCalendar {
     fun solarTerm(date: LocalDate): String {
         return try {
             val term = Solar.fromYmd(date.year, date.monthValue, date.dayOfMonth).lunar.jieQi
-            if (term.isNullOrBlank()) "" else term
+            if (term.isNullOrBlank()) return ""
+            if (I18n.isEnglish) {
+                // “小雪 / 大雪”在天气词条里是 Light/Heavy snow，节气日必须显示节气译名。
+                if (term == "小雪") return "Minor Snow"
+                if (term == "大雪") return "Major Snow"
+            }
+            I18n.tr(term)
         } catch (_: Exception) {
             ""
         }
@@ -45,7 +57,7 @@ object LunarCalendar {
             12 to 25 -> "圣诞节"
             else -> ""
         }
-        if (solarName.isNotBlank()) names.add(solarName)
+        if (solarName.isNotBlank()) names.add(if (I18n.isEnglish) I18n.tr(solarName) else solarName)
         try {
             val lunar = Solar.fromYmd(date.year, date.monthValue, date.dayOfMonth).lunar
             // 闰月不计入传统节日（如闰五月初五不算端午）。
@@ -60,25 +72,29 @@ object LunarCalendar {
                     12 to 8 -> "腊八节"
                     else -> ""
                 }
-                if (lunarName.isNotBlank()) names.add(lunarName)
+                if (lunarName.isNotBlank()) names.add(if (I18n.isEnglish) I18n.tr(lunarName) else lunarName)
             }
             val next = Solar.fromYmd(
                 date.plusDays(1).year, date.plusDays(1).monthValue, date.plusDays(1).dayOfMonth
             ).lunar
-            if (next.month == 1 && next.day == 1) names.add("除夕")
+            if (next.month == 1 && next.day == 1) names.add(if (I18n.isEnglish) "New Year's Eve" else "除夕")
         } catch (_: Exception) {
         }
-        return names.joinToString("、")
+        return names.joinToString(if (I18n.isEnglish) ", " else "、")
     }
 
     /** 首页日期行：公历日期 + 节日（或星期）+ 农历，当天交节气时追加节气；计算失败时自动省略。 */
     fun dateLine(date: LocalDate, weekday: String): String {
         val parts = ArrayList<String>(4)
         val fest = festival(date)
-        parts.add(
-            if (fest.isNotBlank()) "${date.monthValue}月${date.dayOfMonth}日 $fest"
-            else "${date.monthValue}月${date.dayOfMonth}日 $weekday"
-        )
+        if (I18n.isEnglish) {
+            parts.add("${monthShort(date.monthValue)} ${date.dayOfMonth} ${fest.ifBlank { I18n.formatWeekday(weekday) }}")
+        } else {
+            parts.add(
+                if (fest.isNotBlank()) "${date.monthValue}月${date.dayOfMonth}日 $fest"
+                else "${date.monthValue}月${date.dayOfMonth}日 $weekday"
+            )
+        }
         display(date).takeIf { it.isNotBlank() }?.let { parts.add(it) }
         solarTerm(date).takeIf { it.isNotBlank() }?.let { parts.add(it) }
         return parts.joinToString(" · ")
@@ -89,11 +105,23 @@ object LunarCalendar {
         val parts = ArrayList<String>(4)
         val fest = festival(date)
         parts.add(
-            if (fest.isNotBlank()) "${date.monthValue}/${date.dayOfMonth} $fest"
-            else "${date.monthValue}/${date.dayOfMonth} $weekday"
+            if (I18n.isEnglish) {
+                val head = if (fest.isNotBlank()) fest else I18n.formatWeekday(weekday)
+                "${date.monthValue}/${date.dayOfMonth} $head"
+            } else if (fest.isNotBlank()) {
+                "${date.monthValue}/${date.dayOfMonth} $fest"
+            } else {
+                "${date.monthValue}/${date.dayOfMonth} $weekday"
+            }
         )
         display(date).takeIf { it.isNotBlank() }?.let { parts.add(it) }
         solarTerm(date).takeIf { it.isNotBlank() }?.let { parts.add(it) }
         return parts.joinToString(" · ")
+    }
+
+    private fun monthShort(month: Int): String = when (month) {
+        1 -> "Jan"; 2 -> "Feb"; 3 -> "Mar"; 4 -> "Apr"; 5 -> "May"; 6 -> "Jun"
+        7 -> "Jul"; 8 -> "Aug"; 9 -> "Sep"; 10 -> "Oct"; 11 -> "Nov"; 12 -> "Dec"
+        else -> month.toString()
     }
 }

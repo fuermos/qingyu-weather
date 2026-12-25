@@ -30,7 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.qingyu.weather.i18n.AppText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -291,14 +291,14 @@ fun WidgetsScreen(
                         val ok = WidgetPinHelper.requestPin(context, spec.kind)
                         if (ok) {
                             hint = null
-                            Toast.makeText(
+                            com.qingyu.weather.i18n.localizedToast(
                                 context,
                                 "请在弹出的窗口里确认添加到桌面",
                                 Toast.LENGTH_SHORT
                             ).show()
                         } else {
                             hint = MANUAL_GUIDE
-                            Toast.makeText(
+                            com.qingyu.weather.i18n.localizedToast(
                                 context,
                                 "当前桌面不支持一键添加，已显示手动添加方法",
                                 Toast.LENGTH_SHORT

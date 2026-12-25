@@ -115,7 +115,7 @@ object WidgetUpdater {
         val kind = kindOf(context, widgetId) ?: return
         val rv = try {
             buildRemoteViews(context, widgetId, kind).also {
-                it.setTextViewText(
+                setWidgetText(it, 
                     R.id.w_refresh,
                     if (kind == WidgetKind.MINI || kind == WidgetKind.SMALL) "!" else "重试"
                 )
@@ -424,78 +424,78 @@ object WidgetUpdater {
     private fun bindPlaceholder(rv: RemoteViews, kind: WidgetKind) {
         when (kind) {
             WidgetKind.MINI -> {
-                rv.setTextViewText(R.id.w_emoji, "🌤️")
-                rv.setTextViewText(R.id.w_temp, "--°")
-                rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
-                rv.setTextViewText(R.id.w_desc, "点按打开应用")
+                setWidgetText(rv, R.id.w_emoji, "🌤️")
+                setWidgetText(rv, R.id.w_temp, "--°")
+                setWidgetText(rv, R.id.w_city, "晴屿天气 ›")
+                setWidgetText(rv, R.id.w_desc, "点按打开应用")
             }
             WidgetKind.COMPACT -> {
-                rv.setTextViewText(R.id.w_emoji, "🌤️")
-                rv.setTextViewText(R.id.w_temp, "--°")
-                rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
-                rv.setTextViewText(R.id.w_desc, "打开应用添加城市")
-                rv.setTextViewText(R.id.w_aqi, "")
-                rv.setTextViewText(R.id.w_time, "")
+                setWidgetText(rv, R.id.w_emoji, "🌤️")
+                setWidgetText(rv, R.id.w_temp, "--°")
+                setWidgetText(rv, R.id.w_city, "晴屿天气 ›")
+                setWidgetText(rv, R.id.w_desc, "打开应用添加城市")
+                setWidgetText(rv, R.id.w_aqi, "")
+                setWidgetText(rv, R.id.w_time, "")
             }
             WidgetKind.SMALL -> {
-                rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
-                rv.setTextViewText(R.id.w_date, todayDateLine())
-                rv.setTextViewText(R.id.w_emoji, "🌤️")
-                rv.setTextViewText(R.id.w_temp, "--°")
-                rv.setTextViewText(R.id.w_desc, "打开应用添加城市")
-                rv.setTextViewText(R.id.w_range, "")
-                rv.setTextViewText(R.id.w_day_1, "")
-                rv.setTextViewText(R.id.w_day_2, "")
+                setWidgetText(rv, R.id.w_city, "晴屿天气 ›")
+                setWidgetText(rv, R.id.w_date, todayDateLine())
+                setWidgetText(rv, R.id.w_emoji, "🌤️")
+                setWidgetText(rv, R.id.w_temp, "--°")
+                setWidgetText(rv, R.id.w_desc, "打开应用添加城市")
+                setWidgetText(rv, R.id.w_range, "")
+                setWidgetText(rv, R.id.w_day_1, "")
+                setWidgetText(rv, R.id.w_day_2, "")
             }
             WidgetKind.LARGE -> {
-                rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
-                rv.setTextViewText(R.id.w_date, todayDateLine())
-                rv.setTextViewText(R.id.w_time, "")
-                rv.setTextViewText(R.id.w_emoji, "🌤️")
-                rv.setTextViewText(R.id.w_temp, "--°")
-                rv.setTextViewText(R.id.w_desc, "打开应用添加城市后显示天气")
-                rv.setTextViewText(R.id.w_range, "")
-                rv.setTextViewText(R.id.w_aqi, "")
-                hourIds.forEach { rv.setTextViewText(it, "--") }
-                rv.setTextViewText(R.id.w_day_1, "")
-                rv.setTextViewText(R.id.w_day_2, "")
-                rv.setTextViewText(R.id.w_day_3, "")
+                setWidgetText(rv, R.id.w_city, "晴屿天气 ›")
+                setWidgetText(rv, R.id.w_date, todayDateLine())
+                setWidgetText(rv, R.id.w_time, "")
+                setWidgetText(rv, R.id.w_emoji, "🌤️")
+                setWidgetText(rv, R.id.w_temp, "--°")
+                setWidgetText(rv, R.id.w_desc, "打开应用添加城市后显示天气")
+                setWidgetText(rv, R.id.w_range, "")
+                setWidgetText(rv, R.id.w_aqi, "")
+                hourIds.forEach { setWidgetText(rv, it, "--") }
+                setWidgetText(rv, R.id.w_day_1, "")
+                setWidgetText(rv, R.id.w_day_2, "")
+                setWidgetText(rv, R.id.w_day_3, "")
             }
             WidgetKind.FORECAST -> {
-                rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
-                rv.setTextViewText(R.id.w_date, todayDateLine())
-                rv.setTextViewText(R.id.w_time, "")
-                rv.setTextViewText(R.id.w_device, "📱 内存 --% · 存储可用 --G")
-                rv.setTextViewText(R.id.w_emoji, "🌤️")
-                rv.setTextViewText(R.id.w_temp, "--°")
-                rv.setTextViewText(R.id.w_desc, "打开应用添加城市后显示天气")
-                rv.setTextViewText(R.id.w_range, "")
-                rv.setTextViewText(R.id.w_aqi, "")
-                hourIds.forEach { rv.setTextViewText(it, "--") }
-                rv.setTextViewText(R.id.w_day_1, "")
-                rv.setTextViewText(R.id.w_day_2, "")
-                rv.setTextViewText(R.id.w_day_3, "")
-                rv.setTextViewText(R.id.w_day_4, "")
-                rv.setTextViewText(R.id.w_day_5, "")
+                setWidgetText(rv, R.id.w_city, "晴屿天气 ›")
+                setWidgetText(rv, R.id.w_date, todayDateLine())
+                setWidgetText(rv, R.id.w_time, "")
+                setWidgetText(rv, R.id.w_device, "📱 内存 --% · 存储可用 --G")
+                setWidgetText(rv, R.id.w_emoji, "🌤️")
+                setWidgetText(rv, R.id.w_temp, "--°")
+                setWidgetText(rv, R.id.w_desc, "打开应用添加城市后显示天气")
+                setWidgetText(rv, R.id.w_range, "")
+                setWidgetText(rv, R.id.w_aqi, "")
+                hourIds.forEach { setWidgetText(rv, it, "--") }
+                setWidgetText(rv, R.id.w_day_1, "")
+                setWidgetText(rv, R.id.w_day_2, "")
+                setWidgetText(rv, R.id.w_day_3, "")
+                setWidgetText(rv, R.id.w_day_4, "")
+                setWidgetText(rv, R.id.w_day_5, "")
             }
             WidgetKind.FULL -> {
-                rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
-                rv.setTextViewText(R.id.w_date, todayDateLine())
-                rv.setTextViewText(R.id.w_time, "")
-                rv.setTextViewText(R.id.w_device, "📱 内存 --% · 存储可用 --G")
-                rv.setTextViewText(R.id.w_emoji, "🌤️")
-                rv.setTextViewText(R.id.w_temp, "--°")
-                rv.setTextViewText(R.id.w_desc, "打开应用添加城市后显示天气")
-                rv.setTextViewText(R.id.w_range, "")
-                rv.setTextViewText(R.id.w_aqi, "")
-                hourIds.forEach { rv.setTextViewText(it, "--") }
-                rv.setTextViewText(R.id.w_rain, "点击打开晴屿天气")
-                rv.setTextViewText(R.id.w_day_1, "")
-                rv.setTextViewText(R.id.w_day_2, "")
-                rv.setTextViewText(R.id.w_day_3, "")
-                rv.setTextViewText(R.id.w_day_4, "")
-                rv.setTextViewText(R.id.w_day_5, "")
-                rv.setTextViewText(R.id.w_day_6, "")
+                setWidgetText(rv, R.id.w_city, "晴屿天气 ›")
+                setWidgetText(rv, R.id.w_date, todayDateLine())
+                setWidgetText(rv, R.id.w_time, "")
+                setWidgetText(rv, R.id.w_device, "📱 内存 --% · 存储可用 --G")
+                setWidgetText(rv, R.id.w_emoji, "🌤️")
+                setWidgetText(rv, R.id.w_temp, "--°")
+                setWidgetText(rv, R.id.w_desc, "打开应用添加城市后显示天气")
+                setWidgetText(rv, R.id.w_range, "")
+                setWidgetText(rv, R.id.w_aqi, "")
+                hourIds.forEach { setWidgetText(rv, it, "--") }
+                setWidgetText(rv, R.id.w_rain, "点击打开晴屿天气")
+                setWidgetText(rv, R.id.w_day_1, "")
+                setWidgetText(rv, R.id.w_day_2, "")
+                setWidgetText(rv, R.id.w_day_3, "")
+                setWidgetText(rv, R.id.w_day_4, "")
+                setWidgetText(rv, R.id.w_day_5, "")
+                setWidgetText(rv, R.id.w_day_6, "")
             }
         }
     }
@@ -552,79 +552,79 @@ object WidgetUpdater {
 
         when (kind) {
             WidgetKind.MINI -> {
-                rv.setTextViewText(R.id.w_emoji, emoji)
-                rv.setTextViewText(R.id.w_temp, temp)
-                rv.setTextViewText(R.id.w_city, cityTitle)
-                rv.setTextViewText(R.id.w_desc, current.text)
+                setWidgetText(rv, R.id.w_emoji, emoji)
+                setWidgetText(rv, R.id.w_temp, temp)
+                setWidgetText(rv, R.id.w_city, cityTitle)
+                setWidgetText(rv, R.id.w_desc, current.text)
             }
             WidgetKind.COMPACT -> {
-                rv.setTextViewText(R.id.w_emoji, emoji)
-                rv.setTextViewText(R.id.w_temp, temp)
-                rv.setTextViewText(R.id.w_city, cityTitle)
-                rv.setTextViewText(R.id.w_desc, compactDesc(data))
-                rv.setTextViewText(R.id.w_aqi, aqiShort)
-                rv.setTextViewText(R.id.w_time, compactTimeText)
+                setWidgetText(rv, R.id.w_emoji, emoji)
+                setWidgetText(rv, R.id.w_temp, temp)
+                setWidgetText(rv, R.id.w_city, cityTitle)
+                setWidgetText(rv, R.id.w_desc, compactDesc(data))
+                setWidgetText(rv, R.id.w_aqi, aqiShort)
+                setWidgetText(rv, R.id.w_time, compactTimeText)
             }
             WidgetKind.SMALL -> {
-                rv.setTextViewText(R.id.w_city, cityTitle)
-                rv.setTextViewText(R.id.w_date, widgetDateLine(data))
-                rv.setTextViewText(R.id.w_emoji, emoji)
-                rv.setTextViewText(R.id.w_temp, temp)
-                rv.setTextViewText(R.id.w_desc, current.text)
-                rv.setTextViewText(R.id.w_range, smallMeta)
-                rv.setTextViewText(R.id.w_day_1, compactDayLine(data.daily.getOrNull(1)))
-                rv.setTextViewText(R.id.w_day_2, compactDayLine(data.daily.getOrNull(2)))
+                setWidgetText(rv, R.id.w_city, cityTitle)
+                setWidgetText(rv, R.id.w_date, widgetDateLine(data))
+                setWidgetText(rv, R.id.w_emoji, emoji)
+                setWidgetText(rv, R.id.w_temp, temp)
+                setWidgetText(rv, R.id.w_desc, current.text)
+                setWidgetText(rv, R.id.w_range, smallMeta)
+                setWidgetText(rv, R.id.w_day_1, compactDayLine(data.daily.getOrNull(1)))
+                setWidgetText(rv, R.id.w_day_2, compactDayLine(data.daily.getOrNull(2)))
             }
             WidgetKind.LARGE -> {
-                rv.setTextViewText(R.id.w_city, cityTitle)
-                rv.setTextViewText(R.id.w_date, widgetDateLine(data))
-                rv.setTextViewText(R.id.w_time, timeText)
-                rv.setTextViewText(R.id.w_emoji, emoji)
-                rv.setTextViewText(R.id.w_temp, temp)
-                rv.setTextViewText(R.id.w_desc, desc)
-                rv.setTextViewText(R.id.w_range, rangeLong)
-                rv.setTextViewText(R.id.w_aqi, aqiText)
+                setWidgetText(rv, R.id.w_city, cityTitle)
+                setWidgetText(rv, R.id.w_date, widgetDateLine(data))
+                setWidgetText(rv, R.id.w_time, timeText)
+                setWidgetText(rv, R.id.w_emoji, emoji)
+                setWidgetText(rv, R.id.w_temp, temp)
+                setWidgetText(rv, R.id.w_desc, desc)
+                setWidgetText(rv, R.id.w_range, rangeLong)
+                setWidgetText(rv, R.id.w_aqi, aqiText)
                 bindHours(rv, data)
-                rv.setTextViewText(R.id.w_day_1, compactDayLine(data.daily.getOrNull(0)))
-                rv.setTextViewText(R.id.w_day_2, compactDayLine(data.daily.getOrNull(1)))
-                rv.setTextViewText(R.id.w_day_3, compactDayLine(data.daily.getOrNull(2)))
+                setWidgetText(rv, R.id.w_day_1, compactDayLine(data.daily.getOrNull(0)))
+                setWidgetText(rv, R.id.w_day_2, compactDayLine(data.daily.getOrNull(1)))
+                setWidgetText(rv, R.id.w_day_3, compactDayLine(data.daily.getOrNull(2)))
             }
             WidgetKind.FORECAST -> {
-                rv.setTextViewText(R.id.w_city, cityTitle)
-                rv.setTextViewText(R.id.w_date, widgetDateLine(data))
-                rv.setTextViewText(R.id.w_time, timeText)
-                rv.setTextViewText(R.id.w_device, deviceLine)
-                rv.setTextViewText(R.id.w_emoji, emoji)
-                rv.setTextViewText(R.id.w_temp, temp)
-                rv.setTextViewText(R.id.w_desc, desc)
-                rv.setTextViewText(R.id.w_range, rangeLong)
-                rv.setTextViewText(R.id.w_aqi, aqiText)
+                setWidgetText(rv, R.id.w_city, cityTitle)
+                setWidgetText(rv, R.id.w_date, widgetDateLine(data))
+                setWidgetText(rv, R.id.w_time, timeText)
+                setWidgetText(rv, R.id.w_device, deviceLine)
+                setWidgetText(rv, R.id.w_emoji, emoji)
+                setWidgetText(rv, R.id.w_temp, temp)
+                setWidgetText(rv, R.id.w_desc, desc)
+                setWidgetText(rv, R.id.w_range, rangeLong)
+                setWidgetText(rv, R.id.w_aqi, aqiText)
                 bindHours(rv, data)
                 val dayViews = intArrayOf(
                     R.id.w_day_1, R.id.w_day_2, R.id.w_day_3, R.id.w_day_4, R.id.w_day_5
                 )
                 for (i in dayViews.indices) {
-                    rv.setTextViewText(dayViews[i], dayLine(data.daily.getOrNull(i)))
+                    setWidgetText(rv, dayViews[i], dayLine(data.daily.getOrNull(i)))
                 }
             }
             WidgetKind.FULL -> {
-                rv.setTextViewText(R.id.w_city, cityTitle)
-                rv.setTextViewText(R.id.w_date, widgetDateLine(data))
-                rv.setTextViewText(R.id.w_time, timeText)
-                rv.setTextViewText(R.id.w_device, deviceLine)
-                rv.setTextViewText(R.id.w_emoji, emoji)
-                rv.setTextViewText(R.id.w_temp, temp)
-                rv.setTextViewText(R.id.w_desc, desc)
-                rv.setTextViewText(R.id.w_range, rangeLong)
-                rv.setTextViewText(R.id.w_aqi, aqiText)
+                setWidgetText(rv, R.id.w_city, cityTitle)
+                setWidgetText(rv, R.id.w_date, widgetDateLine(data))
+                setWidgetText(rv, R.id.w_time, timeText)
+                setWidgetText(rv, R.id.w_device, deviceLine)
+                setWidgetText(rv, R.id.w_emoji, emoji)
+                setWidgetText(rv, R.id.w_temp, temp)
+                setWidgetText(rv, R.id.w_desc, desc)
+                setWidgetText(rv, R.id.w_range, rangeLong)
+                setWidgetText(rv, R.id.w_aqi, aqiText)
                 bindHours(rv, data)
-                rv.setTextViewText(R.id.w_rain, "☔ $rainText")
+                setWidgetText(rv, R.id.w_rain, "☔ $rainText")
                 val dayViews = intArrayOf(
                     R.id.w_day_1, R.id.w_day_2, R.id.w_day_3,
                     R.id.w_day_4, R.id.w_day_5, R.id.w_day_6
                 )
                 for (i in dayViews.indices) {
-                    rv.setTextViewText(dayViews[i], dayLine(data.daily.getOrNull(i)))
+                    setWidgetText(rv, dayViews[i], dayLine(data.daily.getOrNull(i)))
                 }
             }
         }
@@ -634,10 +634,15 @@ object WidgetUpdater {
     private fun bindHours(rv: RemoteViews, data: WeatherData) {
         val cells = data.hourly.take(4).map { item ->
             val icon = WeatherCodes.emoji(item.code, isNightAt(item.hourLabel))
-            "${item.hourLabel} $icon\n${tempText(item.temp?.toDouble())}"
+            val hour = if (com.qingyu.weather.i18n.I18n.isEnglish) {
+                item.hourLabel.removeSuffix("时").let { h -> "$h:00" }
+            } else {
+                item.hourLabel
+            }
+            "$hour $icon\n${tempText(item.temp?.toDouble())}"
         }
         for (i in hourIds.indices) {
-            rv.setTextViewText(hourIds[i], cells.getOrElse(i) { "--" })
+            setWidgetText(rv, hourIds[i], cells.getOrElse(i) { "--" })
         }
     }
 
@@ -655,14 +660,17 @@ object WidgetUpdater {
         if (d == null) return "--"
         val icon = WeatherCodes.emoji(d.codeDay)
         val range = if (d.low != null && d.high != null) "${d.low}°/${d.high}°" else "--"
-        return "${d.weekdayLabel} $icon $range"
+        val wd = com.qingyu.weather.i18n.I18n.formatWeekday(d.weekdayLabel)
+        return "$wd $icon $range"
     }
 
     private fun dayLine(d: DailyItem?): String {
         if (d == null) return ""
         val icon = WeatherCodes.emoji(d.codeDay)
         val range = if (d.high != null && d.low != null) "${d.low}° / ${d.high}°" else "--"
-        return "${d.weekdayLabel}  $icon ${d.textDay}  $range"
+        val wd = com.qingyu.weather.i18n.I18n.formatWeekday(d.weekdayLabel)
+        val desc = com.qingyu.weather.i18n.I18n.tr(d.textDay)
+        return "$wd  $icon $desc  $range"
     }
 
     private fun applyStyle(
@@ -798,5 +806,10 @@ object WidgetUpdater {
     private fun isNightAt(hourLabel: String): Boolean {
         val h = hourLabel.removeSuffix("时").toIntOrNull() ?: return false
         return h >= 19 || h < 6
+    }
+
+    /** 所有组件文本写入统一走语言翻译，默认中文时等价于原文。 */
+    private fun setWidgetText(rv: RemoteViews, id: Int, text: CharSequence?) {
+        rv.setTextViewText(id, com.qingyu.weather.i18n.I18n.tr(text?.toString() ?: ""))
     }
 }

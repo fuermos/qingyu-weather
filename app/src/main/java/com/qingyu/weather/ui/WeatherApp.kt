@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.qingyu.weather.i18n.LocalAppLanguage
 import com.qingyu.weather.notify.NotificationHelper
 import com.qingyu.weather.ui.theme.SkinBackdrop
 import kotlinx.coroutines.flow.collect
@@ -76,9 +78,10 @@ fun WeatherApp(vm: WeatherViewModel) {
         controller.isAppearanceLightNavigationBars = !darkTheme
     }
 
-    SkinBackdrop {
-        when {
-            onboarding -> CitiesScreen(
+    CompositionLocalProvider(LocalAppLanguage provides state.language) {
+        SkinBackdrop {
+            when {
+                onboarding -> CitiesScreen(
                 state = state,
                 vm = vm,
                 onboarding = true,
@@ -118,6 +121,7 @@ fun WeatherApp(vm: WeatherViewModel) {
                 widgetOpacityId = state.widgetOpacity,
                 onWidgetOpacityChange = vm::setWidgetOpacity
             )
+            }
         }
     }
 }

@@ -17,6 +17,7 @@ class QingyuApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val repo = WeatherRepository(this)
+        com.qingyu.weather.i18n.I18n.setLanguage(repo.getLanguage())
         NotificationHelper.ensureChannels(this)
         WeatherRefreshScheduler.schedule(this, repo.getRefreshMinutes())
         WeatherAlarmScheduler.sync(this)

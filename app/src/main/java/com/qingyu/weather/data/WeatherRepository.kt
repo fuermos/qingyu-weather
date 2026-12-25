@@ -301,6 +301,16 @@ class WeatherRepository(context: Context) {
 
     private fun legacyNotifyEnabled(): Boolean = settings.getBoolean(KEY_NOTIFY_ENABLED, true)
 
+    /** 应用语言 id：zh（默认）/ en。 */
+    fun getLanguage(): String {
+        val saved = settings.getString(KEY_LANGUAGE, null)
+        return com.qingyu.weather.i18n.AppLanguage.normalize(saved)
+    }
+
+    fun setLanguage(id: String) {
+        settings.edit().putString(KEY_LANGUAGE, com.qingyu.weather.i18n.AppLanguage.normalize(id)).apply()
+    }
+
     /** 应用内字体大小档位 id，见 AppFontSize。 */
     fun getAppFontSize(): String = settings.getString(KEY_APP_FONT_SIZE, FONT_SIZE_STANDARD) ?: FONT_SIZE_STANDARD
 
@@ -409,6 +419,7 @@ class WeatherRepository(context: Context) {
         private const val KEY_EQ_ENABLED = "earthquake_enabled"
         private const val KEY_EQ_MIN_MAG = "earthquake_min_mag"
         private const val KEY_EQ_MAX_DIST = "earthquake_max_distance_km"
+        private const val KEY_LANGUAGE = "app_language"
         private const val KEY_APP_FONT_SIZE = "app_font_size"
         private const val KEY_WIDGET_FONT_SIZE = "widget_font_size"
         private const val KEY_WIDGET_OPACITY = "widget_opacity"

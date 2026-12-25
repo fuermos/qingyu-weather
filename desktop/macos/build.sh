@@ -24,6 +24,7 @@ fi
 SWIFTC="$(command -v swiftc || xcrun --find swiftc)"
 
 mkdir -p "$MACOS_DIR" "$FONTS_DIR"
+cp "$ROOT/app/src/main/resources/i18n/en.json" "$RES_DIR/i18n-en.json"
 
 # swiftc 在多文件且含顶层启动代码时要求 main.swift；这里把独立扩展包
 # DesktopExtension.swift 与主体源码合并为一个翻译单元编译，保持主体结构不变，
@@ -31,7 +32,7 @@ mkdir -p "$MACOS_DIR" "$FONTS_DIR"
 BUILD_TMP="$(mktemp -d)"
 trap 'rm -rf "$BUILD_TMP"' EXIT
 COMBINED="$BUILD_TMP/QingyuWeatherDesktop.swift"
-cat "$HERE/DesktopExtension.swift" "$HERE/QingyuWeatherWidget.swift" > "$COMBINED"
+cat "$HERE/DesktopExtension.swift" "$HERE/Localization.swift" "$HERE/QingyuWeatherWidget.swift" > "$COMBINED"
 
 echo "正在编译 Swift 源码（主体 + 扩展包）..."
 "$SWIFTC" -O \

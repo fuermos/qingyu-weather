@@ -22,12 +22,13 @@
 - **天气闹钟（v1.11.1）**：右键/托盘菜单「天气闹钟」可开关、设置时间（24 小时制，如 `06:20`）、选择重复（每天 / 工作日 / 周末）和「试听天气播报」。**提前 1 分钟刷新当前城市数据**，到点立即用最新缓存弹托盘气泡并用系统中文 TTS 播报「问候 + 城市 + 今日天气 + 今日低高温 + 当前温度 + 降水带伞提醒」，不在播报前等待网络（刷新未完成时直接用现有缓存准时播报）；TTS 不可用时提示音鸣响约 6 秒兜底。试听仍可主动刷新（最多等 12 秒）。需保持程序运行（可隐藏到托盘），退出或关机期间不会响铃；设置、提前刷新与触发均写入 `config.json` / `runtime.log`
 - **运行日志**：自动写入 `%APPDATA%\QingyuWeatherDesktop\runtime.log`，记录启动环境、配置、天气刷新、空气质量、系统/IP 定位、城市搜索、更新升级、设置变更、异常堆栈和退出原因；托盘/右键菜单「查看运行日志（runtime.log）」可直接用记事本打开。单文件达到 2 MB 自动另存为 `runtime-YYYYMMDD-HHmmss.log`，不删除历史日志；`crash.log` 与 `last_error.log` 继续保留。
 - **扩展面板（v1.12.0）**：独立扩展模块 `DesktopExtension.cs` 随 `build.ps1` 一起编译进 exe，折叠时保持原有紧凑界面不变。点击右上角 `▾/▴`（或菜单「展开/收起扩展面板」）后窗口向下增高 148px，展示散步建议、日出日落/日照时长，以及 CPU 负载、内存、磁盘可用量与运行时长；仅在展开时每 5 秒后台采样一次，收起后停止采样并释放计时器；展开状态保存到 `config.json` 的 `extensionExpanded`，重启后恢复
+- **多语言（v1.13.0）**：默认简体中文，首批支持简体中文 / English。右键/托盘菜单「语言 / Language」切换并保存到 `config.json` 的 `language`（缺省或非法值回落 `zh`）；界面、菜单、扩展面板、天气闹钟、通知与 TTS 均随语言切换，英文模式使用紧凑逐日标签（Today / Tmrw / Day 2）与简短 AQI 类别避免截断
 - 自动刷新（默认 30 分钟）；断网保留上次缓存并提示；手动刷新失败保留旧数据
 - 主题切换时状态行短暂显示「主题已切换：xxx」
 
 ## 直接下载与自动升级
 
-- 下载：统一 Release `v1.12.0`（与 Android 同一版本）中的 `qingyu-weather-desktop-win-x64-v1.12.0.exe`，双击即可运行，无需安装。旧版 v1.0.0 需手动替换一次，之后可自动升级。
+- 下载：统一 Release `v1.13.0`（与 Android 同一版本）中的 `qingyu-weather-desktop-win-x64-v1.13.0.exe`，双击即可运行，无需安装。旧版 v1.0.0 需手动替换一次，之后可自动升级。
 - 手动检查：右键托盘图标 →「检查更新（当前 vX.Y.Z）」，发现新版本后确认即自动下载、退出、替换当前 exe 并重启（替换由后台 PowerShell 脚本完成，失败会写入 `%APPDATA%\QingyuWeatherDesktop\update_error.log` 并保留旧版）。
 - 自动检查：每天首次启动 6 秒后静默检查一次，有新版本时弹出托盘气泡提示，不打断使用；当天不重复检查（`lastUpdateCheck` 记录在 config.json）。
 - 更新源为 GitHub Releases API 中的统一 `v*` 标签（同时兼容旧 `desktop-v*`），取带 `win` 的 `.exe` 资产；配置与缓存目录不受升级影响。
@@ -47,7 +48,7 @@ powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1
 - `desktop\windows\dist\QingyuWeatherDesktop.exe`（本地直接运行）
 - `desktop\windows\dist\qingyu-weather-desktop-win-x64-v<VERSION>.exe`（上传到统一 Release 的资产名）
 
-版本号自动读取仓库根目录 `VERSION`（如 `1.12.0`），由 `build.ps1` 生成 `AssemblyVersion.g.cs` 注入程序集，托盘菜单与升级检查显示的版本一致。
+版本号自动读取仓库根目录 `VERSION`（如 `1.13.0`），由 `build.ps1` 生成 `AssemblyVersion.g.cs` 注入程序集，托盘菜单与升级检查显示的版本一致。
 
 脚本使用系统自带的 .NET Framework 4.x `csc.exe`，直接把仓库 `app\src\main\res\font` 下的 OFL 字体和 `app\src\main\assets\licenses` 下许可文本内嵌到 exe；无需安装 Visual Studio 或 .NET SDK。
 

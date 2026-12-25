@@ -60,7 +60,7 @@ object EdgeTtsClient {
     /** 纯 JVM 可调用的合成入口，便于单元测试与本地验证。 */
     fun synthesizeBytes(text: String, voice: String): ByteArray {
         val cleanText = sanitize(text)
-        val cleanVoice = voice.takeIf { v -> EdgeTtsOptions.voices.any { it.id == v } }
+        val cleanVoice = voice.takeIf { v -> EdgeTtsOptions.isKnownVoice(v) }
             ?: EdgeTtsOptions.DEFAULT_VOICE
         val gec = EdgeGec.generateToken(EdgeTtsClock.getAdjustedTicks())
         val connectionId = UUID.randomUUID().toString().replace("-", "")
@@ -100,7 +100,8 @@ object EdgeTtsClient {
             {"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"$OUTPUT_FORMAT"}}}}
         """.trimIndent().replace("\n", "")
 
-        val ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='zh-CN'>" +
+        val ssmlLang = if (cleanVoice.startsWith("en-")) "en-US" else "zh-CN"
+        val ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='$ssmlLang'>" +
             "<voice name='$cleanVoice'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>" +
             escapeXml(cleanText) + "</prosody></voice></speak>"
 

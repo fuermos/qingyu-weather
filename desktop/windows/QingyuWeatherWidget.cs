@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -59,6 +59,8 @@ namespace QingyuWeatherDesktop
         public string weatherAlarmLastFired = "";
         // 桌面扩展包：展开面板状态；默认折叠，保持原有紧凑组件体验。
         public bool extensionExpanded = false;
+        // 界面语言：zh（默认简体中文）或 en（English）。
+        public string language = "zh";
     }
 
     public class UpdateInfo
@@ -200,12 +202,22 @@ namespace QingyuWeatherDesktop
         public static string FormatDateLine(DateTime date)
         {
             string fest = Festival(date);
+            string term = SolarTerm(date);
+            if (Loc.IsEnglish)
+            {
+                string[] months = new string[] { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+                string head = fest.Length > 0 ? Loc.T(fest) : Loc.T(WeatherSnapshot.WeekdayCn(date.DayOfWeek));
+                StringBuilder en = new StringBuilder(months[date.Month - 1]).Append(" ").Append(date.Day).Append(" ").Append(head);
+                string lunarEn = LunarText(date);
+                if (lunarEn.Length > 0) en.Append(" · ").Append(lunarEn);
+                if (term.Length > 0) en.Append(" · ").Append(Loc.Term(term));
+                return en.ToString();
+            }
             string baseText = fest.Length > 0
                 ? string.Format(CultureInfo.InvariantCulture, "{0}月{1}日 {2}", date.Month, date.Day, fest)
                 : string.Format(CultureInfo.InvariantCulture, "{0}月{1}日 {2}",
                     date.Month, date.Day, WeatherSnapshot.WeekdayCn(date.DayOfWeek));
             string lunar = LunarText(date);
-            string term = SolarTerm(date);
             StringBuilder sb = new StringBuilder(baseText);
             if (lunar.Length > 0) sb.Append(" · ").Append(lunar);
             if (term.Length > 0) sb.Append(" · ").Append(term);
@@ -323,6 +335,7 @@ namespace QingyuWeatherDesktop
         private static string FormatLunar(int month, int day, bool leap)
         {
             if (month < 1 || month > 12 || day < 1 || day > 30) return "";
+            if (Loc.IsEnglish) return "Lunar " + (leap ? "leap " : "") + month + "/" + day;
             return "农历" + (leap ? "闰" : "") + LunarMonthNames[month - 1] + "月" + LunarDayNames[day];
         }
 
@@ -1064,6 +1077,7 @@ namespace QingyuWeatherDesktop
             catch { dpiScale = 1f; }
 
             LoadConfig();
+            Text = Loc.T("晴屿天气桌面组件");
             LoadEmbeddedFonts();
             RuntimeLog.Info("配置", "已加载配置：当前城市=" + CurrentCity.name +
                 "，城市数=" + config.cities.Count +
@@ -1198,6 +1212,8 @@ namespace QingyuWeatherDesktop
             config.weatherAlarmTime = NormalizeAlarmTime(config.weatherAlarmTime);
             config.weatherAlarmRepeat = NormalizeAlarmRepeat(config.weatherAlarmRepeat);
             if (config.weatherAlarmLastFired == null) config.weatherAlarmLastFired = "";
+            config.language = Loc.Normalize(config.language);
+            Loc.SetLanguage(config.language);
         }
 
         private static string NormalizeDataSource(string value)
@@ -1451,7 +1467,7 @@ namespace QingyuWeatherDesktop
                 trayIconObj = Icon.FromHandle(hIcon);
                 tray = new NotifyIcon();
                 tray.Icon = trayIconObj;
-                tray.Text = "晴屿天气桌面组件";
+                tray.Text = Loc.T("晴屿天气桌面组件");
                 tray.Visible = true;
                 if (menu != null) tray.ContextMenuStrip = menu;
                 tray.DoubleClick += delegate { ShowWidget(); };
@@ -1631,19 +1647,23 @@ namespace QingyuWeatherDesktop
             menu.Items.Add("查看运行日志（runtime.log）", null, delegate { OpenRuntimeLog(); });
             menu.Items.Add("开源许可与数据来源", null, delegate
             {
-                MessageBox.Show(
-                    "晴屿天气桌面组件（MIT License）\n\n" +
-                    "天气数据：Open-Meteo（CC BY 4.0，非商业使用免费），或在右键菜单「天气数据源」切换为小米天气（非官方接口，仅供个人学习自用，请勿商用；数据仅供参考）\n" +
-                    "空气质量：Open-Meteo Air Quality（US AQI 参考值）；小米天气源使用接口返回的国内 AQI\n" +
-                    "IP 定位兜底：太平洋电脑网 IP 库 / vore.top / ipwho.is（仅系统定位不可用时使用，城市级精度）\n" +
-                    "城市搜索与逆地理编码：Photon / OpenStreetMap（© OpenStreetMap contributors，ODbL）\n" +
-                    "内置字体：思源黑体 Noto Sans SC、霞鹜文楷 LXGW WenKai（均为 SIL OFL 1.1）\n\n" +
-                    "数据与预报仅供参考，请以当地气象台发布为准。\n" +
-                    "许可全文随程序内嵌，也可在仓库 app/src/main/assets/licenses 查看。",
+                Loc.Show(
+                    Loc.LicenseText(),
                     "关于晴屿天气桌面组件",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
             });
+            ToolStripMenuItem languageMenu = new ToolStripMenuItem("语言 / Language");
+            ToolStripMenuItem zhItem = new ToolStripMenuItem("简体中文");
+            zhItem.Checked = Loc.Language == "zh";
+            zhItem.Click += delegate { ApplyLanguage("zh"); };
+            languageMenu.DropDownItems.Add(zhItem);
+            ToolStripMenuItem enItem = new ToolStripMenuItem("English");
+            enItem.Checked = Loc.Language == "en";
+            enItem.Click += delegate { ApplyLanguage("en"); };
+            languageMenu.DropDownItems.Add(enItem);
+            menu.Items.Add(languageMenu);
+
             menu.Items.Add("退出", null, delegate
             {
                 exitReason = "托盘菜单退出";
@@ -1652,6 +1672,21 @@ namespace QingyuWeatherDesktop
                 if (tray != null) tray.Visible = false;
                 Application.Exit();
             });
+            Loc.ApplyMenu(menu.Items);
+        }
+
+        private void ApplyLanguage(string id)
+        {
+            string next = Loc.Normalize(id);
+            if (config.language == next) return;
+            config.language = next;
+            Loc.SetLanguage(next);
+            SaveConfig();
+            RuntimeLog.Info("设置", "切换界面语言：" + next);
+            Text = Loc.T("晴屿天气桌面组件");
+            if (tray != null) tray.Text = Text;
+            RebuildMenuItems();
+            UpdateLayered();
         }
 
         private void OpenRuntimeLog()
@@ -1677,7 +1712,7 @@ namespace QingyuWeatherDesktop
                 catch (Exception ex2)
                 {
                     RuntimeLog.Error("日志", "打开日志目录失败", ex2);
-                    MessageBox.Show("打开运行日志失败：" + ex.Message + "\n日志路径：" + RuntimeLog.FilePath,
+                    Loc.Show("打开运行日志失败：" + ex.Message + "\n日志路径：" + RuntimeLog.FilePath,
                         "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
@@ -1843,13 +1878,13 @@ namespace QingyuWeatherDesktop
 
         private void SetWeatherAlarmTimeDialog()
         {
-            string input = Interaction.InputBox("请输入闹钟时间（24 小时制，例如 06:20）：", "天气闹钟时间", config.weatherAlarmTime, -1, -1);
+            string input = Interaction.InputBox(Loc.T("请输入闹钟时间（24 小时制，例如 06:20）："), Loc.T("天气闹钟时间"), config.weatherAlarmTime, -1, -1);
             if (input == null) return;
             int hour;
             int minute;
             if (!TryParseAlarmTime(input, out hour, out minute))
             {
-                MessageBox.Show("时间格式不正确，请输入 00:00 到 23:59 之间的 24 小时制时间，例如 06:20。",
+                Loc.Show("时间格式不正确，请输入 00:00 到 23:59 之间的 24 小时制时间，例如 06:20。",
                     "天气闹钟", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -1960,7 +1995,7 @@ namespace QingyuWeatherDesktop
                 WeatherSnapshot snap = snapshot;
                 string cityName = (snap != null && !string.IsNullOrEmpty(snap.cityName)) ? snap.cityName : fallbackCity;
                 string text = BuildWeatherAlarmText(snap, cityName, DateTime.Now);
-                if (preview) text = "你好，这是晴屿天气的语音播报试听。" + text;
+                if (preview) text = Loc.T("你好，这是晴屿天气的语音播报试听。") + text;
                 if (serial != alarmRunSerial) return;
                 SafeInvoke(delegate
                 {
@@ -1969,7 +2004,7 @@ namespace QingyuWeatherDesktop
                     try
                     {
                         if (tray != null)
-                            tray.ShowBalloonTip(10000, "晴屿天气 · 天气闹钟", balloon, ToolTipIcon.Info);
+                            tray.ShowBalloonTip(10000, Loc.T("晴屿天气 · 天气闹钟"), balloon, ToolTipIcon.Info);
                     }
                     catch { }
                     RuntimeLog.Info("闹钟", "播报文本：" + text);
@@ -1990,6 +2025,7 @@ namespace QingyuWeatherDesktop
 
         private static string BuildWeatherAlarmText(WeatherSnapshot snap, string cityName, DateTime now)
         {
+            if (Loc.IsEnglish) return BuildWeatherAlarmTextEnglish(snap, cityName, now);
             StringBuilder sb = new StringBuilder();
             sb.Append(AlarmGreeting(now.Hour)).Append("，");
             if (snap == null)
@@ -2023,7 +2059,44 @@ namespace QingyuWeatherDesktop
             return sb.ToString();
         }
 
-        private static string FindChineseVoice(System.Speech.Synthesis.SpeechSynthesizer synth)
+        private static string BuildWeatherAlarmTextEnglish(WeatherSnapshot snap, string cityName, DateTime now)
+        {
+            int hour = now.Hour;
+            string greeting = hour >= 5 && hour <= 11 ? "Good morning" : (hour >= 12 && hour <= 17 ? "Good afternoon" : (hour >= 18 && hour <= 22 ? "Good evening" : "Late night"));
+            StringBuilder sb = new StringBuilder();
+            sb.Append(greeting).Append(". ");
+            if (snap == null)
+            {
+                sb.Append("No fresh weather data yet. Please open Qingyu Weather to check.");
+                return sb.ToString();
+            }
+            sb.Append(cityName).Append(" today: ").Append(Loc.T(WmoWeather.Text(snap.code)));
+            DayPoint today = (snap.daily != null && snap.daily.Count > 0) ? snap.daily[0] : null;
+            int current = (int)Math.Round(snap.currentTemp);
+            if (today != null)
+            {
+                sb.Append(", low ").Append(today.low).Append(" to high ").Append(today.high).Append(" degrees");
+                sb.Append(", now ").Append(current).Append(" degrees");
+                int maxProb = today.precipProb;
+                if (snap.hourly != null)
+                {
+                    for (int i = 0; i < snap.hourly.Count; i++)
+                    {
+                        if (snap.hourly[i].precipProb > maxProb) maxProb = snap.hourly[i].precipProb;
+                    }
+                }
+                if (maxProb >= 50) sb.Append(". Rain chance about ").Append(maxProb).Append(" percent, remember an umbrella");
+            }
+            else
+            {
+                sb.Append(", currently ").Append(current).Append(" degrees");
+                if (snap.humidity > 0) sb.Append(", humidity ").Append(snap.humidity).Append("%");
+            }
+            sb.Append(". Have a great day.");
+            return sb.ToString();
+        }
+
+        private static string FindInstalledVoice(System.Speech.Synthesis.SpeechSynthesizer synth, string prefix)
         {
             try
             {
@@ -2031,7 +2104,7 @@ namespace QingyuWeatherDesktop
                 {
                     if (!voice.Enabled) continue;
                     string culture = voice.VoiceInfo.Culture != null ? voice.VoiceInfo.Culture.Name : "";
-                    if (culture.StartsWith("zh", StringComparison.OrdinalIgnoreCase)) return voice.VoiceInfo.Name;
+                    if (culture.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return voice.VoiceInfo.Name;
                 }
             }
             catch { }
@@ -2044,7 +2117,7 @@ namespace QingyuWeatherDesktop
             {
                 using (System.Speech.Synthesis.SpeechSynthesizer synth = new System.Speech.Synthesis.SpeechSynthesizer())
                 {
-                    string voice = FindChineseVoice(synth);
+                    string voice = FindInstalledVoice(synth, Loc.IsEnglish ? "en" : "zh");
                     if (!string.IsNullOrEmpty(voice))
                     {
                         try { synth.SelectVoice(voice); } catch { }
@@ -2106,7 +2179,7 @@ namespace QingyuWeatherDesktop
 
         private void AddCityDialog()
         {
-            string query = Interaction.InputBox("输入城市 / 区县名（例如：宁乡、长沙、北京、上海）：", "添加城市（支持全国城市与区县）", "", -1, -1);
+            string query = Interaction.InputBox(Loc.T("输入城市 / 区县名（例如：宁乡、长沙、北京、上海）："), Loc.T("添加城市（支持全国城市与区县）"), "", -1, -1);
             if (query == null) return;
             query = query.Trim();
             if (query.Length == 0) return;
@@ -2156,7 +2229,7 @@ namespace QingyuWeatherDesktop
                     RuntimeLog.Warn("城市", "添加城市失败：" + query, ex);
                     SafeInvoke(delegate
                     {
-                        MessageBox.Show("添加城市失败：" + ex.Message, "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        Loc.Show("添加城市失败：" + ex.Message, "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     });
                 }
             });
@@ -2165,7 +2238,7 @@ namespace QingyuWeatherDesktop
         private void ShowToast(string text, int durationMs)
         {
             if (IsDisposed || !IsHandleCreated || toastTimer == null) return;
-            toastText = text ?? "";
+            toastText = Loc.T(text ?? "");
             if (toastText == "") return;
             toastUntil = DateTime.Now.AddMilliseconds(durationMs);
             toastTimer.Stop();
@@ -2193,7 +2266,7 @@ namespace QingyuWeatherDesktop
                     {
                         locating = false;
                         if (userInitiated)
-                            MessageBox.Show("自动定位失败：" + ex.Message + "\n已保留当前城市；请检查网络或直接在「添加城市…」中手动添加。",
+                            Loc.Show("自动定位失败：" + ex.Message + "\n已保留当前城市；请检查网络或直接在「添加城市…」中手动添加。",
                                 "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     });
                 }
@@ -2245,7 +2318,7 @@ namespace QingyuWeatherDesktop
                 if (!string.IsNullOrEmpty(error))
                 {
                     if (userInitiated)
-                        MessageBox.Show("自动定位失败：" + error + "\n请检查网络；也可在 Windows 设置 → 隐私 → 位置中允许桌面应用访问位置，或手动选择城市。",
+                        Loc.Show("自动定位失败：" + error + "\n请检查网络；也可在 Windows 设置 → 隐私 → 位置中允许桌面应用访问位置，或手动选择城市。",
                             "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
@@ -2649,7 +2722,7 @@ namespace QingyuWeatherDesktop
                     {
                         RuntimeLog.Warn("更新", "检查更新失败：" + (error ?? "未找到桌面版发布记录"));
                         if (userInitiated)
-                            MessageBox.Show("检查更新失败：" + (error ?? "未找到桌面版发布记录") + "\n请检查网络后重试。",
+                            Loc.Show("检查更新失败：" + (error ?? "未找到桌面版发布记录") + "\n请检查网络后重试。",
                                 "检查更新", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
                     }
@@ -2657,7 +2730,7 @@ namespace QingyuWeatherDesktop
                     {
                         RuntimeLog.Info("更新", "当前已是最新版本 v" + AppVersion);
                         if (userInitiated)
-                            MessageBox.Show("当前已是最新版本 v" + AppVersion + "。", "检查更新",
+                            Loc.Show("当前已是最新版本 v" + AppVersion + "。", "检查更新",
                                 MessageBoxButtons.OK, MessageBoxIcon.Information);
                         return;
                     }
@@ -2671,7 +2744,7 @@ namespace QingyuWeatherDesktop
                         return;
                     }
                     string notes = string.IsNullOrEmpty(info.notes) ? "" : ("\n" + info.notes + "\n");
-                    DialogResult r = MessageBox.Show(
+                    DialogResult r = Loc.Show(
                         "发现新版本 v" + info.version + "（当前 v" + AppVersion + "）\n" + notes +
                         "\n是否立即下载并自动升级？升级完成后组件会自动重启，配置与缓存保留。",
                         "发现新版本", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
@@ -2756,7 +2829,7 @@ namespace QingyuWeatherDesktop
         {
             RuntimeLog.Info("更新", "开始下载更新 v" + info.version + "：" + SafeUrlForLog(info.downloadUrl));
             if (tray != null)
-                tray.ShowBalloonTip(4000, "晴屿天气桌面组件", "正在下载新版本 v" + info.version + "…", ToolTipIcon.Info);
+                tray.ShowBalloonTip(4000, Loc.T("晴屿天气桌面组件"), Loc.T("正在下载新版本 v" + info.version + "…"), ToolTipIcon.Info);
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
@@ -2817,7 +2890,7 @@ namespace QingyuWeatherDesktop
                     try { File.Delete(Path.Combine(Path.GetTempPath(), "QingyuWeatherDesktop-update-" + info.version + ".exe")); } catch { }
                     SafeInvoke(delegate
                     {
-                        MessageBox.Show("下载更新失败：" + ex.Message + "\n请检查网络后重试。", "检查更新",
+                        Loc.Show("下载更新失败：" + ex.Message + "\n请检查网络后重试。", "检查更新",
                             MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     });
                 }
@@ -2990,7 +3063,7 @@ namespace QingyuWeatherDesktop
             catch (Exception ex)
             {
                 RuntimeLog.Error("设置", "设置开机启动失败", ex);
-                MessageBox.Show("设置开机启动失败：" + ex.Message, "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Loc.Show("设置开机启动失败：" + ex.Message, "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -3198,6 +3271,7 @@ namespace QingyuWeatherDesktop
             StringAlignment hAlign, StringAlignment vAlign)
         {
             if (string.IsNullOrEmpty(text)) return;
+            text = Loc.T(text);
             using (Font f = MakeFont(px, style))
             using (SolidBrush b = new SolidBrush(color))
             using (StringFormat sf = new StringFormat())
@@ -3719,7 +3793,7 @@ namespace QingyuWeatherDesktop
                         using (Pen p = new Pen(Color.FromArgb(50, skin.primary.R, skin.primary.G, skin.primary.B), 1f))
                             g.DrawLine(p, left, dailyRect.Y + 12, left, dailyRect.Bottom - 12);
                     }
-                    DrawText(g, dp.weekday, 12f, FontStyle.Bold, skin.primary,
+                    DrawText(g, Loc.CompactDay(dp.weekday), 12f, FontStyle.Bold, skin.primary,
                         new RectangleF(left + 10, dailyRect.Y + 1, 42, dailyRect.Height),
                         StringAlignment.Near, StringAlignment.Center);
                     DrawWeatherIcon(g, new RectangleF(left + cellW / 2f - 8, dailyRect.Y + 8, 22, 22), dp.code, false, skin);
@@ -3874,7 +3948,7 @@ namespace QingyuWeatherDesktop
                     AppendCrashLog("界面线程异常", e.Exception);
                     try
                     {
-                        MessageBox.Show("晴屿天气遇到错误：" + (e.Exception != null ? e.Exception.Message : "未知错误") +
+                        Loc.Show("晴屿天气遇到错误：" + (e.Exception != null ? e.Exception.Message : "未知错误") +
                             "\n当前城市与设置已保留，错误已记录到 runtime.log / crash.log。",
                             "晴屿天气", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     }
