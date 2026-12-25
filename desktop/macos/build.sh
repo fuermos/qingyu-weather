@@ -25,11 +25,21 @@ SWIFTC="$(command -v swiftc || xcrun --find swiftc)"
 
 mkdir -p "$MACOS_DIR" "$FONTS_DIR"
 
-echo "正在编译 Swift 源码..."
+# swiftc 在多文件且含顶层启动代码时要求 main.swift；这里把独立扩展包
+# DesktopExtension.swift 与主体源码合并为一个翻译单元编译，保持主体结构不变，
+# 扩展包随 App 二进制一起打进安装包。
+BUILD_TMP="$(mktemp -d)"
+trap 'rm -rf "$BUILD_TMP"' EXIT
+COMBINED="$BUILD_TMP/QingyuWeatherDesktop.swift"
+cat "$HERE/DesktopExtension.swift" "$HERE/QingyuWeatherWidget.swift" > "$COMBINED"
+
+echo "正在编译 Swift 源码（主体 + 扩展包）..."
 "$SWIFTC" -O \
     -framework Cocoa -framework CoreGraphics -framework Foundation \
     -o "$MACOS_DIR/QingyuWeatherDesktop" \
-    "$HERE/QingyuWeatherWidget.swift"
+    "$COMBINED"
+rm -rf "$BUILD_TMP"
+trap - EXIT
 
 cat > "$CONTENTS/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

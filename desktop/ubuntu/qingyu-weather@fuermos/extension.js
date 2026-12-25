@@ -10,6 +10,12 @@ import Soup from 'gi://Soup?version=3.0';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {
+    buildWalkingAdvice,
+    formatSunLine,
+    parseMachineStatus,
+    formatMachineLines,
+} from './desktop-extension.js';
 
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), 'qingyu-weather-desktop']);
 const CONFIG_PATH = GLib.build_filenamev([CONFIG_DIR, 'config.json']);
@@ -69,6 +75,7 @@ function defaultConfig() {
         weatherAlarmTime: '07:00',
         weatherAlarmRepeat: 'daily',
         weatherAlarmLastFired: '',
+        extensionExpanded: false,
         cities: DEFAULT_CITIES.map(c => ({name: c.name, lat: c.lat, lon: c.lon})),
     };
 }
@@ -425,15 +432,17 @@ function parseWeather(city, root, airRoot) {
             }
         }
         if (start < 0) start = 0;
-        for (let k = 0; k < 6 && start + k < hourly.time.length; k++) {
+        for (let k = 0; k < 24 && start + k < hourly.time.length; k++) {
             const idx = start + k;
             const t = String(hourly.time[idx] || '');
             const hour = t.length >= 13 ? parseInt(t.slice(11, 13), 10) : 0;
             snapshot.hourly.push({
                 label: k === 0 ? '现在' : `${hour}时`,
+                hour,
                 temp: round(hourly.temperature_2m?.[idx]),
                 code: round(hourly.weather_code?.[idx]),
                 precipProb: round(hourly.precipitation_probability?.[idx]),
+                windSpeed: Number(hourly.wind_speed_10m?.[idx]) || 0,
                 night: hour < 6 || hour >= 18,
             });
         }
@@ -458,6 +467,8 @@ function parseWeather(city, root, airRoot) {
                 high: round(daily.temperature_2m_max?.[i]),
                 low: round(daily.temperature_2m_min?.[i]),
                 precipProb: round(daily.precipitation_probability_max?.[i]),
+                sunrise: typeof daily.sunrise?.[i] === 'string' ? daily.sunrise[i] : '',
+                sunset: typeof daily.sunset?.[i] === 'string' ? daily.sunset[i] : '',
             });
         }
     }
@@ -491,6 +502,9 @@ export default class QingyuWeatherExtension extends Extension {
         this._nextAlarmAt = null;
         this._alarmPreparedFor = 0;
         this._serial = 0;
+        this._extensionMachine = null;
+        this._extensionMachineAt = 0;
+        this._extensionTimerId = 0;
         this._loading = false;
         this._error = '';
         this._data = null;
@@ -499,6 +513,8 @@ export default class QingyuWeatherExtension extends Extension {
 
         this._config = this._readConfig();
         this._session = new Soup.Session();
+        if (this._config.extensionExpanded)
+            this._startExtensionMachineTimer();
         try {
             this._session.timeout = 15;
         } catch (e) {
@@ -534,6 +550,8 @@ export default class QingyuWeatherExtension extends Extension {
             GLib.source_remove(this._alarmTimerId);
             this._alarmTimerId = 0;
         }
+        this._stopExtensionMachineTimer();
+        this._extensionMachine = null;
         if (this._renderId) {
             GLib.source_remove(this._renderId);
             this._renderId = 0;
@@ -600,6 +618,7 @@ export default class QingyuWeatherExtension extends Extension {
             cfg.weatherAlarmTime = normalizeAlarmTime(cfg.weatherAlarmTime) || '07:00';
             cfg.weatherAlarmRepeat = normalizeAlarmRepeat(cfg.weatherAlarmRepeat);
             cfg.weatherAlarmLastFired = typeof cfg.weatherAlarmLastFired === 'string' ? cfg.weatherAlarmLastFired : '';
+            cfg.extensionExpanded = cfg.extensionExpanded === true;
             cfg.x = cfg.x === null || cfg.x === undefined || !Number.isFinite(Number(cfg.x)) ? null : Number(cfg.x);
             cfg.y = cfg.y === null || cfg.y === undefined || !Number.isFinite(Number(cfg.y)) ? null : Number(cfg.y);
             return cfg;
@@ -675,8 +694,8 @@ export default class QingyuWeatherExtension extends Extension {
         const weatherUrl = 'https://api.open-meteo.com/v1/forecast' +
             `?latitude=${lat}&longitude=${lon}` +
             '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,is_day' +
-            '&hourly=temperature_2m,weather_code,precipitation_probability' +
-            '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
+            '&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m' +
+            '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset' +
             '&timezone=auto&forecast_days=4&wind_speed_unit=kmh';
         const airUrl = 'https://air-quality-api.open-meteo.com/v1/air-quality' +
             `?latitude=${lat}&longitude=${lon}&current=us_aqi&timezone=auto`;
@@ -1101,6 +1120,128 @@ export default class QingyuWeatherExtension extends Extension {
         return new St.Widget({x_expand: true});
     }
 
+    // ---------------- desktop extension pack ----------------
+
+    _toggleExtension() {
+        this._config.extensionExpanded = !this._config.extensionExpanded;
+        this._saveConfig();
+        if (this._config.extensionExpanded) {
+            this._startExtensionMachineTimer();
+        } else {
+            this._stopExtensionMachineTimer();
+        }
+        this._scheduleRender();
+    }
+
+    _startExtensionMachineTimer() {
+        if (this._extensionTimerId)
+            return;
+        this._sampleExtensionMachine();
+        this._extensionTimerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 5, () => {
+            if (!this._active || !this._config || !this._config.extensionExpanded)
+                return GLib.SOURCE_CONTINUE;
+            this._sampleExtensionMachine();
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _stopExtensionMachineTimer() {
+        if (this._extensionTimerId) {
+            GLib.source_remove(this._extensionTimerId);
+            this._extensionTimerId = 0;
+        }
+        this._extensionMachine = null;
+    }
+
+    _readProcText(path) {
+        try {
+            const [ok, bytes] = GLib.file_get_contents(path);
+            if (!ok || !bytes)
+                return '';
+            return new TextDecoder('utf-8').decode(bytes);
+        } catch (e) {
+            return '';
+        }
+    }
+
+    _sampleExtensionMachine() {
+        let diskFreeBytes = 0, diskTotalBytes = 0;
+        try {
+            const info = Gio.File.new_for_path('/').query_filesystem_info('filesystem::free,filesystem::size', null);
+            diskFreeBytes = info.get_attribute_uint64('filesystem::free');
+            diskTotalBytes = info.get_attribute_uint64('filesystem::size');
+        } catch (e) {
+            // 取不到磁盘属性时显示 0，不影响其他状态
+        }
+        const raw = {
+            loadavg: this._readProcText('/proc/loadavg'),
+            meminfo: this._readProcText('/proc/meminfo'),
+            uptime: this._readProcText('/proc/uptime'),
+            cores: typeof GLib.get_num_processors === 'function' ? GLib.get_num_processors() : 1,
+            diskFreeBytes,
+            diskTotalBytes,
+        };
+        this._extensionMachine = parseMachineStatus(raw);
+        this._extensionMachineAt = Date.now();
+        if (this._active && this._root && this._config && this._config.extensionExpanded)
+            this._scheduleRender();
+    }
+
+    _makeExtensionPanel() {
+        const panel = new St.BoxLayout({
+            vertical: true,
+            style_class: 'qy-panel qy-extension',
+            x_expand: true,
+            spacing: 2,
+        });
+        panel.add_child(new St.Label({
+            text: '扩展面板 · 散步与机器',
+            style_class: 'qy-secondary qy-ext-title',
+            x_align: Clutter.ActorAlign.START,
+        }));
+        const advice = buildWalkingAdvice(this._data, new Date());
+        const adviceRow = new St.BoxLayout({
+            vertical: false,
+            style_class: 'qy-ext-row',
+            x_expand: true,
+            spacing: 8,
+        });
+        adviceRow.add_child(new St.Label({
+            text: advice.verdict,
+            style_class: 'qy-primary qy-ext-verdict',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        adviceRow.add_child(new St.Label({
+            text: advice.headline,
+            style_class: 'qy-primary qy-ext-headline',
+            x_expand: true,
+            x_align: Clutter.ActorAlign.START,
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        panel.add_child(adviceRow);
+        panel.add_child(new St.Label({
+            text: advice.detail,
+            style_class: 'qy-secondary qy-ext-detail',
+            x_align: Clutter.ActorAlign.START,
+        }));
+        panel.add_child(new St.Label({
+            text: formatSunLine(advice),
+            style_class: 'qy-secondary qy-ext-sun',
+            x_align: Clutter.ActorAlign.START,
+        }));
+        panel.add_child(new St.Widget({style_class: 'qy-ext-divider', x_expand: true}));
+        const lines = formatMachineLines(this._extensionMachine);
+        const classes = ['qy-primary qy-ext-machine', 'qy-secondary qy-ext-machine', 'qy-secondary qy-ext-hint'];
+        for (let i = 0; i < lines.length; i++) {
+            panel.add_child(new St.Label({
+                text: lines[i],
+                style_class: classes[Math.min(i, classes.length - 1)],
+                x_align: Clutter.ActorAlign.START,
+            }));
+        }
+        return panel;
+    }
+
     _render() {
         if (!this._root || !this._config)
             return;
@@ -1121,6 +1262,12 @@ export default class QingyuWeatherExtension extends Extension {
         header.add_child(this._makeButton('◐', '切换配色风格', 'qy-icon-btn qy-skin-btn', () => this._cycleSkin()));
         header.add_child(this._makeButton('◑', '调整透明度', 'qy-icon-btn qy-opacity-btn', () => this._cycleOpacity()));
         header.add_child(this._makeButton('⏰', '天气闹钟', 'qy-icon-btn qy-alarm-btn', () => this._showWeatherAlarmDialog()));
+        header.add_child(this._makeButton(
+            this._config.extensionExpanded ? '▴' : '▾',
+            this._config.extensionExpanded ? '收起扩展面板' : '展开扩展面板',
+            'qy-icon-btn qy-expand-btn',
+            () => this._toggleExtension()
+        ));
         header.add_child(this._makeButton('↻', '刷新天气', 'qy-icon-btn qy-refresh-btn', () => this._refresh(true)));
         this._root.add_child(header);
 
@@ -1178,6 +1325,8 @@ export default class QingyuWeatherExtension extends Extension {
                 x_align: Clutter.ActorAlign.CENTER,
             }));
             this._root.add_child(empty);
+            if (this._config.extensionExpanded)
+                this._root.add_child(this._makeExtensionPanel());
             this._root.add_child(this._makeFooter());
             return;
         }
@@ -1295,6 +1444,8 @@ export default class QingyuWeatherExtension extends Extension {
         }
         this._root.add_child(dailyPanel);
 
+        if (this._config.extensionExpanded)
+            this._root.add_child(this._makeExtensionPanel());
         this._root.add_child(this._makeFooter());
     }
 

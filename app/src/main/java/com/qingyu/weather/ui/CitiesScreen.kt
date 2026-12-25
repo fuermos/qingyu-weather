@@ -72,6 +72,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.qingyu.weather.data.City
+import com.qingyu.weather.data.LocationCandidate
+import com.qingyu.weather.data.LocationSelector
 import com.qingyu.weather.data.WeatherCodes
 import com.qingyu.weather.data.WeatherData
 import com.qingyu.weather.ui.theme.LocalAppSkin
@@ -761,6 +763,21 @@ private fun isNightOf(pubTime: String?): Boolean {
     }
 }
 
+private fun Location.toCandidate(): LocationCandidate {
+    val acc = if (hasAccuracy() && accuracy.isFinite() && accuracy > 0f) {
+        accuracy
+    } else {
+        LocationSelector.UNKNOWN_ACCURACY_METERS
+    }
+    return LocationCandidate(
+        latitude = latitude,
+        longitude = longitude,
+        timeMs = time,
+        accuracyMeters = acc,
+        provider = provider.orEmpty()
+    )
+}
+
 @SuppressLint("MissingPermission")
 private fun fetchLocation(
     context: Context,
@@ -773,36 +790,39 @@ private fun fetchLocation(
         return
     }
 
-    fun lastKnown(): Location? {
-        val providers = listOf(
-            LocationManager.GPS_PROVIDER,
-            LocationManager.NETWORK_PROVIDER,
-            LocationManager.PASSIVE_PROVIDER
-        )
-        return providers.mapNotNull { p ->
-            try {
-                lm.getLastKnownLocation(p)
-            } catch (_: Exception) {
-                null
-            }
-        }.maxByOrNull { it.time }
+    val now = System.currentTimeMillis()
+    val lastCandidates = listOf(
+        LocationManager.GPS_PROVIDER,
+        LocationManager.NETWORK_PROVIDER,
+        LocationManager.PASSIVE_PROVIDER
+    ).mapNotNull { p ->
+        try {
+            lm.getLastKnownLocation(p)?.toCandidate()
+        } catch (_: Exception) {
+            null
+        }
     }
-
-    val last = lastKnown()
-    val fresh = last != null && System.currentTimeMillis() - last.time < 10 * 60 * 1000L
-    if (fresh && last != null) {
-        onResult(last.latitude, last.longitude)
+    val bestLast = LocationSelector.pickBest(lastCandidates, now)
+    if (bestLast != null && !LocationSelector.shouldRequestFresh(bestLast)) {
+        onResult(bestLast.latitude, bestLast.longitude)
         return
     }
+    val fallback = LocationSelector.pickFallback(lastCandidates, now)
 
-    val provider = when {
-        lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-        lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-        else -> null
+    val gpsOn = try {
+        lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
+    } catch (_: Exception) {
+        false
     }
-    if (provider == null) {
-        if (last != null) {
-            onResult(last.latitude, last.longitude)
+    val networkOn = try {
+        lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+    } catch (_: Exception) {
+        false
+    }
+    val providers = LocationSelector.providerOrder(gpsOn, networkOn)
+    if (providers.isEmpty()) {
+        if (fallback != null) {
+            onResult(fallback.latitude, fallback.longitude)
         } else {
             onError("系统定位服务未开启，请开启定位或手动搜索城市")
         }
@@ -811,49 +831,93 @@ private fun fetchLocation(
 
     var finished = false
     val handler = Handler(Looper.getMainLooper())
-    val listener = object : LocationListener {
-        override fun onLocationChanged(loc: Location) {
-            if (!finished) {
-                finished = true
-                handler.removeCallbacksAndMessages(null)
-                try {
-                    lm.removeUpdates(this)
-                } catch (_: Exception) {
-                }
-                onResult(loc.latitude, loc.longitude)
-            }
-        }
+    val freshCandidates = ArrayList<LocationCandidate>()
+    val pending = providers.toMutableSet()
+    val listeners = ArrayList<Pair<String, LocationListener>>()
 
-        @Deprecated("Deprecated in Java")
-        override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {
-        }
-
-        override fun onProviderEnabled(provider: String) {}
-
-        override fun onProviderDisabled(provider: String) {}
-    }
-    try {
-        lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
-    } catch (e: Exception) {
-        if (last != null) {
-            onResult(last.latitude, last.longitude)
-        } else {
-            onError("定位请求失败，请手动搜索城市")
-        }
-        return
-    }
-    handler.postDelayed({
-        if (!finished) {
-            finished = true
+    fun cleanup() {
+        handler.removeCallbacksAndMessages(null)
+        listeners.forEach { (_, listener) ->
             try {
                 lm.removeUpdates(listener)
             } catch (_: Exception) {
             }
-            if (last != null) {
-                onResult(last.latitude, last.longitude)
-            } else {
-                onError("定位超时，请到窗边重试或手动搜索城市")
+        }
+    }
+
+    fun finishWith(candidate: LocationCandidate?) {
+        if (finished) return
+        finished = true
+        cleanup()
+        if (candidate != null) {
+            onResult(candidate.latitude, candidate.longitude)
+        } else {
+            onError("定位超时，请到窗边重试或手动搜索城市")
+        }
+    }
+
+    fun evaluate(force: Boolean) {
+        if (finished) return
+        val all = lastCandidates + freshCandidates
+        val currentNow = System.currentTimeMillis()
+        val best = LocationSelector.pickBest(all, currentNow)
+        if (force) {
+            finishWith(best ?: LocationSelector.pickFallback(all, currentNow) ?: fallback)
+            return
+        }
+        if (best != null && !LocationSelector.shouldRequestFresh(best)) {
+            val fromFresh = freshCandidates.any {
+                it.latitude == best.latitude && it.longitude == best.longitude &&
+                    it.timeMs == best.timeMs && it.accuracyMeters == best.accuracyMeters
+            }
+            // 新鲜的高精度定位立即返回；仅有高精度旧位置时也可以直接使用。
+            if (fromFresh || best.accuracyMeters <= 200f) {
+                finishWith(best)
+            }
+            return
+        }
+        if (pending.isEmpty()) {
+            finishWith(best ?: LocationSelector.pickFallback(all, currentNow) ?: fallback)
+        }
+    }
+
+    for (provider in providers) {
+        val listener = object : LocationListener {
+            override fun onLocationChanged(loc: Location) {
+                if (finished) return
+                val candidate = loc.toCandidate()
+                freshCandidates.removeAll {
+                    it.provider == candidate.provider && it.timeMs == candidate.timeMs
+                }
+                freshCandidates.add(candidate)
+                pending.remove(provider)
+                evaluate(false)
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {
+            }
+
+            override fun onProviderEnabled(provider: String) {}
+
+            override fun onProviderDisabled(provider: String) {
+                if (finished) return
+                pending.remove(provider)
+                evaluate(false)
             }
         }
-    }, 8000)
+        listeners.add(provider to listener)
+        try {
+            lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+        } catch (_: Exception) {
+            pending.remove(provider)
+        }
+    }
+    evaluate(false)
+    if (finished) return
+    if (pending.isEmpty()) {
+        evaluate(true)
+        return
+    }
+    handler.postDelayed({ evaluate(true) }, 8000)
 }

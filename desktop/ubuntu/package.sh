@@ -23,7 +23,7 @@ mkdir -p "$STAGE/$UUID" "$STAGE/fonts" "$DIST"
 
 cp "$HERE/install.sh" "$HERE/upgrade.sh" "$STAGE/"
 chmod +x "$STAGE/install.sh" "$STAGE/upgrade.sh"
-cp "$HERE/$UUID/metadata.json" "$HERE/$UUID/extension.js" "$HERE/$UUID/stylesheet.css" "$STAGE/$UUID/"
+cp "$HERE/$UUID/metadata.json" "$HERE/$UUID/extension.js" "$HERE/$UUID/stylesheet.css" "$HERE/$UUID/desktop-extension.js" "$STAGE/$UUID/"
 
 if [ -f "$FONT_SRC/noto_sans_sc_medium.otf" ] && [ -f "$FONT_SRC/lxgwwenkai_lite_regular.ttf" ]; then
     cp "$FONT_SRC/noto_sans_sc_medium.otf" "$STAGE/fonts/noto_sans_sc_medium.otf"

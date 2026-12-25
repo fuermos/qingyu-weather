@@ -13,6 +13,7 @@ import android.widget.RemoteViews
 import com.qingyu.weather.MainActivity
 import com.qingyu.weather.R
 import com.qingyu.weather.data.DailyItem
+import com.qingyu.weather.data.DeviceStatus
 import com.qingyu.weather.data.LunarCalendar
 import com.qingyu.weather.data.RainReminderAdvisor
 import com.qingyu.weather.data.WeatherCodes
@@ -173,7 +174,7 @@ object WidgetUpdater {
         if (city == null || data == null) {
             bindPlaceholder(rv, kind)
         } else {
-            bindData(rv, kind, data)
+            bindData(context, rv, kind, data)
         }
         val stale = data != null &&
             System.currentTimeMillis() - data.fetchedAt >= STALE_AFTER_MS
@@ -277,11 +278,13 @@ object WidgetUpdater {
             WidgetKind.FORECAST -> {
                 vis(R.id.w_aqi, !ultra)
                 vis(R.id.w_range, !ultra)
+                vis(R.id.w_device, scale <= 1.20f)
                 hourIds.forEach { vis(it, !ultra) }
                 vis(R.id.w_day_4, !ultra)
                 vis(R.id.w_day_5, !ultra)
                 s(R.id.w_city, 14.5f, if (ultra) 1.45f else 1.20f)
                 s(R.id.w_date, 9f, if (ultra) 1.25f else 1.20f)
+                s(R.id.w_device, 8.5f, 1.15f)
                 s(R.id.w_time, 9.5f, 1.15f)
                 s(R.id.w_style, 11f, 1.15f)
                 s(R.id.w_font, 10f, 1.15f)
@@ -300,12 +303,14 @@ object WidgetUpdater {
                 vis(R.id.w_rain, scale <= 1.30f)
                 vis(R.id.w_aqi, !ultra)
                 vis(R.id.w_range, !ultra)
+                vis(R.id.w_device, scale <= 1.20f)
                 hourIds.forEach { vis(it, !ultra) }
                 vis(R.id.w_day_4, !ultra)
                 vis(R.id.w_day_5, !ultra)
                 vis(R.id.w_day_6, !ultra)
                 s(R.id.w_city, 14.5f, if (ultra) 1.45f else 1.20f)
                 s(R.id.w_date, 9f, if (ultra) 1.25f else 1.20f)
+                s(R.id.w_device, 8.5f, 1.15f)
                 s(R.id.w_time, 9.5f, 1.15f)
                 s(R.id.w_style, 11f, 1.15f)
                 s(R.id.w_font, 10f, 1.15f)
@@ -460,6 +465,7 @@ object WidgetUpdater {
                 rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
                 rv.setTextViewText(R.id.w_date, todayDateLine())
                 rv.setTextViewText(R.id.w_time, "")
+                rv.setTextViewText(R.id.w_device, "📱 内存 --% · 存储可用 --G")
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
                 rv.setTextViewText(R.id.w_desc, "打开应用添加城市后显示天气")
@@ -476,6 +482,7 @@ object WidgetUpdater {
                 rv.setTextViewText(R.id.w_city, "晴屿天气 ›")
                 rv.setTextViewText(R.id.w_date, todayDateLine())
                 rv.setTextViewText(R.id.w_time, "")
+                rv.setTextViewText(R.id.w_device, "📱 内存 --% · 存储可用 --G")
                 rv.setTextViewText(R.id.w_emoji, "🌤️")
                 rv.setTextViewText(R.id.w_temp, "--°")
                 rv.setTextViewText(R.id.w_desc, "打开应用添加城市后显示天气")
@@ -493,9 +500,14 @@ object WidgetUpdater {
         }
     }
 
-    private fun bindData(rv: RemoteViews, kind: WidgetKind, data: WeatherData) {
+    private fun bindData(context: Context, rv: RemoteViews, kind: WidgetKind, data: WeatherData) {
         val current = data.current
         val today = data.today
+        val deviceLine = if (kind == WidgetKind.FORECAST || kind == WidgetKind.FULL) {
+            DeviceStatus.sample(context).widgetLine()
+        } else {
+            ""
+        }
         val emoji = WeatherCodes.emoji(current.code, isNight(current.pubTime))
         val temp = tempText(current.temp)
         // 「›」是可见的进入 App 入口提示；城市与天气内容区域都可点击进入应用。
@@ -581,6 +593,7 @@ object WidgetUpdater {
                 rv.setTextViewText(R.id.w_city, cityTitle)
                 rv.setTextViewText(R.id.w_date, widgetDateLine(data))
                 rv.setTextViewText(R.id.w_time, timeText)
+                rv.setTextViewText(R.id.w_device, deviceLine)
                 rv.setTextViewText(R.id.w_emoji, emoji)
                 rv.setTextViewText(R.id.w_temp, temp)
                 rv.setTextViewText(R.id.w_desc, desc)
@@ -598,6 +611,7 @@ object WidgetUpdater {
                 rv.setTextViewText(R.id.w_city, cityTitle)
                 rv.setTextViewText(R.id.w_date, widgetDateLine(data))
                 rv.setTextViewText(R.id.w_time, timeText)
+                rv.setTextViewText(R.id.w_device, deviceLine)
                 rv.setTextViewText(R.id.w_emoji, emoji)
                 rv.setTextViewText(R.id.w_temp, temp)
                 rv.setTextViewText(R.id.w_desc, desc)
@@ -709,6 +723,7 @@ object WidgetUpdater {
             WidgetKind.FORECAST -> {
                 rv.setTextColor(R.id.w_date, muted)
                 rv.setTextColor(R.id.w_time, muted)
+                rv.setTextColor(R.id.w_device, muted)
                 rv.setTextColor(R.id.w_aqi, aqi)
                 rv.setTextColor(R.id.w_range, secondary)
                 hourIds.forEach { rv.setTextColor(it, hour) }
@@ -720,6 +735,7 @@ object WidgetUpdater {
             WidgetKind.FULL -> {
                 rv.setTextColor(R.id.w_date, muted)
                 rv.setTextColor(R.id.w_time, muted)
+                rv.setTextColor(R.id.w_device, muted)
                 rv.setTextColor(R.id.w_aqi, aqi)
                 rv.setTextColor(R.id.w_range, secondary)
                 rv.setTextColor(R.id.w_rain, rain)

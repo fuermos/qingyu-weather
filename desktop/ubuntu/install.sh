@@ -15,7 +15,7 @@ if [ ! -f "$SRC/extension.js" ]; then
 fi
 
 mkdir -p "$DEST"
-cp "$SRC/metadata.json" "$SRC/extension.js" "$SRC/stylesheet.css" "$DEST/"
+cp "$SRC/metadata.json" "$SRC/extension.js" "$SRC/stylesheet.css" "$SRC/desktop-extension.js" "$DEST/"
 echo "已复制扩展到：$DEST"
 
 # 可选：安装 SIL OFL 开源字体（思源黑体 / 霞鹜文楷），方便“文”按钮切换字体

@@ -11,7 +11,9 @@ import java.util.concurrent.TimeUnit
 
 data class ReversePlace(
     val name: String,
-    val affiliation: String
+    val affiliation: String,
+    /** 镇/街道副标题，仅作补充展示，不替代县区主名。 */
+    val detail: String = ""
 )
 
 /**
@@ -79,7 +81,17 @@ object PhotonReverse {
                 .filter { it.isNotBlank() && it != chosen }
                 .distinct()
                 .joinToString(" · ")
-            return ReversePlace(chosen, affiliation)
+            val detail = listOf(
+                props.optString("locality"),
+                props.optString("suburb"),
+                props.optString("town"),
+                props.optString("village"),
+                props.optString("district"),
+                props.optString("name")
+            ).map { it.trim() }
+                .firstOrNull { it.isNotBlank() && it != chosen && isStreetLevel(it) }
+                .orEmpty()
+            return ReversePlace(chosen, affiliation, detail)
         }
         return null
     }

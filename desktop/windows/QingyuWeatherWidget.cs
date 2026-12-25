@@ -57,6 +57,8 @@ namespace QingyuWeatherDesktop
         public string weatherAlarmTime = "07:00";
         public string weatherAlarmRepeat = "daily";
         public string weatherAlarmLastFired = "";
+        // 桌面扩展包：展开面板状态；默认折叠，保持原有紧凑组件体验。
+        public bool extensionExpanded = false;
     }
 
     public class UpdateInfo
@@ -86,6 +88,8 @@ namespace QingyuWeatherDesktop
         public int code;
         public int precipProb;
         public bool night;
+        public int hour = -1;
+        public double windSpeed;
     }
 
     public class DayPoint
@@ -96,6 +100,8 @@ namespace QingyuWeatherDesktop
         public int high;
         public int low;
         public int precipProb;
+        public string sunrise = "";
+        public string sunset = "";
     }
 
     public class WeatherSnapshot
@@ -545,6 +551,7 @@ namespace QingyuWeatherDesktop
                 object[] temps = Arr(hourly.ContainsKey("temperature_2m") ? hourly["temperature_2m"] : null);
                 object[] codes = Arr(hourly.ContainsKey("weather_code") ? hourly["weather_code"] : null);
                 object[] probs = Arr(hourly.ContainsKey("precipitation_probability") ? hourly["precipitation_probability"] : null);
+                object[] winds = Arr(hourly.ContainsKey("wind_speed_10m") ? hourly["wind_speed_10m"] : null);
                 if (times != null)
                 {
                     string prefix = s.currentTime.Length >= 13 ? s.currentTime.Substring(0, 13) : "";
@@ -555,7 +562,7 @@ namespace QingyuWeatherDesktop
                         if (t.Length >= 13 && t.Substring(0, 13) == prefix) { start = i; break; }
                     }
                     if (start < 0) start = 0;
-                    for (int k = 0; k < 6 && start + k < times.Length; k++)
+                    for (int k = 0; k < 24 && start + k < times.Length; k++)
                     {
                         int idx = start + k;
                         string t = Str(times[idx], "");
@@ -563,9 +570,11 @@ namespace QingyuWeatherDesktop
                         if (t.Length >= 13) int.TryParse(t.Substring(11, 2), out hour);
                         HourPoint p = new HourPoint();
                         p.label = k == 0 ? "现在" : string.Format("{0}时", hour);
+                        p.hour = hour;
                         p.temp = temps != null && idx < temps.Length ? Int(temps[idx], 0) : 0;
                         p.code = codes != null && idx < codes.Length ? Int(codes[idx], 0) : 0;
                         p.precipProb = probs != null && idx < probs.Length ? Int(probs[idx], 0) : 0;
+                        p.windSpeed = winds != null && idx < winds.Length ? Dbl(winds[idx], 0) : s.windSpeed;
                         p.night = hour < 6 || hour >= 18;
                         s.hourly.Add(p);
                     }
@@ -580,12 +589,16 @@ namespace QingyuWeatherDesktop
                 object[] highs = Arr(daily.ContainsKey("temperature_2m_max") ? daily["temperature_2m_max"] : null);
                 object[] lows = Arr(daily.ContainsKey("temperature_2m_min") ? daily["temperature_2m_min"] : null);
                 object[] probs = Arr(daily.ContainsKey("precipitation_probability_max") ? daily["precipitation_probability_max"] : null);
+                object[] sunrises = Arr(daily.ContainsKey("sunrise") ? daily["sunrise"] : null);
+                object[] sunsets = Arr(daily.ContainsKey("sunset") ? daily["sunset"] : null);
                 if (times != null)
                 {
                     for (int i = 0; i < 3 && i < times.Length; i++)
                     {
                         string t = Str(times[i], "");
                         DayPoint d = new DayPoint();
+                        d.sunrise = sunrises != null && i < sunrises.Length ? Str(sunrises[i], "") : "";
+                        d.sunset = sunsets != null && i < sunsets.Length ? Str(sunsets[i], "") : "";
                         DateTime dt;
                         if (DateTime.TryParseExact(t, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out dt))
                         {
@@ -749,9 +762,11 @@ namespace QingyuWeatherDesktop
                 {
                     HourPoint p = new HourPoint();
                     p.label = "现在";
+                    p.hour = nowHour.Hour;
                     p.temp = Int(temps[idx], 0);
                     p.code = XiaomiToWmo(Int(codes[idx], 0));
                     p.precipProb = 0;
+                    p.windSpeed = s.windSpeed;
                     p.night = nowHour.Hour < 6 || nowHour.Hour >= 18;
                     s.hourly.Add(p);
                     idx++;
@@ -760,20 +775,24 @@ namespace QingyuWeatherDesktop
                 {
                     HourPoint p = new HourPoint();
                     p.label = "现在";
+                    p.hour = nowHour.Hour;
                     p.temp = (int)Math.Round(s.currentTemp);
                     p.code = s.code;
                     p.precipProb = 0;
+                    p.windSpeed = s.windSpeed;
                     p.night = nowHour.Hour < 6 || nowHour.Hour >= 18;
                     s.hourly.Add(p);
                 }
-                while (s.hourly.Count < 6 && idx < count)
+                while (s.hourly.Count < 24 && idx < count)
                 {
                     DateTime dt = startHour.AddHours(idx);
                     HourPoint p = new HourPoint();
                     p.label = string.Format("{0}时", dt.Hour);
+                    p.hour = dt.Hour;
                     p.temp = Int(temps[idx], 0);
                     p.code = XiaomiToWmo(Int(codes[idx], 0));
                     p.precipProb = 0;
+                    p.windSpeed = s.windSpeed;
                     p.night = dt.Hour < 6 || dt.Hour >= 18;
                     s.hourly.Add(p);
                     idx++;
@@ -891,7 +910,7 @@ namespace QingyuWeatherDesktop
         }
     }
 
-    public class WidgetForm : Form
+    public partial class WidgetForm : Form
     {
         // 版本号统一来自仓库根目录 VERSION，由 build.ps1 生成 AssemblyVersion.g.cs 注入，避免多处手改不同步。
         private static readonly string AppVersion = typeof(WidgetForm).Assembly.GetName().Version.ToString(3);
@@ -2831,8 +2850,8 @@ namespace QingyuWeatherDesktop
             string lon = city.lon.ToString("0.####", CultureInfo.InvariantCulture);
             string weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon +
                 "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,is_day" +
-                "&hourly=temperature_2m,weather_code,precipitation_probability" +
-                "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+                "&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m" +
+                "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset" +
                 "&timezone=auto&forecast_days=4&wind_speed_unit=kmh";
             string airUrl = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + lat + "&longitude=" + lon +
                 "&current=us_aqi&timezone=auto";
@@ -3106,6 +3125,10 @@ namespace QingyuWeatherDesktop
             {
                 ShowCityDropdown();
             }
+            else if (id == "expand")
+            {
+                ToggleExtensionPanel();
+            }
         }
 
         private Rectangle ClampPosition(int x, int y, int w, int h)
@@ -3129,7 +3152,7 @@ namespace QingyuWeatherDesktop
         private void ClampAndUpdateSize(bool initial)
         {
             int nw = (int)Math.Round(LW * TotalScale);
-            int nh = (int)Math.Round(LH * TotalScale);
+            int nh = (int)Math.Round(LogicalWidgetHeight * TotalScale);
             if (initial)
             {
                 if (config.hasPosition)
@@ -3316,7 +3339,7 @@ namespace QingyuWeatherDesktop
             if (!IsHandleCreated) return;
             float scale = TotalScale;
             int pw = Math.Max(1, (int)Math.Round(LW * scale));
-            int ph = Math.Max(1, (int)Math.Round(LH * scale));
+            int ph = Math.Max(1, (int)Math.Round(LogicalWidgetHeight * scale));
             pixelW = pw;
             pixelH = ph;
 
@@ -3486,10 +3509,12 @@ namespace QingyuWeatherDesktop
             Skin skin = skins[config.skinIndex];
             buttons.Clear();
 
+            float cardH = CH - 4 + (extensionExpanded ? ExtensionPanelHeight : 0f);
+
             // shadow + card (gradient + theme pattern)
-            FillRound(g, new RectangleF(3, 5, CW - 3, CH - 4), 21, skin.shadow);
-            FillRound(g, new RectangleF(1, 3, CW - 3, CH - 5), 20, Color.FromArgb((int)(skin.shadow.A * 0.55f), skin.shadow));
-            RectangleF cardRect = new RectangleF(0, 0, CW, CH - 4);
+            FillRound(g, new RectangleF(3, 5, CW - 3, cardH), 21, skin.shadow);
+            FillRound(g, new RectangleF(1, 3, CW - 3, cardH - 1), 20, Color.FromArgb((int)(skin.shadow.A * 0.55f), skin.shadow));
+            RectangleF cardRect = new RectangleF(0, 0, CW, cardH);
             using (GraphicsPath cardPath = RoundedRect(cardRect, 20))
             using (LinearGradientBrush bgBrush = new LinearGradientBrush(cardRect, skin.bgTop, skin.bgBottom, LinearGradientMode.Vertical))
                 g.FillPath(bgBrush, cardPath);
@@ -3500,17 +3525,17 @@ namespace QingyuWeatherDesktop
                 DrawPattern(g, skin);
                 g.Restore(oldState);
             }
-            StrokeRound(g, new RectangleF(0.5f, 0.5f, CW - 1f, CH - 5f), 20, skin.border, 1f);
+            StrokeRound(g, new RectangleF(0.5f, 0.5f, CW - 1f, cardH - 1f), 20, skin.border, 1f);
 
             float x0 = 18f;
             float right = CW - 18f;
             CityConfig city = CurrentCity;
 
-            // header buttons: font, size, skin, refresh
+            // header buttons: font, size, skin, refresh, expand
             float btnSize = 28f;
             float gap = 6f;
-            float[] bx = new float[4];
-            for (int i = 0; i < 4; i++) bx[i] = right - (4 - i) * btnSize - (3 - i) * gap;
+            float[] bx = new float[5];
+            for (int i = 0; i < 5; i++) bx[i] = right - (5 - i) * btnSize - (4 - i) * gap;
             RectangleF cityRect = new RectangleF(x0, 11, bx[0] - x0 - 8, 30);
             buttons.Add(new ButtonHit("city", cityRect));
             if (hoverId == "city" || pressedId == "city")
@@ -3519,8 +3544,8 @@ namespace QingyuWeatherDesktop
                 new RectangleF(cityRect.X + 8, cityRect.Y, cityRect.Width - 8, cityRect.Height),
                 StringAlignment.Near, StringAlignment.Center);
 
-            string[] ids = new string[] { "font", "size", "skin", "refresh" };
-            for (int i = 0; i < 4; i++)
+            string[] ids = new string[] { "font", "size", "skin", "refresh", "expand" };
+            for (int i = 0; i < 5; i++)
             {
                 RectangleF br = new RectangleF(bx[i], 12, btnSize, btnSize);
                 buttons.Add(new ButtonHit(ids[i], br));
@@ -3570,6 +3595,11 @@ namespace QingyuWeatherDesktop
                         };
                         g.FillPolygon(b, tri);
                     }
+                }
+                else if (ids[i] == "expand")
+                {
+                    DrawText(g, extensionExpanded ? "▴" : "▾", 15f, FontStyle.Bold, skin.primary, br,
+                        StringAlignment.Center, StringAlignment.Center);
                 }
             }
 
@@ -3621,6 +3651,7 @@ namespace QingyuWeatherDesktop
                 DrawText(g, "点击右上角刷新按钮重试，或右键打开菜单", 12f, FontStyle.Regular, skin.secondary,
                     new RectangleF(x0, 178, CW - x0 * 2, 30), StringAlignment.Center, StringAlignment.Center);
                 DrawFooter(g, skin, x0, right);
+                if (extensionExpanded) DrawExtensionPanel(g, skin, x0, right);
                 return;
             }
 
@@ -3699,6 +3730,7 @@ namespace QingyuWeatherDesktop
             }
 
             DrawFooter(g, skin, x0, right);
+            if (extensionExpanded) DrawExtensionPanel(g, skin, x0, right);
         }
 
         private void DrawFooter(Graphics g, Skin skin, float x0, float right)
@@ -3716,6 +3748,12 @@ namespace QingyuWeatherDesktop
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
+            extensionExpanded = config != null && config.extensionExpanded;
+            if (extensionExpanded)
+            {
+                StartExtensionMachineTimer();
+                RefreshExtensionMachineAsync();
+            }
             ClampAndUpdateSize(true);
         }
     }

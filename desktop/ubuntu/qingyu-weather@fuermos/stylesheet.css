@@ -431,6 +431,61 @@
 .qy-skin-classic .qy-btn:hover { background-color: rgba(64, 110, 92, 0.10); }
 .qy-skin-classic .qy-btn:active { background-color: rgba(64, 110, 92, 0.17); }
 
+.qy-extension {
+    padding: 9px 12px 8px 12px;
+    spacing: 2px;
+}
+
+.qy-ext-title {
+    font-size: 9.5px;
+    font-weight: bold;
+}
+
+.qy-ext-row {
+    spacing: 8px;
+}
+
+.qy-ext-verdict {
+    font-size: 11.5px;
+    font-weight: bold;
+}
+
+.qy-ext-headline {
+    font-size: 11.5px;
+    font-weight: bold;
+}
+
+.qy-ext-detail {
+    font-size: 9.5px;
+}
+
+.qy-ext-sun {
+    font-size: 10.5px;
+}
+
+.qy-ext-divider {
+    height: 1px;
+    margin: 4px 0;
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.qy-skin-light .qy-ext-divider,
+.qy-skin-orange .qy-ext-divider,
+.qy-skin-gray .qy-ext-divider,
+.qy-skin-sprite .qy-ext-divider,
+.qy-skin-pastel .qy-ext-divider,
+.qy-skin-classic .qy-ext-divider {
+    background-color: rgba(24, 44, 74, 0.14);
+}
+
+.qy-ext-machine {
+    font-size: 10px;
+}
+
+.qy-ext-hint {
+    font-size: 8.5px;
+}
+
 /* ---------------- 天气闹钟设置弹窗 ---------------- */
 .qy-alarm-box {
     min-width: 380px;

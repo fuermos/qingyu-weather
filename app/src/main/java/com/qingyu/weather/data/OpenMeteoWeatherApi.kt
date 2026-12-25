@@ -189,10 +189,15 @@ object OpenMeteoWeatherApi {
         // 先用 Photon 反查到区县层级（宁乡市、长沙县、芙蓉区等），避免系统 Geocoder 只返回地级市“长沙市”。
         val photon = PhotonReverse.reverse(lat, lon)
         if (photon != null && photon.name.isNotBlank()) {
+            val affiliation = listOf(photon.detail, photon.affiliation)
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .joinToString(" · ")
             return@withContext City(
                 id = key,
                 name = cleanCityName(photon.name),
-                affiliation = photon.affiliation,
+                affiliation = affiliation,
                 lat = lat,
                 lon = lon,
                 locationKey = key
@@ -214,7 +219,10 @@ object OpenMeteoWeatherApi {
                 name = listOf(sub, locality, admin)
                     .firstOrNull { it.isNotBlank() && !PhotonReverse.isStreetLevel(it) }
                     ?: locality.ifBlank { admin }
-                affiliation = listOfNotNull(address.adminArea, address.countryName)
+                val detail = address.subLocality?.trim().orEmpty()
+                    .takeIf { it.isNotBlank() && it != name && PhotonReverse.isStreetLevel(it) }
+                    .orEmpty()
+                affiliation = listOfNotNull(detail, address.adminArea, address.countryName)
                     .map { it.trim() }
                     .filter { it.isNotBlank() && it != name }
                     .distinct()

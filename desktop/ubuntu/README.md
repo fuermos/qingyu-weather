@@ -8,7 +8,8 @@
 - **6 小时逐小时预报**（含降水概率 ≥20% 提示）
 - 未来 3 天天气
 - 城市切换（预置 8 个国内城市，可在配置文件添加/修改）
-- 右上角按钮：`文` 切换字体、`Aa` 调整字号（4 档）、`◐` 切换主题（11 套）、`◑` 调整透明度（100% → 90% → … → 30%）、`⏰` 天气闹钟设置、`↻` 手动刷新
+- 右上角按钮：`文` 切换字体、`Aa` 调整字号（4 档）、`◐` 切换主题（11 套）、`◑` 调整透明度（100% → 90% → … → 30%）、`⏰` 天气闹钟设置、`▾/▴` 展开/收起扩展面板、`↻` 手动刷新
+- **扩展面板（v1.12.0）**：独立模块 `desktop-extension.js` 随扩展与发布 zip 一起安装，折叠时保持原紧凑界面不变。展开后显示散步建议、日出日落/日照时长，以及 CPU 负载、内存、磁盘可用量与运行时长；仅在展开时每 5 秒读取 `/proc` 与本机文件系统状态一次，收起后停止计时器与采样并释放状态；展开状态保存到 `config.json` 的 `extensionExpanded`，重启 GNOME Shell 后恢复
 - **天气闹钟（v1.11.1）**：点击右上角 `⏰` 打开设置弹窗，可开启/关闭、设置 24 小时制时间（如 `06:20`）、选择重复（每天 / 工作日 / 周末）并试听天气播报。**提前 1 分钟刷新当前城市数据**，到点立即用最新缓存播报，不在播报前等待网络；通过 `notify-send` 发送通知，优先用 `spd-say` 中文语音播报（缺失时依次回退 `espeak-ng` / `espeak` / 系统提示音）。需保持登录并运行 GNOME Shell，注销或关机期间不会响铃
 - 桌面层显示：挂在 GNOME 背景层，不遮挡普通窗口；整体透明度可循环切换并保存到配置 `opacity`
 - 11 套主题：深色玻璃、浅色卡片、暖阳橘、深海蓝、极简灰、赛博霓虹、林境冒险、精灵乐园、史诗符文、粉彩少女、国风青瓷
@@ -21,7 +22,7 @@
 
 ## 下载安装包（无需克隆仓库）
 
-下载统一 Release `v1.11.1`（与 Android 同一 Release）中的 `qingyu-weather-desktop-ubuntu-v1.11.1.zip`，解压后执行：
+下载统一 Release `v1.12.0`（与 Android 同一 Release）中的 `qingyu-weather-desktop-ubuntu-v1.12.0.zip`，解压后执行：
 
 ```bash
 bash install.sh
@@ -44,7 +45,7 @@ bash desktop/ubuntu/install.sh
 
 脚本会：
 
-1. 复制扩展到 `~/.local/share/gnome-shell/extensions/qingyu-weather@fuermos/`
+1. 复制扩展到 `~/.local/share/gnome-shell/extensions/qingyu-weather@fuermos/`（含 `extension.js`、`desktop-extension.js`、`stylesheet.css`、`metadata.json`）
 2. 将仓库内开源字体复制到 `~/.local/share/fonts/qingyu-weather/` 并刷新字体缓存
 3. 尝试启用扩展
 

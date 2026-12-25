@@ -72,6 +72,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.qingyu.weather.data.AlertItem
 import com.qingyu.weather.data.City
 import com.qingyu.weather.data.DailyItem
+import com.qingyu.weather.data.DeviceStatus
 import com.qingyu.weather.data.HourlyItem
 import com.qingyu.weather.data.LifeIndices
 import com.qingyu.weather.data.WeatherSource
@@ -241,6 +242,7 @@ private fun CityWeatherPage(
                     data.aqi?.let { AirQualityCard(it) }
                     LifeIndicesCard(data)
                     DetailsCard(data)
+                    DeviceStatusCard(updatedAt = data.updatedAt)
                     Footer(data)
                     Spacer(Modifier.navigationBarsPadding())
                 }
@@ -1305,6 +1307,62 @@ private fun DetailsCard(data: WeatherData) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DeviceStatusCard(updatedAt: Long) {
+    val context = LocalContext.current
+    val status = remember(updatedAt) { DeviceStatus.sample(context) }
+    WeatherCard {
+        SectionHeader("设备状态", "本机内存与存储 · 仅本地读取，不上传")
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "内存占用",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    status.appMemoryValue(),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+                Text(
+                    status.appMemoryDetail(),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "可用存储",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    status.appStorageValue(),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+                Text(
+                    status.appStorageDetail(),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "CPU ${status.cpuCores} 核 · 刷新天气时同步读取，不常驻后台",
+            fontSize = 10.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

@@ -56,6 +56,18 @@ struct HourPoint {
     let code: Int
     let precipProb: Int
     let night: Bool
+    let hour: Int
+    let windSpeed: Double
+
+    init(label: String, temp: Int, code: Int, precipProb: Int, night: Bool, hour: Int = -1, windSpeed: Double = 0) {
+        self.label = label
+        self.temp = temp
+        self.code = code
+        self.precipProb = precipProb
+        self.night = night
+        self.hour = hour
+        self.windSpeed = windSpeed
+    }
 }
 
 struct DayPoint {
@@ -64,6 +76,18 @@ struct DayPoint {
     let high: Int
     let low: Int
     let precipProb: Int
+    let sunrise: String
+    let sunset: String
+
+    init(weekday: String, code: Int, high: Int, low: Int, precipProb: Int, sunrise: String = "", sunset: String = "") {
+        self.weekday = weekday
+        self.code = code
+        self.high = high
+        self.low = low
+        self.precipProb = precipProb
+        self.sunrise = sunrise
+        self.sunset = sunset
+    }
 }
 
 struct WeatherSnapshot {
@@ -108,6 +132,7 @@ struct AppConfig {
     var weatherAlarmTime: String = "07:00"
     var weatherAlarmRepeat: String = "daily"
     var weatherAlarmLastFired: String = ""
+    var extensionExpanded: Bool = false
 }
 
 func normalizeAlarmTime(_ raw: String?) -> String? {
@@ -481,6 +506,7 @@ func parseWeather(city: City, weather: [String: Any], air: [String: Any]?) throw
         let temps = hourlyDict["temperature_2m"] as? [Any]
         let codes = hourlyDict["weather_code"] as? [Any]
         let probs = hourlyDict["precipitation_probability"] as? [Any]
+        let winds = hourlyDict["wind_speed_10m"] as? [Any]
         let prefix = currentTime.count >= 13 ? String(currentTime.prefix(13)) : ""
         var start = -1
         for (i, t) in times.enumerated() {
@@ -491,7 +517,7 @@ func parseWeather(city: City, weather: [String: Any], air: [String: Any]?) throw
             }
         }
         if start < 0 { start = 0 }
-        for k in 0..<6 {
+        for k in 0..<24 {
             let idx = start + k
             if idx >= times.count { break }
             let t = strValue(times[idx])
@@ -506,7 +532,9 @@ func parseWeather(city: City, weather: [String: Any], air: [String: Any]?) throw
                 temp: intValue(arrayValue(temps, idx)),
                 code: intValue(arrayValue(codes, idx)),
                 precipProb: intValue(arrayValue(probs, idx)),
-                night: hour < 6 || hour >= 18
+                night: hour < 6 || hour >= 18,
+                hour: hour,
+                windSpeed: numValue(arrayValue(winds, idx)) ?? 0
             ))
         }
     }
@@ -518,6 +546,8 @@ func parseWeather(city: City, weather: [String: Any], air: [String: Any]?) throw
         let highs = dailyDict["temperature_2m_max"] as? [Any]
         let lows = dailyDict["temperature_2m_min"] as? [Any]
         let probs = dailyDict["precipitation_probability_max"] as? [Any]
+        let sunrises = dailyDict["sunrise"] as? [Any]
+        let sunsets = dailyDict["sunset"] as? [Any]
         for i in 0..<3 {
             if i >= times.count { break }
             let label = i == 0 ? "今天" : (i == 1 ? "明天" : "后天")
@@ -526,7 +556,9 @@ func parseWeather(city: City, weather: [String: Any], air: [String: Any]?) throw
                 code: intValue(arrayValue(codes, i)),
                 high: intValue(arrayValue(highs, i)),
                 low: intValue(arrayValue(lows, i)),
-                precipProb: intValue(arrayValue(probs, i))
+                precipProb: intValue(arrayValue(probs, i)),
+                sunrise: strValue(arrayValue(sunrises, i)),
+                sunset: strValue(arrayValue(sunsets, i))
             ))
         }
     }
@@ -833,18 +865,19 @@ final class WidgetView: NSView {
     private func drawWidget(_ ctx: CGContext, _ c: WidgetController) {
         buttons.removeAll()
         let skin = c.skins[c.config.skin]
+        let cardH = c.cardHeight
 
         // 阴影 + 卡片
-        fillRound(ctx, CGRect(x: 2, y: 4, width: CARD_W, height: CARD_H), radius: 21, color: rgba(0, 0, 0, 0.22))
-        fillRound(ctx, CGRect(x: 1, y: 2, width: CARD_W, height: CARD_H), radius: 20, color: rgba(0, 0, 0, 0.12))
-        let cardRect = CGRect(x: 0, y: 0, width: CARD_W, height: CARD_H)
+        fillRound(ctx, CGRect(x: 2, y: 4, width: CARD_W, height: cardH), radius: 21, color: rgba(0, 0, 0, 0.22))
+        fillRound(ctx, CGRect(x: 1, y: 2, width: CARD_W, height: cardH), radius: 20, color: rgba(0, 0, 0, 0.12))
+        let cardRect = CGRect(x: 0, y: 0, width: CARD_W, height: cardH)
         let cardPath = roundRect(cardRect, radius: 20)
         ctx.saveGState()
         ctx.addPath(cardPath)
         ctx.clip()
         let colors = [skin.top.cgColor, skin.bottom.cgColor] as CFArray
         if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0.0, 1.0]) {
-            ctx.drawLinearGradient(grad, start: CGPoint(x: 0, y: 0), end: CGPoint(x: 0, y: CARD_H), options: [])
+            ctx.drawLinearGradient(grad, start: CGPoint(x: 0, y: 0), end: CGPoint(x: 0, y: cardH), options: [])
         }
         drawPattern(ctx, skin: skin)
         ctx.restoreGState()
@@ -858,22 +891,22 @@ final class WidgetView: NSView {
         // 顶部按钮
         let btnSize: CGFloat = 28
         let gap: CGFloat = 6
-        var bx: [CGFloat] = [0, 0, 0, 0]
-        for i in 0..<4 { bx[i] = right - CGFloat(4 - i) * btnSize - CGFloat(3 - i) * gap }
+        var bx: [CGFloat] = [0, 0, 0, 0, 0]
+        for i in 0..<5 { bx[i] = right - CGFloat(5 - i) * btnSize - CGFloat(4 - i) * gap }
         let cityRect = CGRect(x: x0, y: 11, width: bx[0] - x0 - 8, height: 30)
         buttons.append(HitRegion(id: "city", rect: cityRect))
         if hoverId == "city" || pressedId == "city" { fillRound(ctx, cityRect, radius: 9, color: skin.hover) }
         drawText("\(city.name)  ▾", x: cityRect.minX + 8, y: cityRect.minY, w: cityRect.width - 8, h: cityRect.height, size: 18, bold: true, color: skin.primary, align: .left, fontIndex: fontIndex)
 
-        let ids = ["font", "size", "skin", "refresh"]
-        let glyphs = ["文", "Aa", "◐", "↻"]
-        for i in 0..<4 {
+        let ids = ["expand", "font", "size", "skin", "refresh"]
+        let glyphs = [c.config.extensionExpanded ? "▴" : "▾", "文", "Aa", "◐", "↻"]
+        for i in 0..<5 {
             let br = CGRect(x: bx[i], y: 12, width: btnSize, height: btnSize)
             buttons.append(HitRegion(id: ids[i], rect: br))
             if hoverId == ids[i] || pressedId == ids[i] { fillRound(ctx, br, radius: 9, color: skin.hover) }
             let color: NSColor = (ids[i] == "refresh" && c.loading) ? skin.accent : skin.primary
             let glyphSize: CGFloat = ids[i] == "size" ? 13 : (ids[i] == "font" ? 14 : 16)
-            drawText(glyphs[i], x: br.minX, y: br.minY, w: br.width, h: br.height, size: glyphSize, bold: ids[i] != "skin" && ids[i] != "refresh", color: color, align: .center, fontIndex: nil)
+            drawText(glyphs[i], x: br.minX, y: br.minY, w: br.width, h: br.height, size: glyphSize, bold: ids[i] == "expand" || ids[i] == "font", color: color, align: .center, fontIndex: nil)
         }
 
         // 日期 / 状态
@@ -900,7 +933,10 @@ final class WidgetView: NSView {
             let msg = c.loading ? "正在获取最新天气…" : (c.errorMsg.isEmpty ? "暂无天气数据" : c.errorMsg)
             drawText(msg, x: x0, y: 100, w: CARD_W - x0 * 2, h: 80, size: 16, color: skin.primary, align: .center, fontIndex: fontIndex)
             drawText("点击右上角 ↻ 刷新按钮重试，或右键打开菜单", x: x0, y: 178, w: CARD_W - x0 * 2, h: 30, size: 12, color: skin.secondary, align: .center, fontIndex: fontIndex)
-            drawFooter(ctx, skin: skin, x0: x0, right: right, fontIndex: fontIndex)
+            if c.config.extensionExpanded {
+                drawExtensionPanel(ctx, c, skin: skin, x0: x0, right: right, fontIndex: fontIndex)
+            }
+            drawFooter(ctx, skin: skin, x0: x0, right: right, fontIndex: fontIndex, cardH: cardH)
             return
         }
 
@@ -958,13 +994,39 @@ final class WidgetView: NSView {
             }
         }
 
-        drawFooter(ctx, skin: skin, x0: x0, right: right, fontIndex: fontIndex)
+        if c.config.extensionExpanded {
+            drawExtensionPanel(ctx, c, skin: skin, x0: x0, right: right, fontIndex: fontIndex)
+        }
+        drawFooter(ctx, skin: skin, x0: x0, right: right, fontIndex: fontIndex, cardH: cardH)
     }
 
-    private func drawFooter(_ ctx: CGContext, skin: Skin, x0: CGFloat, right: CGFloat, fontIndex: Int) {
+    private func drawExtensionPanel(_ ctx: CGContext, _ c: WidgetController, skin: Skin, x0: CGFloat, right: CGFloat, fontIndex: Int) {
+        let content = desktopExtensionPanelContent(snap: c.snap, machine: c.extensionMachine, now: Date())
+        let y: CGFloat = 273
+        let rect = CGRect(x: x0, y: y, width: right - x0, height: 126)
+        fillRound(ctx, rect, radius: 14, color: skin.panel)
+        drawText(content.title, x: x0 + 12, y: y + 4, w: rect.width - 24, h: 16, size: 10, bold: true, color: skin.secondary, align: .left, fontIndex: fontIndex)
+        drawText(content.verdict, x: x0 + 12, y: y + 21, w: 74, h: 20, size: 12.5, bold: true, color: skin.accent, align: .left, fontIndex: fontIndex)
+        drawText(content.headline, x: x0 + 88, y: y + 21, w: rect.width - 100, h: 20, size: 12.5, bold: true, color: skin.primary, align: .left, fontIndex: fontIndex)
+        drawText(content.detail, x: x0 + 12, y: y + 42, w: rect.width - 24, h: 16, size: 10, color: skin.secondary, align: .left, fontIndex: fontIndex)
+        drawText(content.sunLine, x: x0 + 12, y: y + 59, w: rect.width - 24, h: 16, size: 11, color: skin.primary, align: .left, fontIndex: fontIndex)
+        ctx.saveGState()
+        ctx.setStrokeColor(skin.primary.withAlphaComponent(0.14).cgColor)
+        ctx.setLineWidth(1)
+        ctx.move(to: CGPoint(x: x0 + 12, y: y + 81))
+        ctx.addLine(to: CGPoint(x: right - 12, y: y + 81))
+        ctx.strokePath()
+        ctx.restoreGState()
+        drawText(content.machinePrimary, x: x0 + 12, y: y + 86, w: rect.width - 24, h: 16, size: 10.5, color: skin.primary, align: .left, fontIndex: fontIndex)
+        drawText(content.machineSecondary, x: x0 + 12, y: y + 103, w: rect.width - 24, h: 14, size: 9.5, color: skin.secondary, align: .left, fontIndex: fontIndex)
+        drawText(content.machineHint, x: x0 + 12, y: y + 117, w: rect.width - 24, h: 12, size: 8.5, color: skin.secondary.withAlphaComponent(0.66), align: .left, fontIndex: fontIndex)
+    }
+
+    private func drawFooter(_ ctx: CGContext, skin: Skin, x0: CGFloat, right: CGFloat, fontIndex: Int, cardH: CGFloat) {
         let foot = skin.secondary.withAlphaComponent(0.72)
-        drawText("天气数据：Open-Meteo · CC BY 4.0", x: x0, y: 278, w: 260, h: 14, size: 9.5, color: foot, align: .left, fontIndex: fontIndex)
-        drawText("主题：\(controller?.skins[controller?.config.skin ?? 0].name ?? "") · 右键菜单", x: right - 190, y: 278, w: 190, h: 14, size: 9.5, color: foot, align: .right, fontIndex: fontIndex)
+        let footerY = cardH - 22
+        drawText("天气数据：Open-Meteo · CC BY 4.0", x: x0, y: footerY, w: 260, h: 14, size: 9.5, color: foot, align: .left, fontIndex: fontIndex)
+        drawText("主题：\(controller?.skins[controller?.config.skin ?? 0].name ?? "") · 右键菜单", x: right - 190, y: footerY, w: 190, h: 14, size: 9.5, color: foot, align: .right, fontIndex: fontIndex)
     }
 }
 
@@ -995,10 +1057,21 @@ final class WidgetController: NSObject, NSMenuDelegate {
     var nextWeatherAlarmAt: Date?
     var alarmPreparedFor: Date?
     var speechSynth: NSSpeechSynthesizer?
+    var extensionMachine: ExtensionMachineSnapshot?
+    var extensionTimer: Timer?
+    let extensionProbe = DesktopExtensionMachineProbe()
 
     var zoom: CGFloat {
         let idx = max(0, min(sizeScales.count - 1, config.size))
         return sizeScales[idx]
+    }
+
+    var cardHeight: CGFloat {
+        return CARD_H + (config.extensionExpanded ? desktopExtensionPanelHeight : 0)
+    }
+
+    var contentSize: CGSize {
+        return CGSize(width: BASE_W * zoom, height: (cardHeight + 12) * zoom)
     }
 
     override init() {
@@ -1011,6 +1084,7 @@ final class WidgetController: NSObject, NSMenuDelegate {
         try? fm.createDirectory(at: cacheDir, withIntermediateDirectories: true)
         loadConfig()
         if !fm.fileExists(atPath: configURL.path) { saveConfig() }
+        if config.extensionExpanded { startExtensionTimer() }
         setupWindow()
         setupStatusItem()
         snap = loadCacheForCity(currentCity())
@@ -1051,6 +1125,7 @@ final class WidgetController: NSObject, NSMenuDelegate {
         cfg.weatherAlarmTime = normalizeAlarmTime(obj["weatherAlarmTime"] as? String) ?? "07:00"
         cfg.weatherAlarmRepeat = normalizeAlarmRepeat(obj["weatherAlarmRepeat"] as? String)
         cfg.weatherAlarmLastFired = (obj["weatherAlarmLastFired"] as? String) ?? ""
+        cfg.extensionExpanded = (obj["extensionExpanded"] as? Bool) ?? false
         if let nx = numValue(obj["x"]), let ny = numValue(obj["y"]) {
             cfg.x = nx; cfg.y = ny
         }
@@ -1070,6 +1145,7 @@ final class WidgetController: NSObject, NSMenuDelegate {
             "weatherAlarmTime": config.weatherAlarmTime,
             "weatherAlarmRepeat": config.weatherAlarmRepeat,
             "weatherAlarmLastFired": config.weatherAlarmLastFired,
+            "extensionExpanded": config.extensionExpanded,
             "cities": config.cities.map { ["name": $0.name, "lat": $0.lat, "lon": $0.lon] },
         ]
         if let x = config.x { dict["x"] = x }
@@ -1113,7 +1189,7 @@ final class WidgetController: NSObject, NSMenuDelegate {
         view?.needsDisplay = true
         let lat = String(format: "%.4f", city.lat)
         let lon = String(format: "%.4f", city.lon)
-        let weatherStr = "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,is_day&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=4&wind_speed_unit=kmh"
+        let weatherStr = "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,is_day&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=4&wind_speed_unit=kmh"
         let airStr = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=\(lat)&longitude=\(lon)&current=us_aqi&timezone=auto"
         guard let weatherURL = URL(string: weatherStr), let airURL = URL(string: airStr) else {
             loading = false; errorMsg = "请求地址无效"; view?.needsDisplay = true; return
@@ -1176,7 +1252,7 @@ final class WidgetController: NSObject, NSMenuDelegate {
     }
 
     func setupWindow() {
-        let size = CGSize(width: BASE_W * zoom, height: BASE_H * zoom)
+        let size = contentSize
         window = WidgetWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isOpaque = false
         window.backgroundColor = .clear
@@ -1227,7 +1303,7 @@ final class WidgetController: NSObject, NSMenuDelegate {
 
     func applySize() {
         guard window != nil else { return }
-        let size = CGSize(width: BASE_W * zoom, height: BASE_H * zoom)
+        let size = contentSize
         let oldFrame = window.frame
         var newFrame = NSRect(x: oldFrame.minX, y: oldFrame.maxY - size.height, width: size.width, height: size.height)
         let origin = clampOrigin(newFrame.origin, size: size)
@@ -1275,6 +1351,7 @@ final class WidgetController: NSObject, NSMenuDelegate {
         guard let menu = menu else { return }
         menu.removeAllItems()
         addMenuItem(menu, "刷新天气", #selector(refreshClicked(_:)))
+        addMenuItem(menu, config.extensionExpanded ? "收起扩展面板" : "展开扩展面板", #selector(toggleExtensionFromMenu(_:)))
         addMenuItem(menu, window.isVisible ? "隐藏组件" : "显示组件", #selector(toggleVisibility(_:)))
         menu.addItem(.separator())
 
@@ -1404,8 +1481,43 @@ final class WidgetController: NSObject, NSMenuDelegate {
         case "skin": cycleSkin()
         case "font": cycleFont()
         case "size": cycleSize()
+        case "expand": toggleExtension()
         default: break
         }
+    }
+
+    func toggleExtension() {
+        config.extensionExpanded.toggle()
+        saveConfig()
+        if config.extensionExpanded {
+            startExtensionTimer()
+        } else {
+            stopExtensionTimer()
+        }
+        applySize()
+        clampWindow()
+        view?.needsDisplay = true
+    }
+
+    func startExtensionTimer() {
+        extensionTimer?.invalidate()
+        extensionMachine = extensionProbe.sample()
+        view?.needsDisplay = true
+        extensionTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
+            guard let self = self, self.config.extensionExpanded else { return }
+            self.extensionMachine = self.extensionProbe.sample()
+            self.view?.needsDisplay = true
+        }
+    }
+
+    func stopExtensionTimer() {
+        extensionTimer?.invalidate()
+        extensionTimer = nil
+        extensionMachine = nil
+    }
+
+    @objc func toggleExtensionFromMenu(_ sender: Any?) {
+        toggleExtension()
     }
 
     func cycleCity() {
@@ -1700,6 +1812,7 @@ final class WidgetController: NSObject, NSMenuDelegate {
         refreshTimer?.invalidate()
         toastTimer?.invalidate()
         alarmTimer?.invalidate()
+        extensionTimer?.invalidate()
         speechSynth?.stopSpeaking()
     }
 }

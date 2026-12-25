@@ -9,9 +9,9 @@
 
 | 平台 | 技术方案 | 目录 | 构建方式 | 产物 |
 | --- | --- | --- | --- | --- |
-| Windows 10/11 | C# WinForms 自绘 + 分层窗口（.NET Framework 4.x，无运行时依赖） | `desktop/windows/` | `powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1` | 单文件 `QingyuWeatherDesktop.exe`（约 22 MB，内嵌字体，支持自动升级） |
-| Ubuntu 24.04+（GNOME 45–50） | GNOME Shell 扩展（GJS ESM） | `desktop/ubuntu/` | `bash desktop/ubuntu/install.sh` / `package.sh` | 安装到 `~/.local/share/gnome-shell/extensions/qingyu-weather@fuermos`；发布包为 `qingyu-weather-desktop-ubuntu-v<VERSION>.zip` |
-| macOS 12+ | 单文件 Swift AppKit 自绘（无 Electron） | `desktop/macos/` | `bash desktop/macos/build.sh`（需 Xcode CLT） | `dist/QingyuWeather.app` + `qingyu-weather-desktop-macos-v<VERSION>.zip`（内嵌 OFL 字体） |
+| Windows 10/11 | C# WinForms 自绘 + 分层窗口（.NET Framework 4.x，无运行时依赖） | `desktop/windows/` | `powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1` | 单文件 `QingyuWeatherDesktop.exe`（约 22 MB，内嵌字体与 `DesktopExtension.cs` 扩展包，支持自动升级） |
+| Ubuntu 24.04+（GNOME 45–50） | GNOME Shell 扩展（GJS ESM） | `desktop/ubuntu/` | `bash desktop/ubuntu/install.sh` / `package.sh` | 安装到 `~/.local/share/gnome-shell/extensions/qingyu-weather@fuermos`；发布包为 `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（含 `desktop-extension.js`） |
+| macOS 12+ | Swift AppKit 自绘（无 Electron） | `desktop/macos/` | `bash desktop/macos/build.sh`（需 Xcode CLT） | `dist/QingyuWeather.app` + `qingyu-weather-desktop-macos-v<VERSION>.zip`（内嵌 OFL 字体，`DesktopExtension.swift` 合并编译进 App） |
 
 各自平台详细说明见对应子目录 README。
 
@@ -19,7 +19,7 @@
 
 发布页：<https://github.com/fuermos/qingyu-weather/releases>（取最新版本 `vX.Y.Z`，与 Android APK 在同一个 Release）
 
-| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.11.1） | 使用方式 | 升级方式 |
+| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.12.0） | 使用方式 | 升级方式 |
 | --- | --- | --- | --- |
 | Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe`（单文件，双击即用，无需安装） | 双击运行 | 右键托盘图标 →「检查更新」：自动下载新 exe、后台替换并重启；每天首次启动也会静默检查一次，发现新版本用托盘气泡提示 |
 | Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（内含扩展、内置字体、安装与升级脚本） | 解压后 `bash install.sh` | 解压包内 `bash upgrade.sh` 一键拉取最新发布并重装 |
@@ -36,11 +36,13 @@
 - 当前天气：温度、体感、天气现象、湿度、最高/最低、风向风速、US AQI；日期行显示「公历 + 星期（节日当天替换为节日名）· 农历」，仅交节当天追加节气名（离线内嵌 1999–2060 年农历与节气表，不联网、不新增依赖）
 - 6 小时逐小时预报（降水概率 ≥20% 提示）+ 未来 3 天预报（**保留小时预测**）
 - 右上角按钮：
+  - `▾/▴`：展开/收起扩展面板（Windows 右键/托盘菜单也可切换）；展开后显示散步建议、日出日落与日照时长，以及 CPU 负载、内存、磁盘可用量和运行时长
   - `文`：切换字体（系统默认 / 思源黑体 / 霞鹜文楷）
   - `Aa`：调整字号（Windows 5 档：小 / 标准 / 大 / 特大 / 超大，90%–160%，整体等比缩放并在状态行提示当前百分比；Ubuntu / macOS 4 档：小 / 标准 / 大 / 特大）
   - `◐`：切换主题皮肤（11 套）
   - `◑`（Ubuntu）：切换透明度（100% → 90% → … → 30%）
   - `↻`：手动刷新，不跳转其他界面
+- **独立扩展包（v1.12.0）**：Windows / Ubuntu / macOS 各自新增独立扩展模块并打进安装包，折叠状态下原有紧凑布局、字体/主题/刷新/天气闹钟等主体功能保持不变。展开时每 5 秒采样一次本机状态，收起后停止采样并清理计时器，不常驻、不联网、不新增权限；展开状态写入 `config.json`（`extensionExpanded`），重启后恢复。
 - 城市切换（预置 8 个国内城市：长沙、北京、上海、广州、深圳、成都、杭州、武汉；Windows 点击城市名弹出下拉菜单，可搜索并添加全国任意城市 / 县级市 / 区县，如「宁乡」；Ubuntu/macOS 可在配置文件中添加）
 - 天气数据源（Windows）：右键/托盘菜单「天气数据源」可在 **Open-Meteo**（默认，CC BY 4.0）与 **小米天气**（非官方接口，个人学习自用，仅供参考）之间切换，底部显示当前来源并自动隔离不同数据源缓存；Ubuntu / macOS 目前固定使用 Open-Meteo
 - **天气闹钟（Windows / Ubuntu / macOS，v1.11.1）**：统一在设定时间前 1 分钟刷新当前城市天气并写入缓存，到点立即用最新缓存播报，不在播报前等待网络（若到点前刷新尚未完成，直接用现有缓存准时播报）。
@@ -85,6 +87,7 @@
 
 ## 验证记录
 
+- 2026-12-25：v1.12.0 三端桌面新增独立扩展包（`DesktopExtension.cs` / `desktop-extension.js` / `DesktopExtension.swift`）：紧凑组件不变，右上角新增展开按钮，展开后显示散步建议、日出日落/日照和 CPU 负载/内存/磁盘/运行时长，仅在展开时每 5 秒采样。Windows 本机实测：折叠 `440×312` 与原界面一致；点击展开按钮变 `440×460`，面板显示「适合散步 今天 12:00–14:00 散步 / 日出 07:19 · 日落 17:40 · 日照 10小时21分 / CPU 24% · 内存 18.6/27.9 GB (67%) / 磁盘可用 96.7 GB / 223 GB · 已运行 1小时57分」；5 秒后再次采样 CPU 数值变化；收起后 `extensionExpanded=false` 并恢复 `440×312`；以展开状态重启后配置恢复、窗口 `440×460` 且采样继续。Android `testDebugUnitTest` 40 项（39 通过、LiveEdgeTtsTest 1 项跳过），`assembleRelease` 通过，APK `1.12.0` / versionCode `11200`，签名 SHA-256 仍为 `fae9f9d5606213a41e38029191c82e15d86ca59466ff6fb1636f44bbb16de7ff`。Ubuntu `node --check` 与扩展包单测 6 项通过，`package.sh` 生成 `qingyu-weather-desktop-ubuntu-v1.12.0.zip` 并核对内含 `desktop-extension.js`；Ubuntu 脚本 `bash -n` 通过，本机无 GNOME 会话未做运行态验证。macOS 本机无 Swift 工具链，`build.sh` 已改为合并编译 `DesktopExtension.swift`，`bash -n` 通过，仍需 macOS 或 GitHub Actions 编译验证。
 - 2026-12-25：v1.11.1 天气闹钟升级为「提前 1 分钟刷新、到点准时播报」并补齐 Ubuntu / macOS。Windows 实测临时设置 08:02：08:01:31 记录「提前 1 分钟刷新天气数据」与「闹钟前刷新结束」，08:02:01 触发并立即开始播报（延迟 1 秒，随后把检查间隔收紧为 1 秒），08:02:10 语音播报完成，随后恢复原配置。Android 新增提前 1 分钟 `ACTION_ALARM_PRE` 仅刷新缓存、正式闹钟只读缓存立即播报，新增单测覆盖预刷新时间 06:19、提前 2 分钟容忍、过早/过期广播拒绝；`testDebugUnitTest` 共 35 项（34 通过、LiveEdgeTtsTest 1 项跳过），`assembleRelease` 通过，APK 签名仍与旧版一致（`fae9f9d5…`）。Ubuntu 扩展通过 `node --check`、闹钟纯函数测试（同日/次日/工作日跳过/lastFired 去重/播报文本）并重新打包；macOS 源码已加入闹钟菜单、提前刷新与系统语音播报，需在 macOS 上由 `build.sh` 或 GitHub Actions 编译验证。
 - 2026-12-25：v1.11.0 Windows 桌面新增天气闹钟（菜单开关/24 小时制时间/每天·工作日·周末/试听；到点刷新当前城市最多等 12 秒，托盘气泡 + 系统中文 TTS 播报，TTS 不可用时提示音 6 秒兜底；配置与触发写入 config.json/runtime.log）。本机实测临时设置 07:50，日志记录「下一次天气闹钟：2026-12-25 07:50」「天气闹钟触发：2026-12-25 07:50，实际=07:50:00，延迟=0 秒」「播报文本：早上好，宁乡今天阴，气温3到10度，当前5度…」「天气闹钟语音播报完成」，随后已恢复原配置（闹钟关闭）。Android 修复天气闹钟提前响：`WeatherAlarmScheduler` 改用 `setExactAndAllowWhileIdle` 并记录 `alarm_scheduled_at`，接收器对提前触发（10 秒容差、最多提前 6 小时）静默重排，新增单测覆盖 06:20 被 06:12 提前触发、旧预约残留、时钟回调、正常/迟到与跨午夜提前；`testDebugUnitTest` 34 项中 33 项通过、LiveEdgeTtsTest 1 项跳过；Windows 与 Android `assembleRelease` 构建通过，APK 签名 SHA-256 与旧版一致（`fae9f9d5…`）可覆盖安装，Ubuntu 同版本号重新出包。
 - 2026-12-24：v1.10.17 Windows 桌面组件新增「天气数据源」切换（Open-Meteo / 小米天气非官方接口）：菜单勾选、小米 geo 反查 locationKey、weather/all 解析（实况、6 小时逐小时、3 天、AQI、小米码转 WMO）、底部来源与许可弹窗更新、缓存按 source 隔离、旧配置迁移。本机实测小米接口 `weathercn:101250109` 解析得到当前温度/体感/湿度/风/AQI 与 6 小时、3 天预报；Windows 构建通过；Ubuntu 与 Android 同版本号重新出包。
@@ -106,5 +109,5 @@
 - 2026-12-22：v1.10.1 Windows 桌面组件新增 IP 自动定位（启动默认定位 + 右键菜单手动定位 + 开关），中文城市名直接来自 `ipwho.is`。
 - 2026-12-22：v1.10.0 起桌面端并入 `main`，三个平台与 Android 共用根目录 `VERSION` 与同一个 `v*` Release；Windows 组件更新器同时识别 `v*` 与旧 `desktop-v*`，Ubuntu/macOS `upgrade.sh` 同步放宽匹配；构建脚本统一从 `VERSION` 注入版本号。
 - 2026-12-22：Windows 组件新增「检查更新」自动升级，重新编译并在 Win11 实跑验证；Ubuntu 发布 zip 已打包（内含字体 + install/upgrade 脚本），脚本均通过 `bash -n` 语法检查；macOS 新增 zip 打包与 `upgrade.sh`，由 GitHub Actions 构建。
-- Ubuntu 扩展：`node --check` 语法检查通过；本机无 GNOME 会话，未做 GNOME 运行态验证，安装需要 Ubuntu 24.04+。
-- macOS 应用：本机无 macOS/Swift 工具链，未做编译验证；需在 macOS 上执行 `desktop/macos/build.sh` 构建后运行。
+- Ubuntu 扩展：`node --check` 与扩展包纯函数单测通过，`package.sh` 打包并核对文件完整；本机无 GNOME 会话，未做 GNOME 运行态验证，安装需要 Ubuntu 24.04+。
+- macOS 应用：本机无 macOS/Swift 工具链，未做编译验证；`DesktopExtension.swift` 已纳入 `build.sh` 合并编译，需在 macOS 或 GitHub Actions 上执行构建后运行。
