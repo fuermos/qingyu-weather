@@ -49,6 +49,26 @@ class I18nTest {
     }
 
     @Test
+    fun chineseWeekdayLabels_areNotTranslated() {
+        I18n.setLanguage(null)
+        assertEquals("今天", I18n.formatWeekday("今天"))
+        assertEquals("明天", I18n.formatWeekday("明天"))
+        assertEquals("后天", I18n.formatWeekday("后天"))
+        assertEquals("周六", I18n.formatWeekday("周六"))
+        assertEquals("周日", I18n.formatWeekday("周日"))
+    }
+
+    @Test
+    fun englishWeekdayLabels_areTranslated() {
+        I18n.setLanguage("en")
+        assertEquals("Today", I18n.formatWeekday("今天"))
+        assertEquals("Tomorrow", I18n.formatWeekday("明天"))
+        assertEquals("Day+2", I18n.formatWeekday("后天"))
+        assertEquals("Sat", I18n.formatWeekday("周六"))
+        assertEquals("Sun", I18n.formatWeekday("周日"))
+    }
+
+    @Test
     fun english_edgeVoiceMapping() {
         assertEquals("en-US-AriaNeural", EdgeTtsOptions.voiceForLanguage("zh-CN-XiaoxiaoNeural", true))
         assertEquals("zh-CN-XiaoxiaoNeural", EdgeTtsOptions.voiceForLanguage("zh-CN-XiaoxiaoNeural", false))

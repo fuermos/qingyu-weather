@@ -4,10 +4,12 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.14.0`（全平台统一版本，Android versionCode = 11400；版本号唯一来源为根目录 [`VERSION`](VERSION)）
+- 当前版本：`v1.14.1`（全平台统一版本，Android versionCode = 11401；版本号唯一来源为根目录 [`VERSION`](VERSION)）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
+
+> v1.14.1：**修复中文模式桌面小组件逐日预报中英混合**——Android 桌面小组件在简体中文模式下把「今天 / 明天 / 后天」错误显示成 `Today / Tomorrow / Day+2`，原因是 `I18n.formatWeekday()` 未判断当前语言；现改为仅英文模式翻译，中文原样显示。同步修复 Windows 桌面组件 `Loc.CompactDay()` 的同类问题。Android 新增中英文星期标签回归测试（单测 50 项：49 通过、1 项联网 Edge TTS 跳过），重新构建 v1.14.1 APK（versionCode 11401，签名与 v1.14.0 一致，可覆盖安装）与 Windows 单文件 exe；Ubuntu 重新打包 v1.14.1 zip。
 
 > v1.14.0：**新增「骑摩托天气/时间建议」**——在原有「散步建议」下方新增独立卡片，面向骑摩托出行给出明确结论（适合骑行 / 今晚已过 / 暂不建议）、最多 2 段推荐时段与原因标签。相比散步更严格：只在日出后 1 小时至日落前 1 小时推荐，排除雨雪、雷暴、大雾/霾/沙尘、大风（>35km/h）、降水概率 ≥40%、降水量 ≥0.5mm、AQI >150、气温 ≤0℃ 或 ≥36℃，并额外扣分湿滑路面与午后闷热；优先连续 2 小时、气温 15–26℃、微风且空气良好的窗口，避开夜间与早晚逆光。Android 首页为独立卡片并支持中英文；Windows / Ubuntu / macOS 桌面扩展面板同步加入骑行建议行（面板高度调整为 194px），中英文文案与动态句式同步补齐。Android 单测新增 4 项骑行用例（共 48 项，47 通过、1 项联网 Edge TTS 跳过）；Ubuntu 扩展单测新增 3 项（共 9 项全部通过）并完成中英文翻译检查。Windows 本机已重新构建 Android 发布 APK（versionCode 11400，签名 SHA-256 与线上 v1.13.0 一致）与 Windows 单文件 exe，并实测折叠/展开扩展面板正常显示「骑摩托建议」；Ubuntu 重新打包 `qingyu-weather-desktop-ubuntu-v1.14.0.zip`；macOS 源码同步接入，本机无 Swift 工具链，待 macOS 或 GitHub Actions 编译验证。
 

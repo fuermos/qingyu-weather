@@ -19,7 +19,7 @@
 
 发布页：<https://github.com/fuermos/qingyu-weather/releases>（取最新版本 `vX.Y.Z`，与 Android APK 在同一个 Release）
 
-| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前与线上最新均为 1.14.0） | 使用方式 | 升级方式 |
+| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前与线上最新均为 1.14.1） | 使用方式 | 升级方式 |
 | --- | --- | --- | --- |
 | Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe`（单文件，双击即用，无需安装） | 双击运行 | 右键托盘图标 →「检查更新」：自动下载新 exe、后台替换并重启；每天首次启动也会静默检查一次，发现新版本用托盘气泡提示 |
 | Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（内含扩展、内置字体、安装与升级脚本） | 解压后 `bash install.sh` | 解压包内 `bash upgrade.sh` 一键拉取最新发布并重装 |
@@ -89,6 +89,7 @@
 
 ## 验证记录
 
+- 2026-12-26：v1.14.1 修复中文模式桌面小组件逐日预报中英混合。Android `I18n.formatWeekday()` 在非英文模式直接返回中文标签，新增 2 项中英文回归测试；`testDebugUnitTest` 共 50 项（49 通过、LiveEdgeTtsTest 1 项联网跳过），`assembleRelease` 通过，APK v1.14.1 / versionCode 11401（23,863,252 字节，SHA-256 `d4fb253b…`），签名 SHA-256 与 v1.14.0 一致（`fae9f9d5…`），可覆盖升级。Windows `Loc.CompactDay()` 增加 `IsEnglish` 判断，重新编译单文件 exe（22,528,000 字节，SHA-256 `5ba3d1de…`），并通过反射验证中文模式返回「今天 / 明天 / 后天」、英文模式返回 `Today`。Ubuntu `node --check`、脚本语法检查与扩展单测 9 项全部通过，`package.sh` 生成 `qingyu-weather-desktop-ubuntu-v1.14.1.zip`（15,592,549 字节，12 个文件）。
 - 2026-12-26：v1.14.0 新增「骑摩托天气/时间建议」：Android 首页独立卡片（最多 2 段推荐）；Windows / Ubuntu / macOS 扩展面板新增骑行建议行，中英文文案与动态句式同步补齐。Windows 本机重新构建 Windows exe（22,528,000 字节，SHA-256 `b5b5db4f2137b3cac41cf984448867443a0f9bae2a8f5454e2bfc21987a6cde9`），实测展开扩展面板显示「扩展面板 · 散步、骑行与机器 / 适合散步 / 适合骑行 今天 11:00–13:00 骑摩托 / 日落 / CPU·内存·磁盘·运行时长」，收起后恢复紧凑布局；Android `testDebugUnitTest` 共 48 项（47 通过、LiveEdgeTtsTest 1 项联网跳过），`assembleRelease` 通过，APK v1.14.0 / versionCode 11400（23,863,256 字节），签名 SHA-256 与线上 v1.13.0 一致（`fae9f9d5…`）；Ubuntu `node --check` 通过、扩展单测 9 项通过，`package.sh` 生成 `qingyu-weather-desktop-ubuntu-v1.14.0.zip`（15,592,549 字节）并核对 zip 内 12 个文件与脚本权限；本机无 GNOME 运行态未做界面实测。macOS 源码已同步接入，本机无 Swift 工具链未编译，需 macOS 或 GitHub Actions 验证。
 - 2026-12-25：v1.13.0 多语言（默认中文 / 可选 English）。Windows 本机实测中文默认界面与展开面板、右键菜单含「语言 / Language」；切换英文后验证当前天气、体感/高低温/风、逐小时、逐日（Today / Tmrw / Day 2 紧凑标签）、AQI、日期/农历/节日、扩展面板（Walk OK、Sunrise/Sunset/Daylight、CPU/RAM、Disk free · Uptime）全部英文且无截断，随后恢复原中文配置并验证 v1.13.0 正常启动刷新（日志确认配置加载与 Open-Meteo 刷新成功）。Android 单测 `testDebugUnitTest` 44 项通过（其中 1 项默认跳过的联网 Edge TTS 测试）、0 失败，`assembleRelease` 通过，APK v1.13.0 / versionCode 11300（23,846,088 字节）。Ubuntu `node --check` 通过、扩展单测 6 项通过，`package.sh` 生成 `qingyu-weather-desktop-ubuntu-v1.13.0.zip`（15,591,082 字节），核对内含 `localization.js` 与 `i18n-en.json`；本机无 GNOME 运行态未做界面实测。macOS 已接入 `Localization.swift` 与配置/菜单/弹窗翻译并在 `build.sh` 合并编译，本机无 Swift 工具链未编译，需 macOS 或 GitHub Actions 验证。
 

@@ -26,19 +26,22 @@ object I18n {
     }
 
     /** 动态文本中的数字/时间/日期等通用本地化，供常规翻译与语言包复用。 */
-    fun formatWeekday(day: String): String = when (day) {
-        "今天" -> "Today"
-        "明天" -> "Tomorrow"
-        "后天" -> "Day+2"
-        "昨天" -> "Yesterday"
-        "周一" -> "Mon"
-        "周二" -> "Tue"
-        "周三" -> "Wed"
-        "周四" -> "Thu"
-        "周五" -> "Fri"
-        "周六" -> "Sat"
-        "周日", "周天" -> "Sun"
-        else -> day
+    fun formatWeekday(day: String): String {
+        if (!isEnglish) return day
+        return when (day) {
+            "今天" -> "Today"
+            "明天" -> "Tomorrow"
+            "后天" -> "Day+2"
+            "昨天" -> "Yesterday"
+            "周一" -> "Mon"
+            "周二" -> "Tue"
+            "周三" -> "Wed"
+            "周四" -> "Thu"
+            "周五" -> "Fri"
+            "周六" -> "Sat"
+            "周日", "周天" -> "Sun"
+            else -> day
+        }
     }
 
     fun hasCjk(text: String): Boolean = text.any { it in '\u4E00'..'\u9FFF' }

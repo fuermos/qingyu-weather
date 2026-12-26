@@ -82,6 +82,7 @@ namespace QingyuWeatherDesktop
 
         public static string CompactDay(string zh)
         {
+            if (!IsEnglish) return zh;
             switch (zh)
             {
                 case "今天": return "Today";
