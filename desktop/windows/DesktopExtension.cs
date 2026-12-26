@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -41,6 +42,13 @@ namespace QingyuWeatherDesktop
             return "日出 " + Sunrise + " · 日落 " + Sunset +
                 (string.IsNullOrEmpty(Daylight) ? "" : " · " + Daylight);
         }
+    }
+
+    public class RidingAdvice
+    {
+        public string Verdict = "暂不建议";
+        public string Headline = "暂无骑行建议";
+        public string Detail = "";
     }
 
     public static class MachineProbe
@@ -399,11 +407,163 @@ namespace QingyuWeatherDesktop
                 result.Detail = "剩余时段条件一般，建议选择更稳定时段或室内活动";
             return result;
         }
+
+        public static RidingAdvice BuildRidingAdvice(WeatherSnapshot snap, DateTime now)
+        {
+            RidingAdvice result = new RidingAdvice();
+            if (snap == null)
+            {
+                result.Detail = "刷新天气后显示骑行建议";
+                return result;
+            }
+
+            DayPoint today = snap.daily != null && snap.daily.Count > 0 ? snap.daily[0] : null;
+            DayPoint tomorrow = snap.daily != null && snap.daily.Count > 1 ? snap.daily[1] : null;
+            int todaySunrise = ParseClock(today != null ? today.sunrise : null);
+            int todaySunset = ParseClock(today != null ? today.sunset : null);
+            bool hasTodaySun = todaySunrise >= 0 && todaySunset >= 0 && todaySunset > todaySunrise;
+            int sunrise = hasTodaySun ? todaySunrise : 6 * 60;
+            int sunset = hasTodaySun ? todaySunset : 19 * 60;
+            int tomorrowSunrise = ParseClock(tomorrow != null ? tomorrow.sunrise : null);
+            if (tomorrowSunrise < 0) tomorrowSunrise = sunrise;
+            int tomorrowSunset = ParseClock(tomorrow != null ? tomorrow.sunset : null);
+            if (tomorrowSunset < 0 || tomorrowSunset <= tomorrowSunrise) tomorrowSunset = sunset;
+            int nowMin = now.Hour * 60 + now.Minute;
+
+            if (snap.hourly == null || snap.hourly.Count == 0)
+            {
+                bool bad = IsWetOrSevere(snap.code) || snap.windSpeed > 35;
+                result.Verdict = bad ? "暂不建议" : "适合骑行";
+                result.Headline = bad ? "当前暂不建议骑摩托" : "当前可以骑车出发";
+                result.Detail = bad
+                    ? "有降水或风力偏大，请改乘其他交通"
+                    : string.Format(CultureInfo.InvariantCulture, "当前 {0}°，骑行注意保暖与防风", (int)Math.Round(snap.currentTemp));
+                return result;
+            }
+
+            int count = Math.Min(24, snap.hourly.Count);
+            int[] minsArr = new int[count];
+            int[] dayArr = new int[count];
+            int[] scoreArr = new int[count];
+            bool[] okArr = new bool[count];
+            int prevMinutes = -1;
+            int dayOffset = 0;
+            for (int i = 0; i < count; i++)
+            {
+                HourPoint hp = snap.hourly[i];
+                int h = HourOf(hp, snap.currentTime);
+                if (h < 0)
+                {
+                    okArr[i] = false;
+                    minsArr[i] = 0;
+                    dayArr[i] = 0;
+                    continue;
+                }
+                int mins = h * 60;
+                if (i == 0)
+                {
+                    dayOffset = 0;
+                }
+                else if (mins < prevMinutes)
+                {
+                    dayOffset++;
+                }
+                prevMinutes = mins;
+                minsArr[i] = mins;
+                dayArr[i] = dayOffset;
+                if (dayOffset > 1) continue;
+                if (dayOffset == 0 && mins < nowMin) continue;
+                int sunRise = dayOffset == 0 ? sunrise : tomorrowSunrise;
+                int sunSet = dayOffset == 0 ? sunset : tomorrowSunset;
+                // 骑行只在白天光线充足时推荐：日出后 1 小时到日落前 1 小时。
+                if (mins < sunRise + 60 || mins + 60 > sunSet - 60) continue;
+                if (IsWetOrSevere(hp.code)) continue;
+                if (hp.precipProb >= 40) continue;
+                if (hp.temp >= 36 || hp.temp <= 0) continue;
+                double wind = hp.windSpeed > 0 ? hp.windSpeed : (snap.windSpeed > 0 ? snap.windSpeed : 0);
+                if (wind > 35) continue;
+                int? aqi = snap.aqi;
+                if (aqi.HasValue && aqi.Value > 150) continue;
+
+                int score = 72;
+                if (hp.temp >= 15 && hp.temp <= 26) score += 18;
+                else if (hp.temp >= 10 && hp.temp <= 29) score += 10;
+                else if (hp.temp >= 5 && hp.temp <= 32) score += 0;
+                else score -= 16;
+                if (wind <= 15) score += 10;
+                else if (wind <= 25) score += 4;
+                else score -= 10;
+                if (aqi.HasValue)
+                {
+                    if (aqi.Value <= 50) score += 8;
+                    else if (aqi.Value <= 100) score += 2;
+                    else score -= 12;
+                }
+                if (hp.precipProb <= 10) score += 6;
+                else if (hp.precipProb >= 25) score -= 10;
+                int hour = mins / 60;
+                if (hp.temp >= 30 && hour >= 11 && hour <= 16) score -= 12;
+                if (score < 68) continue;
+                okArr[i] = true;
+                scoreArr[i] = score;
+            }
+
+            int best = -1;
+            for (int i = 0; i < count; i++)
+            {
+                if (!okArr[i]) continue;
+                if (best < 0 || scoreArr[i] > scoreArr[best] ||
+                    (scoreArr[i] == scoreArr[best] && dayArr[i] * 1440 + minsArr[i] < dayArr[best] * 1440 + minsArr[best]))
+                {
+                    best = i;
+                }
+            }
+
+            if (best >= 0)
+            {
+                int endIdx = best + 1 < count && okArr[best + 1] &&
+                    dayArr[best + 1] == dayArr[best] && minsArr[best + 1] - minsArr[best] == 60
+                    ? best + 1 : best;
+                int maxEnd = dayArr[best] == 0 ? sunset : tomorrowSunset;
+                int startMin = minsArr[best];
+                int endMin = Math.Min(minsArr[endIdx] + 60, maxEnd);
+                string dayLabel = dayArr[best] == 0 ? "今天" : "明天";
+                HourPoint chosen = snap.hourly[best];
+                result.Verdict = "适合骑行";
+                result.Headline = dayLabel + " " + FormatClock(startMin) + "–" + FormatClock(endMin) + " 骑摩托";
+                result.Detail = ReasonFor(chosen, chosen.temp, "优先时段");
+                return result;
+            }
+
+            if (hasTodaySun && nowMin >= todaySunset)
+            {
+                result.Verdict = "今晚已过";
+                result.Headline = "今天日落已过，明天再骑车出发";
+                result.Detail = "明天日出 " + NormalizeClock(tomorrow != null ? tomorrow.sunrise : null) + "，白天光线充足时再骑车";
+                return result;
+            }
+
+            result.Verdict = "暂不建议";
+            result.Headline = "今天暂不建议骑摩托";
+            bool wetOrFog = IsWetOrSevere(snap.code) || (today != null && today.precipProb >= 40) ||
+                (snap.hourly != null && snap.hourly.Any(h => IsWetOrSevere(h.code) || h.precipProb >= 40));
+            if (wetOrFog)
+                result.Detail = "有降水或大雾，骑摩托请改乘其他交通";
+            else if (snap.windSpeed > 35)
+                result.Detail = "风力较大，骑摩托请改乘其他交通";
+            else if (today != null && today.high >= 35)
+                result.Detail = "午后气温过高，建议避开高温时段";
+            else if (today != null && today.low <= 0)
+                result.Detail = "气温过低，骑摩托请改乘其他交通";
+            else
+                result.Detail = "剩余时段条件一般，建议改乘其他交通";
+            return result;
+        }
     }
 
     public partial class WidgetForm
     {
-        private const float ExtensionPanelHeight = 148f;
+        private const float ExtensionPanelHeight = 194f;
         private bool extensionExpanded = false;
         private MachineStatus extensionMachine = null;
         private DateTime extensionMachineSampledAt = DateTime.MinValue;
@@ -490,30 +650,40 @@ namespace QingyuWeatherDesktop
 
             float tx = x0 + 12f;
             float tw = right - x0 - 24f;
-            DrawText(g, "扩展面板 · 散步与机器", 9.5f, FontStyle.Bold, skin.accent,
+            DrawText(g, "扩展面板 · 散步、骑行与机器", 9.5f, FontStyle.Bold, skin.accent,
                 new RectangleF(tx, panelY + 6f, tw, 16f), StringAlignment.Near, StringAlignment.Center);
 
             WalkingAdvice advice = DesktopExtensionLogic.BuildWalkingAdvice(snapshot, DateTime.Now);
             Color verdictColor = advice.Verdict == "适合散步" ? skin.primary : skin.accent;
             float verdictW = Loc.IsEnglish ? 92f : 78f;
             DrawText(g, advice.Verdict, 11.5f, FontStyle.Bold, verdictColor,
-                new RectangleF(tx, panelY + 22f, verdictW, 18f), StringAlignment.Near, StringAlignment.Center);
+                new RectangleF(tx, panelY + 22f, verdictW, 17f), StringAlignment.Near, StringAlignment.Center);
             DrawText(g, advice.Headline, 11.5f, FontStyle.Regular, skin.primary,
-                new RectangleF(tx + verdictW, panelY + 22f, tw - verdictW, 18f), StringAlignment.Near, StringAlignment.Center);
+                new RectangleF(tx + verdictW, panelY + 22f, tw - verdictW, 17f), StringAlignment.Near, StringAlignment.Center);
             DrawText(g, advice.Detail, 9.5f, FontStyle.Regular, skin.secondary,
-                new RectangleF(tx, panelY + 39f, tw, 15f), StringAlignment.Near, StringAlignment.Center);
+                new RectangleF(tx, panelY + 39f, tw, 14f), StringAlignment.Near, StringAlignment.Center);
+
+            RidingAdvice riding = DesktopExtensionLogic.BuildRidingAdvice(snapshot, DateTime.Now);
+            Color ridingColor = riding.Verdict == "适合骑行" ? skin.primary : skin.accent;
+            DrawText(g, riding.Verdict, 11.5f, FontStyle.Bold, ridingColor,
+                new RectangleF(tx, panelY + 58f, verdictW, 17f), StringAlignment.Near, StringAlignment.Center);
+            DrawText(g, riding.Headline, 11.5f, FontStyle.Regular, skin.primary,
+                new RectangleF(tx + verdictW, panelY + 58f, tw - verdictW, 17f), StringAlignment.Near, StringAlignment.Center);
+            DrawText(g, riding.Detail, 9.5f, FontStyle.Regular, skin.secondary,
+                new RectangleF(tx, panelY + 75f, tw, 14f), StringAlignment.Near, StringAlignment.Center);
+
             DrawText(g, advice.SunLine(), 10.5f, FontStyle.Regular, skin.secondary,
-                new RectangleF(tx, panelY + 57f, tw, 16f), StringAlignment.Near, StringAlignment.Center);
+                new RectangleF(tx, panelY + 93f, tw, 15f), StringAlignment.Near, StringAlignment.Center);
 
             using (Pen p = new Pen(Color.FromArgb(40, skin.primary.R, skin.primary.G, skin.primary.B), 1f))
-                g.DrawLine(p, tx, panelY + 78f, right - 12f, panelY + 78f);
+                g.DrawLine(p, tx, panelY + 114f, right - 12f, panelY + 114f);
 
             if (extensionMachine == null)
             {
                 DrawText(g, "机器状态采样中…", 10.5f, FontStyle.Regular, skin.primary,
-                    new RectangleF(tx, panelY + 84f, tw, 18f), StringAlignment.Near, StringAlignment.Center);
+                    new RectangleF(tx, panelY + 120f, tw, 17f), StringAlignment.Near, StringAlignment.Center);
                 DrawText(g, "仅在展开时读取 CPU、内存与磁盘，收起后停止采集", 9.5f, FontStyle.Regular, skin.secondary,
-                    new RectangleF(tx, panelY + 103f, tw, 16f), StringAlignment.Near, StringAlignment.Center);
+                    new RectangleF(tx, panelY + 138f, tw, 15f), StringAlignment.Near, StringAlignment.Center);
                 return;
             }
             int memPercent = extensionMachine.MemTotalMb > 0
@@ -524,15 +694,15 @@ namespace QingyuWeatherDesktop
                 extensionMachine.CpuPercent, extensionMachine.MemUsedMb / 1024.0,
                 extensionMachine.MemTotalMb / 1024.0, memPercent),
                 10.5f, FontStyle.Regular, skin.primary,
-                new RectangleF(tx, panelY + 84f, tw, 17f), StringAlignment.Near, StringAlignment.Center);
+                new RectangleF(tx, panelY + 120f, tw, 17f), StringAlignment.Near, StringAlignment.Center);
             DrawText(g, "磁盘可用 " + MachineProbe.FormatGb(extensionMachine.DiskFreeMb) +
                 " / " + MachineProbe.FormatGb(extensionMachine.DiskTotalMb) +
                 " · 已运行 " + MachineProbe.FormatUptime(extensionMachine.Uptime),
                 9.5f, FontStyle.Regular, skin.secondary,
-                new RectangleF(tx, panelY + 102f, tw, 15f), StringAlignment.Near, StringAlignment.Center);
+                new RectangleF(tx, panelY + 138f, tw, 15f), StringAlignment.Near, StringAlignment.Center);
             DrawText(g, "仅在展开时每 5 秒更新，收起后停止采集", 8.5f, FontStyle.Regular,
                 Color.FromArgb(150, skin.secondary.R, skin.secondary.G, skin.secondary.B),
-                new RectangleF(tx, panelY + 118f, tw, 13f), StringAlignment.Near, StringAlignment.Center);
+                new RectangleF(tx, panelY + 154f, tw, 13f), StringAlignment.Near, StringAlignment.Center);
         }
     }
 }

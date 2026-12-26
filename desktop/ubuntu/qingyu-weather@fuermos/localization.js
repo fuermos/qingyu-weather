@@ -59,6 +59,10 @@ function buildRules() {
 
     add('^今天 (\\d+:\\d+)–(\\d+:\\d+) 散步$', m => `Walk today ${m[1]}–${m[2]}`);
     add('^明天 (\\d+:\\d+)–(\\d+:\\d+) 散步$', m => `Walk tomorrow ${m[1]}–${m[2]}`);
+    add('^今天 (\\d+:\\d+)–(\\d+:\\d+) 骑摩托$', m => `Ride today ${m[1]}–${m[2]}`);
+    add('^明天 (\\d+:\\d+)–(\\d+:\\d+) 骑摩托$', m => `Ride tomorrow ${m[1]}–${m[2]}`);
+    add('^明天日出 (\\d+:\\d+)，白天光线充足时再骑车$', m => `Tomorrow's sunrise ${m[1]}, ride again in daylight`);
+    add('^当前 (-?\\d+)°，骑行注意保暖与防风$', m => `Now ${m[1]}° — dress warm and block the wind`);
     add('^气温 (-?\\d+)°$', m => `Temp ${m[1]}°`);
     add('^降水 (\\d+)%$', m => `Rain ${m[1]}%`);
     add('^当前 (-?\\d+)°，外出注意体感温度$', m => `Now ${m[1]}° — dress for how it feels`);

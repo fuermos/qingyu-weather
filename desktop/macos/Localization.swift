@@ -97,6 +97,10 @@ enum Loc {
 
         add("^今天 (\\d+:\\d+)–(\\d+:\\d+) 散步$") { m in "Walk today \(m[0])–\(m[1])" }
         add("^明天 (\\d+:\\d+)–(\\d+:\\d+) 散步$") { m in "Walk tomorrow \(m[0])–\(m[1])" }
+        add("^今天 (\\d+:\\d+)–(\\d+:\\d+) 骑摩托$") { m in "Ride today \(m[0])–\(m[1])" }
+        add("^明天 (\\d+:\\d+)–(\\d+:\\d+) 骑摩托$") { m in "Ride tomorrow \(m[0])–\(m[1])" }
+        add("^明天日出 (\\d+:\\d+)，白天光线充足时再骑车$") { m in "Tomorrow's sunrise \(m[0]), ride again in daylight" }
+        add("^当前 (-?\\d+)°，骑行注意保暖与防风$") { m in "Now \(m[0])° — dress warm and block the wind" }
         add("^气温 (-?\\d+)°$") { m in "Temp \(m[0])°" }
         add("^降水 (\\d+)%$") { m in "Rain \(m[0])%" }
         add("^当前 (-?\\d+)°，外出注意体感温度$") { m in "Now \(m[0])° — dress for how it feels" }

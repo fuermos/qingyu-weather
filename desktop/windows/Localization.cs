@@ -131,6 +131,10 @@ namespace QingyuWeatherDesktop
             // 走路 / 扩展面板
             Add(@"^今天 (\d+:\d+)–(\d+:\d+) 散步$", m => "Walk today " + m.Groups[1].Value + "–" + m.Groups[2].Value);
             Add(@"^明天 (\d+:\d+)–(\d+:\d+) 散步$", m => "Walk tomorrow " + m.Groups[1].Value + "–" + m.Groups[2].Value);
+            Add(@"^今天 (\d+:\d+)–(\d+:\d+) 骑摩托$", m => "Ride today " + m.Groups[1].Value + "–" + m.Groups[2].Value);
+            Add(@"^明天 (\d+:\d+)–(\d+:\d+) 骑摩托$", m => "Ride tomorrow " + m.Groups[1].Value + "–" + m.Groups[2].Value);
+            Add(@"^明天日出 (\d+:\d+)，白天光线充足时再骑车$", m => "Tomorrow's sunrise " + m.Groups[1].Value + ", ride again in daylight");
+            Add(@"^当前 (-?\d+)°，骑行注意保暖与防风$", m => "Now " + m.Groups[1].Value + "° — dress warm and block the wind");
             Add(@"^气温 (-?\d+)°$", m => "Temp " + m.Groups[1].Value + "°");
             Add(@"^降水 (\d+)%$", m => "Rain " + m.Groups[1].Value + "%");
             Add(@"^当前 (-?\d+)°，外出注意体感温度$", m => "Now " + m.Groups[1].Value + "° — dress for how it feels");

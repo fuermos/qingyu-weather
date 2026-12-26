@@ -218,6 +218,151 @@ export function buildWalkingAdvice(snap, now = new Date()) {
     return result;
 }
 
+function ridingReasonFor(hp, fallbackWind) {
+    const parts = [`气温 ${hp.temp}°`];
+    if (hp.precipProb >= 20)
+        parts.push(`降水 ${hp.precipProb}%`);
+    const wt = windText(hp.windSpeed > 0 ? hp.windSpeed : fallbackWind);
+    if (wt)
+        parts.push(wt);
+    return '优先时段 · ' + parts.join(' · ');
+}
+
+export function buildRidingAdvice(snap, now = new Date()) {
+    const result = { verdict: '暂不建议', headline: '暂无骑行建议', detail: '刷新天气后显示骑行建议' };
+    if (!snap)
+        return result;
+
+    const today = snap.daily && snap.daily.length > 0 ? snap.daily[0] : null;
+    const tomorrow = snap.daily && snap.daily.length > 1 ? snap.daily[1] : null;
+    const sr = parseClock(today?.sunrise);
+    const ss = parseClock(today?.sunset);
+    const hasTodaySun = sr >= 0 && ss >= 0 && ss > sr;
+    const sunrise = hasTodaySun ? sr : 6 * 60;
+    const sunset = hasTodaySun ? ss : 19 * 60;
+    let tomorrowSunrise = parseClock(tomorrow?.sunrise);
+    if (tomorrowSunrise < 0)
+        tomorrowSunrise = sunrise;
+    let tomorrowSunset = parseClock(tomorrow?.sunset);
+    if (tomorrowSunset < 0 || tomorrowSunset <= tomorrowSunrise)
+        tomorrowSunset = sunset;
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+
+    if (!Array.isArray(snap.hourly) || snap.hourly.length === 0) {
+        const bad = isWetOrSevere(snap.code) || snap.windSpeed > 35;
+        result.verdict = bad ? '暂不建议' : '适合骑行';
+        result.headline = bad ? '当前暂不建议骑摩托' : '当前可以骑车出发';
+        result.detail = bad ? '有降水或风力偏大，请改乘其他交通'
+            : `当前 ${round(snap.currentTemp)}°，骑行注意保暖与防风`;
+        return result;
+    }
+
+    const count = Math.min(24, snap.hourly.length);
+    const ok = new Array(count).fill(false);
+    const minsArr = new Array(count).fill(0);
+    const dayArr = new Array(count).fill(0);
+    const scoreArr = new Array(count).fill(0);
+    let prevMinutes = -1;
+    let dayOffset = 0;
+    for (let i = 0; i < count; i++) {
+        const hp = snap.hourly[i];
+        const h = hourOf(hp, snap.currentTime);
+        if (h < 0)
+            continue;
+        const mins = h * 60;
+        if (i === 0) {
+            dayOffset = 0;
+        } else if (mins < prevMinutes) {
+            dayOffset++;
+        }
+        prevMinutes = mins;
+        minsArr[i] = mins;
+        dayArr[i] = dayOffset;
+        if (dayOffset > 1)
+            continue;
+        if (dayOffset === 0 && mins < nowMin)
+            continue;
+        const rise = dayOffset === 0 ? sunrise : tomorrowSunrise;
+        const set = dayOffset === 0 ? sunset : tomorrowSunset;
+        if (mins < rise + 60 || mins + 60 > set - 60)
+            continue;
+        if (isWetOrSevere(hp.code) || hp.precipProb >= 40)
+            continue;
+        const temp = Number(hp.temp) || 0;
+        if (temp >= 36 || temp <= 0)
+            continue;
+        const wind = hp.windSpeed > 0 ? hp.windSpeed : (snap.windSpeed || 0);
+        if (wind > 35)
+            continue;
+        if (snap.aqi !== null && snap.aqi !== undefined && snap.aqi > 150)
+            continue;
+        let score = 72;
+        if (temp >= 15 && temp <= 26) score += 18;
+        else if (temp >= 10 && temp <= 29) score += 10;
+        else if (temp >= 5 && temp <= 32) score += 0;
+        else score -= 16;
+        if (wind <= 15) score += 10;
+        else if (wind <= 25) score += 4;
+        else score -= 10;
+        if (snap.aqi !== null && snap.aqi !== undefined) {
+            if (snap.aqi <= 50) score += 8;
+            else if (snap.aqi <= 100) score += 2;
+            else score -= 12;
+        }
+        if (hp.precipProb <= 10) score += 6;
+        else if (hp.precipProb >= 25) score -= 10;
+        const hour = mins / 60;
+        if (temp >= 30 && hour >= 11 && hour <= 16) score -= 12;
+        if (score < 68)
+            continue;
+        ok[i] = true;
+        scoreArr[i] = score;
+    }
+
+    let best = -1;
+    for (let i = 0; i < count; i++) {
+        if (!ok[i])
+            continue;
+        if (best < 0 || scoreArr[i] > scoreArr[best] ||
+            (scoreArr[i] === scoreArr[best] &&
+                dayArr[i] * 1440 + minsArr[i] < dayArr[best] * 1440 + minsArr[best]))
+            best = i;
+    }
+    if (best >= 0) {
+        const endIdx = best + 1 < count && ok[best + 1] &&
+            dayArr[best + 1] === dayArr[best] && minsArr[best + 1] - minsArr[best] === 60
+            ? best + 1 : best;
+        const maxEnd = dayArr[best] === 0 ? sunset : tomorrowSunset;
+        const dayLabel = dayArr[best] === 0 ? '今天' : '明天';
+        const hp = snap.hourly[best];
+        result.verdict = '适合骑行';
+        result.headline = `${dayLabel} ${fmtClock(minsArr[best])}–${fmtClock(Math.min(minsArr[endIdx] + 60, maxEnd))} 骑摩托`;
+        result.detail = ridingReasonFor(hp, snap.windSpeed || 0);
+        return result;
+    }
+    if (hasTodaySun && nowMin >= ss) {
+        result.verdict = '今晚已过';
+        result.headline = '今天日落已过，明天再骑车出发';
+        result.detail = `明天日出 ${normalizeClock(tomorrow?.sunrise)}，白天光线充足时再骑车`;
+        return result;
+    }
+    result.verdict = '暂不建议';
+    result.headline = '今天暂不建议骑摩托';
+    const wetOrFog = isWetOrSevere(snap.code) || (today && today.precipProb >= 40) ||
+        snap.hourly.some(hp => isWetOrSevere(hp.code) || hp.precipProb >= 40);
+    if (wetOrFog)
+        result.detail = '有降水或大雾，骑摩托请改乘其他交通';
+    else if (snap.windSpeed > 35)
+        result.detail = '风力较大，骑摩托请改乘其他交通';
+    else if (today && today.high >= 35)
+        result.detail = '午后气温过高，建议避开高温时段';
+    else if (today && today.low <= 0)
+        result.detail = '气温过低，骑摩托请改乘其他交通';
+    else
+        result.detail = '剩余时段条件一般，建议改乘其他交通';
+    return result;
+}
+
 export function parseMachineStatus(raw) {
     const loadParts = String(raw?.loadavg || '').trim().split(/\s+/);
     const load1 = Number(loadParts[0]);

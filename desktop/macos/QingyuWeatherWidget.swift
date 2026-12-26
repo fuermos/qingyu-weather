@@ -1049,23 +1049,27 @@ final class WidgetView: NSView {
     private func drawExtensionPanel(_ ctx: CGContext, _ c: WidgetController, skin: Skin, x0: CGFloat, right: CGFloat, fontIndex: Int) {
         let content = desktopExtensionPanelContent(snap: c.snap, machine: c.extensionMachine, now: Date())
         let y: CGFloat = 273
-        let rect = CGRect(x: x0, y: y, width: right - x0, height: 126)
+        let rect = CGRect(x: x0, y: y, width: right - x0, height: 172)
+        let verdictW: CGFloat = Loc.isEnglish ? 96 : 74
         fillRound(ctx, rect, radius: 14, color: skin.panel)
         drawText(content.title, x: x0 + 12, y: y + 4, w: rect.width - 24, h: 16, size: 10, bold: true, color: skin.secondary, align: .left, fontIndex: fontIndex)
-        drawText(content.verdict, x: x0 + 12, y: y + 21, w: 74, h: 20, size: 12.5, bold: true, color: skin.accent, align: .left, fontIndex: fontIndex)
-        drawText(content.headline, x: x0 + 88, y: y + 21, w: rect.width - 100, h: 20, size: 12.5, bold: true, color: skin.primary, align: .left, fontIndex: fontIndex)
-        drawText(content.detail, x: x0 + 12, y: y + 42, w: rect.width - 24, h: 16, size: 10, color: skin.secondary, align: .left, fontIndex: fontIndex)
-        drawText(content.sunLine, x: x0 + 12, y: y + 59, w: rect.width - 24, h: 16, size: 11, color: skin.primary, align: .left, fontIndex: fontIndex)
+        drawText(content.verdict, x: x0 + 12, y: y + 21, w: verdictW, h: 20, size: 12.5, bold: true, color: skin.accent, align: .left, fontIndex: fontIndex)
+        drawText(content.headline, x: x0 + 12 + verdictW + 4, y: y + 21, w: rect.width - 24 - verdictW - 4, h: 20, size: 12.5, bold: true, color: skin.primary, align: .left, fontIndex: fontIndex)
+        drawText(content.detail, x: x0 + 12, y: y + 40, w: rect.width - 24, h: 16, size: 10, color: skin.secondary, align: .left, fontIndex: fontIndex)
+        drawText(content.ridingVerdict, x: x0 + 12, y: y + 58, w: verdictW, h: 20, size: 12.5, bold: true, color: skin.accent, align: .left, fontIndex: fontIndex)
+        drawText(content.ridingHeadline, x: x0 + 12 + verdictW + 4, y: y + 58, w: rect.width - 24 - verdictW - 4, h: 20, size: 12.5, bold: true, color: skin.primary, align: .left, fontIndex: fontIndex)
+        drawText(content.ridingDetail, x: x0 + 12, y: y + 77, w: rect.width - 24, h: 16, size: 10, color: skin.secondary, align: .left, fontIndex: fontIndex)
+        drawText(content.sunLine, x: x0 + 12, y: y + 95, w: rect.width - 24, h: 16, size: 11, color: skin.primary, align: .left, fontIndex: fontIndex)
         ctx.saveGState()
         ctx.setStrokeColor(skin.primary.withAlphaComponent(0.14).cgColor)
         ctx.setLineWidth(1)
-        ctx.move(to: CGPoint(x: x0 + 12, y: y + 81))
-        ctx.addLine(to: CGPoint(x: right - 12, y: y + 81))
+        ctx.move(to: CGPoint(x: x0 + 12, y: y + 114))
+        ctx.addLine(to: CGPoint(x: right - 12, y: y + 114))
         ctx.strokePath()
         ctx.restoreGState()
-        drawText(content.machinePrimary, x: x0 + 12, y: y + 86, w: rect.width - 24, h: 16, size: 10.5, color: skin.primary, align: .left, fontIndex: fontIndex)
-        drawText(content.machineSecondary, x: x0 + 12, y: y + 103, w: rect.width - 24, h: 14, size: 9.5, color: skin.secondary, align: .left, fontIndex: fontIndex)
-        drawText(content.machineHint, x: x0 + 12, y: y + 117, w: rect.width - 24, h: 12, size: 8.5, color: skin.secondary.withAlphaComponent(0.66), align: .left, fontIndex: fontIndex)
+        drawText(content.machinePrimary, x: x0 + 12, y: y + 120, w: rect.width - 24, h: 16, size: 10.5, color: skin.primary, align: .left, fontIndex: fontIndex)
+        drawText(content.machineSecondary, x: x0 + 12, y: y + 137, w: rect.width - 24, h: 14, size: 9.5, color: skin.secondary, align: .left, fontIndex: fontIndex)
+        drawText(content.machineHint, x: x0 + 12, y: y + 153, w: rect.width - 24, h: 12, size: 8.5, color: skin.secondary.withAlphaComponent(0.66), align: .left, fontIndex: fontIndex)
     }
 
     private func drawFooter(_ ctx: CGContext, skin: Skin, x0: CGFloat, right: CGFloat, fontIndex: Int, cardH: CGFloat) {

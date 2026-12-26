@@ -12,6 +12,7 @@ import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {
     buildWalkingAdvice,
+    buildRidingAdvice,
     formatSunLine,
     parseMachineStatus,
     formatMachineLines,
@@ -1276,7 +1277,7 @@ export default class QingyuWeatherExtension extends Extension {
             spacing: 2,
         });
         panel.add_child(new St.Label({
-            text: T('扩展面板 · 散步与机器'),
+            text: T('扩展面板 · 散步、骑行与机器'),
             style_class: 'qy-secondary qy-ext-title',
             x_align: Clutter.ActorAlign.START,
         }));
@@ -1302,6 +1303,31 @@ export default class QingyuWeatherExtension extends Extension {
         panel.add_child(adviceRow);
         panel.add_child(new St.Label({
             text: T(advice.detail),
+            style_class: 'qy-secondary qy-ext-detail',
+            x_align: Clutter.ActorAlign.START,
+        }));
+        const riding = buildRidingAdvice(this._data, new Date());
+        const ridingRow = new St.BoxLayout({
+            vertical: false,
+            style_class: 'qy-ext-row',
+            x_expand: true,
+            spacing: 8,
+        });
+        ridingRow.add_child(new St.Label({
+            text: T(riding.verdict),
+            style_class: 'qy-primary qy-ext-verdict',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        ridingRow.add_child(new St.Label({
+            text: T(riding.headline),
+            style_class: 'qy-primary qy-ext-headline',
+            x_expand: true,
+            x_align: Clutter.ActorAlign.START,
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        panel.add_child(ridingRow);
+        panel.add_child(new St.Label({
+            text: T(riding.detail),
             style_class: 'qy-secondary qy-ext-detail',
             x_align: Clutter.ActorAlign.START,
         }));

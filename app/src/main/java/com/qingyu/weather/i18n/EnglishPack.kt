@@ -111,6 +111,19 @@ object EnglishPack {
         r("""^❄️ (.+) 降雪提醒$""") { "❄️ Snow reminder for ${it.groupValues[1]}" },
         r("""^⏰ 天气闹钟 · (.+)$""") { "⏰ Weather alarm · ${I18n.tr(it.groupValues[1])}" },
 
+        // 骑摩托建议
+        r("""^推荐 (\d+) 段骑摩托好时光$""") { "Recommended: ${it.groupValues[1]} great riding windows" },
+        r("""^今天有 (\d+) 段骑摩托好时光$""") { "${it.groupValues[1]} good riding windows today" },
+        r("""^推荐 (.+)–(.+) 骑摩托$""") { "Recommended motorcycle ride: ${it.groupValues[1]}–${it.groupValues[2]}" },
+        r("""^今天日落已过，推荐明天再骑车$""") { "Sunset has passed; ride tomorrow" },
+        r("""^今天日落已过，明天再骑车出发吧$""") { "Sunset has passed; plan your ride for tomorrow" },
+        r("""^今天已于 (.+) 日落，明天日出时间 (.+)，建议在白天光线充足的时段骑摩托。$""") {
+            "Sunset was at ${it.groupValues[1]} today; tomorrow's sunrise is ${it.groupValues[2]}. Ride in a daylight window."
+        },
+        r("""^(.+)，今天剩余时段不适合骑摩托，建议改乘其他交通方式。$""") {
+            "${I18n.tr(it.groupValues[1])}. Motorcycle riding is not ideal for the rest of today; consider other transport."
+        },
+
         // 散步建议
         r("""^日照 (\d+)小时(\d+)分$""") { "Daylight ${it.groupValues[1]}h ${it.groupValues[2]}m" },
         r("""^今日(.+?)，日落前 1 小时光线柔和，适合散步与拍照。$""") { "Today: ${I18n.tr(it.groupValues[1])}. The hour before sunset is soft and great for a walk or photos." },

@@ -19,7 +19,7 @@
 
 发布页：<https://github.com/fuermos/qingyu-weather/releases>（取最新版本 `vX.Y.Z`，与 Android APK 在同一个 Release）
 
-| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前 1.13.0） | 使用方式 | 升级方式 |
+| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前与线上最新均为 1.14.0） | 使用方式 | 升级方式 |
 | --- | --- | --- | --- |
 | Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe`（单文件，双击即用，无需安装） | 双击运行 | 右键托盘图标 →「检查更新」：自动下载新 exe、后台替换并重启；每天首次启动也会静默检查一次，发现新版本用托盘气泡提示 |
 | Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（内含扩展、内置字体、安装与升级脚本） | 解压后 `bash install.sh` | 解压包内 `bash upgrade.sh` 一键拉取最新发布并重装 |
@@ -36,13 +36,14 @@
 - 当前天气：温度、体感、天气现象、湿度、最高/最低、风向风速、US AQI；日期行显示「公历 + 星期（节日当天替换为节日名）· 农历」，仅交节当天追加节气名（离线内嵌 1999–2060 年农历与节气表，不联网、不新增依赖）
 - 6 小时逐小时预报（降水概率 ≥20% 提示）+ 未来 3 天预报（**保留小时预测**）
 - 右上角按钮：
-  - `▾/▴`：展开/收起扩展面板（Windows 右键/托盘菜单也可切换）；展开后显示散步建议、日出日落与日照时长，以及 CPU 负载、内存、磁盘可用量和运行时长
+  - `▾/▴`：展开/收起扩展面板（Windows 右键/托盘菜单也可切换）；展开后显示散步建议、骑摩托建议、日出日落与日照时长，以及 CPU 负载、内存、磁盘可用量和运行时长
   - `文`：切换字体（系统默认 / 思源黑体 / 霞鹜文楷）
   - `Aa`：调整字号（Windows 5 档：小 / 标准 / 大 / 特大 / 超大，90%–160%，整体等比缩放并在状态行提示当前百分比；Ubuntu / macOS 4 档：小 / 标准 / 大 / 特大）
   - `◐`：切换主题皮肤（11 套）
   - `◑`（Ubuntu）：切换透明度（100% → 90% → … → 30%）
   - `↻`：手动刷新，不跳转其他界面
 - **多语言（v1.13.0）**：默认简体中文，首批支持简体中文 / English；Windows 右键/托盘菜单「语言 / Language」、Ubuntu 组件右上角 `中/EN`、macOS 状态栏/右键菜单「语言 / Language」切换，配置保存在 `config.json` 的 `language`（缺省或非法值回落 `zh`）。共享英文包 `app/src/main/resources/i18n/en.json`（767 条），界面、菜单、扩展面板、天气闹钟、通知与 TTS 均随语言切换；后续新增语言只需增加语言包与规则。
+- **骑摩托建议（v1.14.0）**：扩展面板在散步建议下方新增骑摩托天气/时间建议，给出「适合骑行 / 今晚已过 / 暂不建议」结论、推荐时段与简要原因（如「今天 08:00–10:00 骑摩托」）。比散步更严格：只推荐日出后 1 小时至日落前 1 小时的白天窗口，避开雨雪、雷暴、大雾/霾/沙尘、大风（>35km/h）、降水概率 ≥40%、AQI >150、≤0℃ 或 ≥36℃；中英文界面同步支持。
 - **独立扩展包（v1.12.0）**：Windows / Ubuntu / macOS 各自新增独立扩展模块并打进安装包，折叠状态下原有紧凑布局、字体/主题/刷新/天气闹钟等主体功能保持不变。展开时每 5 秒采样一次本机状态，收起后停止采样并清理计时器，不常驻、不联网、不新增权限；展开状态写入 `config.json`（`extensionExpanded`），重启后恢复。
 - 城市切换（预置 8 个国内城市：长沙、北京、上海、广州、深圳、成都、杭州、武汉；Windows 点击城市名弹出下拉菜单，可搜索并添加全国任意城市 / 县级市 / 区县，如「宁乡」；Ubuntu/macOS 可在配置文件中添加）
 - 天气数据源（Windows）：右键/托盘菜单「天气数据源」可在 **Open-Meteo**（默认，CC BY 4.0）与 **小米天气**（非官方接口，个人学习自用，仅供参考）之间切换，底部显示当前来源并自动隔离不同数据源缓存；Ubuntu / macOS 目前固定使用 Open-Meteo
@@ -88,6 +89,7 @@
 
 ## 验证记录
 
+- 2026-12-26：v1.14.0 新增「骑摩托天气/时间建议」：Android 首页独立卡片（最多 2 段推荐）；Windows / Ubuntu / macOS 扩展面板新增骑行建议行，中英文文案与动态句式同步补齐。Windows 本机重新构建 Windows exe（22,528,000 字节，SHA-256 `b5b5db4f2137b3cac41cf984448867443a0f9bae2a8f5454e2bfc21987a6cde9`），实测展开扩展面板显示「扩展面板 · 散步、骑行与机器 / 适合散步 / 适合骑行 今天 11:00–13:00 骑摩托 / 日落 / CPU·内存·磁盘·运行时长」，收起后恢复紧凑布局；Android `testDebugUnitTest` 共 48 项（47 通过、LiveEdgeTtsTest 1 项联网跳过），`assembleRelease` 通过，APK v1.14.0 / versionCode 11400（23,863,256 字节），签名 SHA-256 与线上 v1.13.0 一致（`fae9f9d5…`）；Ubuntu `node --check` 通过、扩展单测 9 项通过，`package.sh` 生成 `qingyu-weather-desktop-ubuntu-v1.14.0.zip`（15,592,549 字节）并核对 zip 内 12 个文件与脚本权限；本机无 GNOME 运行态未做界面实测。macOS 源码已同步接入，本机无 Swift 工具链未编译，需 macOS 或 GitHub Actions 验证。
 - 2026-12-25：v1.13.0 多语言（默认中文 / 可选 English）。Windows 本机实测中文默认界面与展开面板、右键菜单含「语言 / Language」；切换英文后验证当前天气、体感/高低温/风、逐小时、逐日（Today / Tmrw / Day 2 紧凑标签）、AQI、日期/农历/节日、扩展面板（Walk OK、Sunrise/Sunset/Daylight、CPU/RAM、Disk free · Uptime）全部英文且无截断，随后恢复原中文配置并验证 v1.13.0 正常启动刷新（日志确认配置加载与 Open-Meteo 刷新成功）。Android 单测 `testDebugUnitTest` 44 项通过（其中 1 项默认跳过的联网 Edge TTS 测试）、0 失败，`assembleRelease` 通过，APK v1.13.0 / versionCode 11300（23,846,088 字节）。Ubuntu `node --check` 通过、扩展单测 6 项通过，`package.sh` 生成 `qingyu-weather-desktop-ubuntu-v1.13.0.zip`（15,591,082 字节），核对内含 `localization.js` 与 `i18n-en.json`；本机无 GNOME 运行态未做界面实测。macOS 已接入 `Localization.swift` 与配置/菜单/弹窗翻译并在 `build.sh` 合并编译，本机无 Swift 工具链未编译，需 macOS 或 GitHub Actions 验证。
 
 - 2026-12-25：v1.12.0 三端桌面新增独立扩展包（`DesktopExtension.cs` / `desktop-extension.js` / `DesktopExtension.swift`）：紧凑组件不变，右上角新增展开按钮，展开后显示散步建议、日出日落/日照和 CPU 负载/内存/磁盘/运行时长，仅在展开时每 5 秒采样。Windows 本机实测：折叠 `440×312` 与原界面一致；点击展开按钮变 `440×460`，面板显示「适合散步 今天 12:00–14:00 散步 / 日出 07:19 · 日落 17:40 · 日照 10小时21分 / CPU 24% · 内存 18.6/27.9 GB (67%) / 磁盘可用 96.7 GB / 223 GB · 已运行 1小时57分」；5 秒后再次采样 CPU 数值变化；收起后 `extensionExpanded=false` 并恢复 `440×312`；以展开状态重启后配置恢复、窗口 `440×460` 且采样继续。Android `testDebugUnitTest` 40 项（39 通过、LiveEdgeTtsTest 1 项跳过），`assembleRelease` 通过，APK `1.12.0` / versionCode `11200`，签名 SHA-256 仍为 `fae9f9d5606213a41e38029191c82e15d86ca59466ff6fb1636f44bbb16de7ff`。Ubuntu `node --check` 与扩展包单测 6 项通过，`package.sh` 生成 `qingyu-weather-desktop-ubuntu-v1.12.0.zip` 并核对内含 `desktop-extension.js`；Ubuntu 脚本 `bash -n` 通过，本机无 GNOME 会话未做运行态验证。macOS 本机无 Swift 工具链，`build.sh` 已改为合并编译 `DesktopExtension.swift`，`bash -n` 通过，仍需 macOS 或 GitHub Actions 编译验证。
