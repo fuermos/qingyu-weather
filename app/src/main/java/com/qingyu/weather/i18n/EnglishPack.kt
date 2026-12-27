@@ -76,6 +76,13 @@ object EnglishPack {
         r("""^(.+)气象提醒，(.+)$""") { "Weather reminder for ${it.groupValues[1]}: ${I18n.tr(it.groupValues[2])}" },
         r("""^(.+)预警（数值参考）$""") { "${I18n.tr(it.groupValues[1])} alert (numeric reference)" },
         r("""^(.+)预警$""") { "${I18n.tr(it.groupValues[1])} alert" },
+        r("""^未开启桌面计步同步$""") { "Desktop step sync is off" },
+        r("""^已同步今日 (\d+) 步到桌面$""") { "Synced ${it.groupValues[1]} steps to desktop" },
+        r("""^桌面接收失败（HTTP (\d+)），请确认电脑端组件已启动$""") { "Desktop returned HTTP ${it.groupValues[1]}; check that the widget is running" },
+        r("""^连接桌面失败，请检查同一 Wi-Fi 与地址：(.+)$""") { "Cannot reach desktop; check Wi-Fi and address: ${it.groupValues[1]}" },
+        r("""^无法访问计步传感器$""") { "Cannot access step sensor" },
+        r("""^无法注册计步传感器，请检查身体活动权限$""") { "Cannot register step sensor; check physical activity permission" },
+        r("""^未读取到计步数据（无计步传感器或系统未授权）$""") { "No step data received (no sensor or permission denied)" },
 
         // 温度 / 风力 / 空气质量等组合行
         r("""^\s*(\d+)级 · (.+) km/h$""") { " Wind force ${it.groupValues[1]} · ${it.groupValues[2]} km/h" },

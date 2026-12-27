@@ -184,6 +184,13 @@ namespace QingyuWeatherDesktop
             Add(@"^☔ (.+) 降雨提醒$", m => "☔ Rain reminder for " + m.Groups[1].Value);
             Add(@"^❄️ (.+) 降雪提醒$", m => "❄️ Snow reminder for " + m.Groups[1].Value);
             Add(@"^(.+)预警$", m => T(m.Groups[1].Value) + " alert");
+
+            // 计步同步
+            Add(@"^计步同步（(.+)）$", m => "Step Sync (" + T(m.Groups[1].Value) + ")");
+            Add(@"^推送地址：(.+)$", m => "Push URL: " + m.Groups[1].Value);
+            Add(@"^(\d+) 步$", m => m.Groups[1].Value + " steps");
+            Add(@"^今日步数 (\d+) 步$", m => "Steps today: " + m.Groups[1].Value);
+            Add(@"^今日 (\d+) 步$", m => "Steps " + m.Groups[1].Value);
         }
 
         private static string MonthShort(string month)

@@ -374,6 +374,26 @@ class WeatherRepository(context: Context) {
         prefs.edit().remove(fontKey(widgetId)).apply()
     }
 
+    /** 桌面计步同步开关。 */
+    fun getStepSyncEnabled(): Boolean = settings.getBoolean(KEY_STEP_SYNC_ENABLED, false)
+
+    fun setStepSyncEnabled(enabled: Boolean) {
+        settings.edit().putBoolean(KEY_STEP_SYNC_ENABLED, enabled).apply()
+    }
+
+    /** 桌面组件地址，例如 192.168.0.14:8765。 */
+    fun getStepSyncHost(): String = settings.getString(KEY_STEP_SYNC_HOST, "") ?: ""
+
+    fun setStepSyncHost(host: String) {
+        settings.edit().putString(KEY_STEP_SYNC_HOST, host.trim()).apply()
+    }
+
+    fun getStepSyncStatus(): String = settings.getString(KEY_STEP_SYNC_STATUS, "") ?: ""
+
+    fun setStepSyncStatus(status: String) {
+        settings.edit().putString(KEY_STEP_SYNC_STATUS, status).apply()
+    }
+
     // ---------- Keys ----------
 
     private fun rawKey(cityId: String) = "raw_$cityId"
@@ -423,6 +443,9 @@ class WeatherRepository(context: Context) {
         private const val KEY_APP_FONT_SIZE = "app_font_size"
         private const val KEY_WIDGET_FONT_SIZE = "widget_font_size"
         private const val KEY_WIDGET_OPACITY = "widget_opacity"
+        private const val KEY_STEP_SYNC_ENABLED = "step_sync_enabled"
+        private const val KEY_STEP_SYNC_HOST = "step_sync_host"
+        private const val KEY_STEP_SYNC_STATUS = "step_sync_status"
         const val STYLE_DARK = "dark"
         const val STYLE_LIGHT = "light"
         const val FONT_SYSTEM = "system"

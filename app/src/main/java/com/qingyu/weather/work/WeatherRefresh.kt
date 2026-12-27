@@ -55,6 +55,7 @@ class WeatherRefreshWorker(
         }
         if (success > 0) {
             WidgetUpdater.updateAll(applicationContext)
+            com.qingyu.weather.sync.StepSyncClient.pushIfConfigured(applicationContext)
         }
         return if (success == 0 && failed > 0) Result.retry() else Result.success()
     }

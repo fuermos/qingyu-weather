@@ -39,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -50,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,9 +69,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.qingyu.weather.BuildConfig
 import com.qingyu.weather.data.TimeZoneMode
+import com.qingyu.weather.data.WeatherRepository
 import com.qingyu.weather.i18n.AppLanguage
 import com.qingyu.weather.data.WeatherSource
 import com.qingyu.weather.notify.NotificationHelper
+import com.qingyu.weather.sync.StepCounter
+import com.qingyu.weather.sync.StepSyncClient
+import kotlinx.coroutines.launch
 import com.qingyu.weather.ui.theme.AppFontSize
 import com.qingyu.weather.ui.theme.AppSkin
 import com.qingyu.weather.ui.theme.SkinPatternCanvas
@@ -91,12 +97,20 @@ fun SettingsScreen(
         mutableStateOf(NotificationHelper.hasPermission(context))
     }
     var canInstallPackages by remember { mutableStateOf(ApkInstaller.canInstall(context)) }
+    val stepRepo = remember { WeatherRepository(context) }
+    var hasStepPermission by remember { mutableStateOf(StepCounter.hasPermission(context)) }
+    var stepSyncEnabled by remember { mutableStateOf(stepRepo.getStepSyncEnabled()) }
+    var stepHost by remember { mutableStateOf(stepRepo.getStepSyncHost()) }
+    var stepStatus by remember { mutableStateOf(stepRepo.getStepSyncStatus()) }
+    var stepBusy by remember { mutableStateOf(false) }
+    val stepScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasNotificationPermission = NotificationHelper.hasPermission(context)
                 canInstallPackages = ApkInstaller.canInstall(context)
+                hasStepPermission = StepCounter.hasPermission(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -113,6 +127,22 @@ fun SettingsScreen(
     ) { granted ->
         hasNotificationPermission = NotificationHelper.hasPermission(context)
         if (granted) vm.onNotificationPermissionGranted()
+    }
+    val stepPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasStepPermission = StepCounter.hasPermission(context)
+        if (granted && stepSyncEnabled && !stepBusy) {
+            stepScope.launch {
+                stepBusy = true
+                val result = StepSyncClient.pushTodaySteps(context)
+                stepStatus = result.message
+                stepBusy = false
+            }
+        } else if (!granted) {
+            stepStatus = "未授予「身体活动」权限，无法读取步数"
+            stepRepo.setStepSyncStatus(stepStatus)
+        }
     }
     val launchInstall = {
         val path = state.updateApkPath
@@ -605,6 +635,96 @@ fun SettingsScreen(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
         )
 
+        Spacer(Modifier.height(18.dp))
+        SectionLabel("桌面计步同步")
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                NotificationSwitchRow(
+                    title = "开启桌面计步同步",
+                    subtitle = "读取手机系统计步传感器，推送到同一 Wi-Fi 下的 Windows 桌面组件；天气后台刷新时也会顺带同步。",
+                    checked = stepSyncEnabled,
+                    onCheckedChange = { checked ->
+                        stepSyncEnabled = checked
+                        stepRepo.setStepSyncEnabled(checked)
+                        if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !StepCounter.hasPermission(context)) {
+                            try {
+                                stepPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                            } catch (_: Exception) {
+                            }
+                        }
+                    }
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = stepHost,
+                    onValueChange = { stepHost = it },
+                    label = { Text("桌面地址（电脑 IP:端口，默认 8765）") },
+                    placeholder = { Text("例如 192.168.0.14:8765") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    enabled = !stepBusy,
+                    onClick = {
+                        val normalized = StepSyncClient.normalizeHost(stepHost)
+                        if (normalized == null) {
+                            stepStatus = "请先填写桌面地址，例如 192.168.0.14:8765"
+                            stepRepo.setStepSyncStatus(stepStatus)
+                        } else {
+                            stepHost = normalized
+                            stepRepo.setStepSyncHost(normalized)
+                            if (!stepSyncEnabled) {
+                                stepSyncEnabled = true
+                                stepRepo.setStepSyncEnabled(true)
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !StepCounter.hasPermission(context)) {
+                                try {
+                                    stepPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                                } catch (_: Exception) {
+                                }
+                            } else if (!StepCounter.hasSensor(context)) {
+                                stepStatus = "本机没有计步传感器，可改用支持局域网推送的手表或桥接工具"
+                                stepRepo.setStepSyncStatus(stepStatus)
+                            } else if (!stepBusy) {
+                                stepScope.launch {
+                                    stepBusy = true
+                                    val result = StepSyncClient.pushTodaySteps(context)
+                                    stepStatus = result.message
+                                    stepBusy = false
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text(if (stepBusy) "正在同步…" else "读取今日步数并同步")
+                }
+                if (stepStatus.isNotBlank()) {
+                    Text(
+                        stepStatus,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+                Text(
+                    "电脑端需运行晴屿天气桌面组件并处于同一局域网；组件右键菜单「计步同步」可查看并复制推送地址。桌面接口同时接受 POST /steps 的 JSON 数据，方便后续接入支持局域网推送的手表或桥接工具。",
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
         val requestNotificationPermissionIfNeeded = {
             if (!hasNotificationPermission &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU

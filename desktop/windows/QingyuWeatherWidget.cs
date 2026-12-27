@@ -61,6 +61,12 @@ namespace QingyuWeatherDesktop
         public bool extensionExpanded = false;
         // 界面语言：zh（默认简体中文）或 en（English）。
         public string language = "zh";
+        // 局域网计步同步：手机/手表向 http://<本机IP>:stepPort/steps POST 步数。
+        public int stepPort = 8765;
+        public long stepCount = -1;
+        public string stepDate = "";
+        public string stepSource = "";
+        public long stepUpdatedAt = 0;
     }
 
     public class UpdateInfo
@@ -1088,6 +1094,7 @@ namespace QingyuWeatherDesktop
                 "，启动自动定位=" + config.autoLocate +
                 "，刷新间隔=" + config.refreshMinutes + " 分钟" +
                 "，开机自启=" + IsStartupEnabled() +
+                "，计步端口=" + config.stepPort +
                 "，天气闹钟=" + (config.weatherAlarmEnabled ? (AlarmRepeatLabel(config.weatherAlarmRepeat) + " " + config.weatherAlarmTime) : "关闭"));
             // 必须先构建菜单再创建托盘图标，否则 tray.ContextMenuStrip 会绑定到 null，
             // 导致托盘图标右键没有菜单（也就看不到“退出”）。
@@ -1140,6 +1147,7 @@ namespace QingyuWeatherDesktop
                 if (toastTimer != null) toastTimer.Stop();
                 if (updateTimer != null) updateTimer.Stop();
                 if (alarmTimer != null) alarmTimer.Stop();
+                StopStepListener();
                 if (tray != null) { tray.Visible = false; tray.Dispose(); }
             };
         }
@@ -1213,6 +1221,10 @@ namespace QingyuWeatherDesktop
             config.weatherAlarmRepeat = NormalizeAlarmRepeat(config.weatherAlarmRepeat);
             if (config.weatherAlarmLastFired == null) config.weatherAlarmLastFired = "";
             config.language = Loc.Normalize(config.language);
+            if (config.stepPort < 1024 || config.stepPort > 65535) config.stepPort = 8765;
+            if (config.stepCount < 0) config.stepCount = -1;
+            if (config.stepDate == null) config.stepDate = "";
+            if (config.stepSource == null) config.stepSource = "";
             Loc.SetLanguage(config.language);
         }
 
@@ -1549,6 +1561,30 @@ namespace QingyuWeatherDesktop
             alarmHint.Enabled = false;
             alarmMenu.DropDownItems.Add(alarmHint);
             menu.Items.Add(alarmMenu);
+
+            string stepSummary = HasTodaySteps()
+                ? (Loc.IsEnglish ? config.stepCount + " steps" : config.stepCount + " 步")
+                : Loc.T("未同步");
+            ToolStripMenuItem stepMenu = new ToolStripMenuItem("计步同步（" + stepSummary + "）");
+            ToolStripMenuItem stepAddr = new ToolStripMenuItem("推送地址：" + StepPushUrl());
+            stepAddr.Enabled = false;
+            stepMenu.DropDownItems.Add(stepAddr);
+            ToolStripMenuItem stepStatus = new ToolStripMenuItem(StepDetailLine());
+            stepStatus.Enabled = false;
+            stepMenu.DropDownItems.Add(stepStatus);
+            stepMenu.DropDownItems.Add("复制推送地址", null, delegate
+            {
+                try
+                {
+                    Clipboard.SetText(StepPushUrl());
+                    ShowToast("已复制计步推送地址", 2500);
+                }
+                catch { }
+            });
+            ToolStripMenuItem stepHint = new ToolStripMenuItem("接口：POST /steps，JSON {\"steps\":1234,\"source\":\"phone\"}");
+            stepHint.Enabled = false;
+            stepMenu.DropDownItems.Add(stepHint);
+            menu.Items.Add(stepMenu);
 
             ToolStripMenuItem skinMenu = new ToolStripMenuItem("主题皮肤");
             for (int i = 0; i < skins.Length; i++)
@@ -3815,13 +3851,16 @@ namespace QingyuWeatherDesktop
                 : "天气数据：Open-Meteo · CC BY 4.0";
             DrawText(g, footText, 9.5f, FontStyle.Regular, footColor,
                 new RectangleF(x0, 278, 260, 14), StringAlignment.Near, StringAlignment.Center);
-            DrawText(g, "右键菜单 · 可拖动", 9.5f, FontStyle.Regular, footColor,
+            string stepFooter = StepFooterText();
+            string footRight = stepFooter != "" ? stepFooter : "右键菜单 · 可拖动";
+            DrawText(g, footRight, 9.5f, FontStyle.Regular, footColor,
                 new RectangleF(right - 140, 278, 140, 14), StringAlignment.Far, StringAlignment.Center);
         }
 
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
+            StartStepListener();
             extensionExpanded = config != null && config.extensionExpanded;
             if (extensionExpanded)
             {

@@ -563,7 +563,7 @@ namespace QingyuWeatherDesktop
 
     public partial class WidgetForm
     {
-        private const float ExtensionPanelHeight = 194f;
+        private const float ExtensionPanelHeight = 220f;
         private bool extensionExpanded = false;
         private MachineStatus extensionMachine = null;
         private DateTime extensionMachineSampledAt = DateTime.MinValue;
@@ -650,7 +650,7 @@ namespace QingyuWeatherDesktop
 
             float tx = x0 + 12f;
             float tw = right - x0 - 24f;
-            DrawText(g, "扩展面板 · 散步、骑行与机器", 9.5f, FontStyle.Bold, skin.accent,
+            DrawText(g, "扩展面板 · 散步、骑行、步数与机器", 9.5f, FontStyle.Bold, skin.accent,
                 new RectangleF(tx, panelY + 6f, tw, 16f), StringAlignment.Near, StringAlignment.Center);
 
             WalkingAdvice advice = DesktopExtensionLogic.BuildWalkingAdvice(snapshot, DateTime.Now);
@@ -674,16 +674,18 @@ namespace QingyuWeatherDesktop
 
             DrawText(g, advice.SunLine(), 10.5f, FontStyle.Regular, skin.secondary,
                 new RectangleF(tx, panelY + 93f, tw, 15f), StringAlignment.Near, StringAlignment.Center);
+            DrawText(g, StepDetailLine(), 10.5f, FontStyle.Regular, skin.primary,
+                new RectangleF(tx, panelY + 109f, tw, 15f), StringAlignment.Near, StringAlignment.Center);
 
             using (Pen p = new Pen(Color.FromArgb(40, skin.primary.R, skin.primary.G, skin.primary.B), 1f))
-                g.DrawLine(p, tx, panelY + 114f, right - 12f, panelY + 114f);
+                g.DrawLine(p, tx, panelY + 130f, right - 12f, panelY + 130f);
 
             if (extensionMachine == null)
             {
                 DrawText(g, "机器状态采样中…", 10.5f, FontStyle.Regular, skin.primary,
-                    new RectangleF(tx, panelY + 120f, tw, 17f), StringAlignment.Near, StringAlignment.Center);
+                    new RectangleF(tx, panelY + 136f, tw, 17f), StringAlignment.Near, StringAlignment.Center);
                 DrawText(g, "仅在展开时读取 CPU、内存与磁盘，收起后停止采集", 9.5f, FontStyle.Regular, skin.secondary,
-                    new RectangleF(tx, panelY + 138f, tw, 15f), StringAlignment.Near, StringAlignment.Center);
+                    new RectangleF(tx, panelY + 154f, tw, 15f), StringAlignment.Near, StringAlignment.Center);
                 return;
             }
             int memPercent = extensionMachine.MemTotalMb > 0
@@ -694,15 +696,15 @@ namespace QingyuWeatherDesktop
                 extensionMachine.CpuPercent, extensionMachine.MemUsedMb / 1024.0,
                 extensionMachine.MemTotalMb / 1024.0, memPercent),
                 10.5f, FontStyle.Regular, skin.primary,
-                new RectangleF(tx, panelY + 120f, tw, 17f), StringAlignment.Near, StringAlignment.Center);
+                new RectangleF(tx, panelY + 136f, tw, 17f), StringAlignment.Near, StringAlignment.Center);
             DrawText(g, "磁盘可用 " + MachineProbe.FormatGb(extensionMachine.DiskFreeMb) +
                 " / " + MachineProbe.FormatGb(extensionMachine.DiskTotalMb) +
                 " · 已运行 " + MachineProbe.FormatUptime(extensionMachine.Uptime),
                 9.5f, FontStyle.Regular, skin.secondary,
-                new RectangleF(tx, panelY + 138f, tw, 15f), StringAlignment.Near, StringAlignment.Center);
+                new RectangleF(tx, panelY + 154f, tw, 15f), StringAlignment.Near, StringAlignment.Center);
             DrawText(g, "仅在展开时每 5 秒更新，收起后停止采集", 8.5f, FontStyle.Regular,
                 Color.FromArgb(150, skin.secondary.R, skin.secondary.G, skin.secondary.B),
-                new RectangleF(tx, panelY + 154f, tw, 13f), StringAlignment.Near, StringAlignment.Center);
+                new RectangleF(tx, panelY + 171f, tw, 13f), StringAlignment.Near, StringAlignment.Center);
         }
     }
 }

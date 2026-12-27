@@ -14,6 +14,7 @@ $version = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "仓库根目录 VERSION 格式应为 x.y.z：$version" }
 $cs = Join-Path $here 'QingyuWeatherWidget.cs'
 $extCs = Join-Path $here 'DesktopExtension.cs'
+$stepCs = Join-Path $here 'StepSync.cs'
 $locCs = Join-Path $here 'Localization.cs'
 $dist = Join-Path $here 'dist'
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
@@ -42,7 +43,7 @@ $wenkai = Join-Path $repo 'app\src\main\res\font\lxgwwenkai_lite_regular.ttf'
 $licNoto = Join-Path $repo 'app\src\main\assets\licenses\OFL-NotoSansSC.txt'
 $licWenkai = Join-Path $repo 'app\src\main\assets\licenses\OFL-LXGWWenKai.txt'
 $enJson = Join-Path $repo 'app\src\main\resources\i18n\en.json'
-foreach ($f in @($cs, $extCs, $locCs, $noto, $wenkai, $licNoto, $licWenkai, $enJson)) {
+foreach ($f in @($cs, $extCs, $stepCs, $locCs, $noto, $wenkai, $licNoto, $licWenkai, $enJson)) {
     if (-not (Test-Path $f)) { throw "缺少构建所需文件：$f" }
 }
 
@@ -77,6 +78,7 @@ $argsList = @(
     $asmInfo,
     $cs,
     $extCs,
+    $stepCs,
     $locCs
 )
 
