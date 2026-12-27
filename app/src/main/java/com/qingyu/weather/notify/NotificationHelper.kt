@@ -58,7 +58,6 @@ object NotificationHelper {
     private const val SETTINGS_PREFS = "app_settings"
     private const val KEY_PERM_ASKED = "notify_perm_asked"
 
-    private const val ALERT_ID_BASE = 1000
     private const val RAIN_ID_BASE = 3000
     private const val CHANGE_ID_BASE = 3500
     private const val EQ_ID_BASE = 4500
@@ -178,20 +177,21 @@ object NotificationHelper {
                 repo.getAlertTypes()
             )
             // 当前仍然有效的预警（按等级/类型筛选后）保留通知，其余本城市旧预警通知撤下。
-            val validAlertIds = filtered.map { alertId(alertKey(it)) }.toSet()
+            val validAlertIds = filtered.map { alertId(alertKey(cityId, it)) }.toSet()
             cancelCityAlerts(manager, cityId, data.city.name, validAlertIds)
 
             val notifiedAlerts = state.getStringSet(KEY_ALERTS, emptySet())
                 ?.toMutableSet() ?: mutableSetOf()
-            val newAlerts = filtered.filter { alertKey(it) !in notifiedAlerts }
+            val newAlerts = filtered.filter { alertKey(cityId, it) !in notifiedAlerts }
             if (newAlerts.isNotEmpty()) {
                 newAlerts.forEach { alert ->
-                    val id = alertId(alertKey(alert))
+                    val key = alertKey(cityId, alert)
+                    val id = alertId(key)
                     try {
                         manager.notify(id, buildAlertNotification(context, data, alert))
                     } catch (_: Exception) {
                     }
-                    notifiedAlerts.add(alertKey(alert))
+                    notifiedAlerts.add(key)
                 }
                 val pruned = notifiedAlerts.toList().takeLast(80).toSet()
                 state.edit().putStringSet(KEY_ALERTS, pruned).apply()
@@ -351,7 +351,7 @@ object NotificationHelper {
         }
     }
 
-    private fun alertId(key: String): Int = ALERT_ID_BASE + (key.hashCode() and 0x3FF)
+    private fun alertId(key: String): Int = AlertNotificationKey.notificationId(key)
 
     private fun rainId(cityId: String): Int = RAIN_ID_BASE + (cityId.hashCode() and 0x3FF)
 
@@ -434,8 +434,8 @@ object NotificationHelper {
         }
     }
 
-    private fun alertKey(alert: AlertItem): String =
-        "${alert.title}|${alert.level}|${alert.pubTime}"
+    private fun alertKey(cityId: String, alert: AlertItem): String =
+        AlertNotificationKey.key(cityId, alert)
 
     private fun shouldNotifyRain(m: MinutelyData): Boolean {
         val desc = m.description.ifBlank { m.shortDescription }.trim()
@@ -480,7 +480,7 @@ object NotificationHelper {
             }
         }
         val detail = alert.detail.ifBlank { "请关注当地气象台发布的最新预警信息，注意出行安全。" }
-        val requestCode = 5000 + (alertKey(alert).hashCode() and 0x3FF)
+        val requestCode = 5000 + (alertKey(data.city.id, alert).hashCode() and 0x3FF)
         return NotificationCompat.Builder(context, CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_weather)
             .setContentTitle(I18n.tr(title))

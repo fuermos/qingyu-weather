@@ -4,10 +4,12 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.14.1`（全平台统一版本，Android versionCode = 11401；版本号唯一来源为根目录 [`VERSION`](VERSION)）
+- 当前版本：`v1.14.2`（全平台统一版本，Android versionCode = 11402；版本号唯一来源为根目录 [`VERSION`](VERSION)）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
+
+> v1.14.2：**修复多城市同一天同类预警通知互相去重/覆盖**——预警去重键与通知 ID 现在包含城市 ID（`cityId|标题|等级|发布时间`），避免 Open-Meteo 数值兜底预警标题相同、发布时间同为当天时，第二个城市的预警被误判为已提醒或通知 ID 碰撞覆盖；新增 3 项去重键单元测试（单测 53 项：52 通过、1 项联网 Edge TTS 跳过），重新构建 v1.14.2 APK（versionCode 11402，签名与 v1.14.1 一致，可覆盖安装）、Windows 单文件 exe 与 Ubuntu 打包 zip。
 
 > v1.14.1：**修复中文模式桌面小组件逐日预报中英混合**——Android 桌面小组件在简体中文模式下把「今天 / 明天 / 后天」错误显示成 `Today / Tomorrow / Day+2`，原因是 `I18n.formatWeekday()` 未判断当前语言；现改为仅英文模式翻译，中文原样显示。同步修复 Windows 桌面组件 `Loc.CompactDay()` 的同类问题。Android 新增中英文星期标签回归测试（单测 50 项：49 通过、1 项联网 Edge TTS 跳过），重新构建 v1.14.1 APK（versionCode 11401，签名与 v1.14.0 一致，可覆盖安装）与 Windows 单文件 exe；Ubuntu 重新打包 v1.14.1 zip。
 
