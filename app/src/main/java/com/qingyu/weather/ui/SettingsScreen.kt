@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -69,8 +70,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.qingyu.weather.BuildConfig
 import com.qingyu.weather.data.TimeZoneMode
+import com.qingyu.weather.data.WeatherBackupCodec
+import com.qingyu.weather.data.WeatherBackupData
 import com.qingyu.weather.data.WeatherRepository
 import com.qingyu.weather.i18n.AppLanguage
+import com.qingyu.weather.i18n.localizedToast
 import com.qingyu.weather.data.WeatherSource
 import com.qingyu.weather.notify.NotificationHelper
 import com.qingyu.weather.sync.StepCounter
@@ -83,7 +87,13 @@ import com.qingyu.weather.update.ApkInstaller
 import com.qingyu.weather.update.UpdateChecker
 import com.qingyu.weather.widget.WidgetFontSize
 import com.qingyu.weather.widget.WidgetOpacity
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun SettingsScreen(
@@ -103,6 +113,7 @@ fun SettingsScreen(
     var stepHost by remember { mutableStateOf(stepRepo.getStepSyncHost()) }
     var stepStatus by remember { mutableStateOf(stepRepo.getStepSyncStatus()) }
     var stepBusy by remember { mutableStateOf(false) }
+    var pendingBackup by remember { mutableStateOf<WeatherBackupData?>(null) }
     val stepScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -142,6 +153,51 @@ fun SettingsScreen(
         } else if (!granted) {
             stepStatus = "未授予「身体活动」权限，无法读取步数"
             stepRepo.setStepSyncStatus(stepStatus)
+        }
+    }
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val json = vm.exportBackupJson()
+                val stream = context.contentResolver.openOutputStream(uri)
+                    ?: throw IOException("无法打开输出文件")
+                stream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                localizedToast(context, "备份已导出", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                localizedToast(context, "导出备份失败：${e.message ?: "未知错误"}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > WeatherBackupCodec.MAX_FILE_BYTES) {
+                            throw IllegalArgumentException("备份文件过大，请选择 512KB 以内的文件")
+                        }
+                        out.write(buffer, 0, read)
+                    }
+                    out.toByteArray()
+                } ?: throw IOException("无法打开输入文件")
+                pendingBackup = WeatherBackupCodec.parse(bytes.toString(Charsets.UTF_8))
+            } catch (e: IllegalArgumentException) {
+                localizedToast(context, e.message ?: "备份文件无效", Toast.LENGTH_LONG).show()
+            } catch (e: IOException) {
+                localizedToast(context, e.message ?: "读取备份文件失败", Toast.LENGTH_LONG).show()
+            } catch (_: Exception) {
+                localizedToast(context, "读取备份文件失败", Toast.LENGTH_LONG).show()
+            }
         }
     }
     val launchInstall = {
@@ -348,6 +404,47 @@ fun SettingsScreen(
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        SectionLabel("数据备份与恢复")
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    "将城市列表、提醒阈值、闹钟、语言、皮肤、组件偏好与计步同步设置导出为本地 JSON 文件；不包含天气缓存，不使用账号或存储权限。",
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = { exportBackupLauncher.launch(defaultBackupFileName()) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp)
+                    ) { Text("导出备份") }
+                    OutlinedButton(
+                        onClick = {
+                            importBackupLauncher.launch(
+                                arrayOf("application/json", "text/plain", "*/*")
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp)
+                    ) { Text("导入恢复") }
+                }
+                Text(
+                    "导入会先校验文件并再次确认覆盖；恢复后天气缓存会重新获取。",
+                    fontSize = 11.5.sp,
+                    lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 9.dp)
                 )
             }
         }
@@ -869,6 +966,37 @@ fun SettingsScreen(
             }
         }
     }
+
+    pendingBackup?.let { backup ->
+        AlertDialog(
+            onDismissRequest = { pendingBackup = null },
+            title = { Text("恢复备份") },
+            text = {
+                Column {
+                    Text("将覆盖当前城市与设置，天气缓存会清空后重新获取。")
+                    Spacer(Modifier.height(8.dp))
+                    Text("备份版本：v${backup.appVersion}")
+                    Spacer(Modifier.height(4.dp))
+                    Text("包含城市：${backup.cities.size} 个")
+                    Spacer(Modifier.height(4.dp))
+                    Text("导出时间：${formatBackupTime(backup.exportedAt)}")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingBackup = null
+                    vm.restoreBackup(backup)
+                    stepSyncEnabled = stepRepo.getStepSyncEnabled()
+                    stepHost = stepRepo.getStepSyncHost()
+                    stepStatus = stepRepo.getStepSyncStatus()
+                    localizedToast(context, "备份已恢复", Toast.LENGTH_SHORT).show()
+                }) { Text("覆盖并恢复", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingBackup = null }) { Text("取消") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -1096,4 +1224,16 @@ private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
             modifier = Modifier.padding(start = 4.dp)
         )
     }
+}
+
+private fun defaultBackupFileName(): String {
+    val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm"))
+    return "qingyu-weather-backup-$stamp.json"
+}
+
+private fun formatBackupTime(ms: Long): String {
+    if (ms <= 0L) return "—"
+    return DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+        .withZone(ZoneId.systemDefault())
+        .format(Instant.ofEpochMilli(ms))
 }

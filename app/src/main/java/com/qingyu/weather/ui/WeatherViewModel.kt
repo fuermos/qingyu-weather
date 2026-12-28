@@ -4,19 +4,32 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.qingyu.weather.BuildConfig
 import com.qingyu.weather.alarm.WeatherAlarmScheduler
 import com.qingyu.weather.data.AlertPolicy
 import com.qingyu.weather.data.City
+import com.qingyu.weather.data.WeatherBackupCodec
+import com.qingyu.weather.data.WeatherBackupData
 import com.qingyu.weather.data.WeatherData
 import com.qingyu.weather.data.WeatherProvider
 import com.qingyu.weather.data.WeatherRepository
 import com.qingyu.weather.data.WeatherSource
 import com.qingyu.weather.data.TimeZoneMode
+import com.qingyu.weather.i18n.AppLanguage
+import com.qingyu.weather.i18n.I18n
 import com.qingyu.weather.notify.NotificationHelper
+import com.qingyu.weather.sync.StepSyncClient
+import com.qingyu.weather.tts.EdgeTtsOptions
 import com.qingyu.weather.tts.TtsPlayer
 import com.qingyu.weather.tts.WeatherBroadcastText
 import com.qingyu.weather.update.UpdateChecker
 import com.qingyu.weather.update.UpdateInfo
+import com.qingyu.weather.ui.theme.AppFontSize
+import com.qingyu.weather.ui.theme.AppSkin
+import com.qingyu.weather.widget.WidgetFont
+import com.qingyu.weather.widget.WidgetFontSize
+import com.qingyu.weather.widget.WidgetOpacity
+import com.qingyu.weather.widget.WidgetStyle
 import com.qingyu.weather.widget.WidgetUpdater
 import com.qingyu.weather.work.EarthquakeScheduler
 import com.qingyu.weather.work.WeatherRefreshScheduler
@@ -44,6 +57,7 @@ data class WeatherUiState(
     val refreshingAll: Boolean = false,
     val error: String? = null,
     val searchQuery: String = "",
+    val searchError: String? = null,
     val searchResults: List<City> = emptyList(),
     val searching: Boolean = false,
     val locating: Boolean = false,
@@ -81,6 +95,30 @@ data class WeatherUiState(
     val updateApkPath: String? = null,
     val updateError: String? = null
 )
+
+/**
+ * 城市搜索的状态转移（纯函数，便于单测）：
+ * - 输入变化/清空时立即清掉上一次搜索错误与页面错误，避免旧报错残留；
+ * - 搜索失败只写 searchError，不再与天气/定位错误共用 error；
+ * - 异步结果/失败只在查询词仍匹配时落地，忽略过期请求。
+ */
+internal fun WeatherUiState.beginSearch(query: String): WeatherUiState = copy(
+    searchQuery = query,
+    searching = query.isNotBlank(),
+    searchError = null,
+    error = null,
+    searchResults = if (query.isBlank()) emptyList() else searchResults
+)
+
+internal fun WeatherUiState.finishSearch(query: String, results: List<City>): WeatherUiState {
+    if (searchQuery != query) return this
+    return copy(searchResults = results, searching = false, searchError = null)
+}
+
+internal fun WeatherUiState.failSearch(query: String, message: String): WeatherUiState {
+    if (searchQuery != query) return this
+    return copy(searchResults = emptyList(), searching = false, searchError = message)
+}
 
 class WeatherViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application
@@ -262,7 +300,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 weatherByCity = if (cached != null) state.weatherByCity + (city.id to cached) else state.weatherByCity,
                 loading = cached == null,
                 refreshing = if (wasActive) state.refreshing else false,
-                error = if (wasActive) state.error else null
+                error = if (wasActive) state.error else null,
+                searchError = null
             )
         }
         val shouldRefresh = !wasActive || needsRefresh(cached)
@@ -309,6 +348,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 weatherByCity = cachedByCity,
                 loading = active != null && cached == null,
                 error = null,
+                searchError = null,
                 refreshing = if (active == null || activeChanged) false else it.refreshing
             )
         }
@@ -373,9 +413,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
 
     fun search(query: String) {
         searchJob?.cancel()
-        _ui.update { it.copy(searchQuery = query, searching = query.isNotBlank()) }
+        _ui.update { it.beginSearch(query) }
         if (query.isBlank()) {
-            _ui.update { it.copy(searchResults = emptyList(), searching = false) }
             return
         }
         val source = _ui.value.dataSource
@@ -384,22 +423,20 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 delay(320)
                 val results = WeatherProvider.searchCity(query, source)
                 if (_ui.value.searchQuery == query && _ui.value.dataSource == source) {
-                    _ui.update { it.copy(searchResults = results, searching = false) }
+                    _ui.update { it.finishSearch(query, results) }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (_ui.value.searchQuery == query) {
-                    _ui.update {
-                        it.copy(
-                            searchResults = emptyList(),
-                            searching = false,
-                            error = "搜索失败：${friendlyError(e)}"
-                        )
-                    }
+                if (_ui.value.searchQuery == query && _ui.value.dataSource == source) {
+                    _ui.update { it.failSearch(query, "搜索失败：${friendlyError(e)}") }
                 }
             }
         }
+    }
+
+    fun clearSearchError() {
+        _ui.update { it.copy(searchError = null) }
     }
 
     fun addCurrentLocation(lat: Double, lon: Double) {
@@ -442,7 +479,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 loading = active != null && cached == null,
                 refreshing = false,
                 error = null,
-                searchResults = emptyList()
+                searchResults = emptyList(),
+                searchError = null
             )
         }
         WidgetUpdater.updateAll(app)
@@ -465,7 +503,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 weatherByCity = emptyMap(),
                 loading = active != null,
                 refreshing = false,
-                error = null
+                error = null,
+                searchError = null
             )
         }
         if (active != null) {
@@ -748,6 +787,122 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearUpdateError() {
         _ui.update { it.copy(updateError = null) }
+    }
+
+    /** 生成当前城市与设置的本地备份 JSON；不包含天气缓存。 */
+    fun exportBackupJson(): String {
+        val active = repo.getActiveCity()
+        return WeatherBackupCodec.encode(
+            WeatherBackupData(
+                appVersion = BuildConfig.VERSION_NAME,
+                exportedAt = System.currentTimeMillis(),
+                cities = repo.getCities(),
+                activeCityId = active?.id,
+                settings = repo.getBackupSettings()
+            )
+        )
+    }
+
+    /**
+     * 恢复已校验的本地备份：覆盖城市与设置、清空旧天气缓存，重新加载界面状态并重排后台刷新、
+     * 天气闹钟、地震轮询、通知与桌面组件；随后立即刷新当前城市天气。
+     */
+    fun restoreBackup(data: WeatherBackupData) {
+        searchJob?.cancel()
+        activeRequestId++
+        val cities = data.cities
+        val activeId = cities.firstOrNull { it.id == data.activeCityId }?.id ?: cities.firstOrNull()?.id
+        repo.replaceCitiesForRestore(cities, activeId)
+
+        val s = data.settings
+        repo.setDataSource(WeatherSource.fromId(s.dataSource))
+        repo.setTimeZoneMode(TimeZoneMode.fromId(s.timeZoneMode))
+        repo.setAppSkin(AppSkin.fromId(s.appSkin).id)
+        repo.setLanguage(AppLanguage.normalize(s.language))
+        I18n.setLanguage(repo.getLanguage())
+        repo.setRefreshMinutes(s.refreshMinutes.takeIf { it in setOf(0, 30, 60, 120) } ?: 60)
+        repo.setNotifyAlertsEnabled(s.notifyAlertsEnabled)
+        repo.setNotifyRainEnabled(s.notifyRainEnabled)
+        repo.setNotifyChangeEnabled(s.notifyChangeEnabled)
+        repo.setAlertMinLevel(AlertPolicy.normalizeLevel(s.alertMinLevel))
+        repo.setAlertTypes(s.alertTypes.filter { it in AlertPolicy.ALERT_TYPES }.toSet())
+        repo.setRainProbThreshold(s.rainProbThreshold.coerceIn(40, 90))
+        repo.setChangeTempThreshold(s.changeTempThreshold.coerceIn(4, 10))
+        repo.setChangePrecipThreshold(s.changePrecipThreshold.coerceIn(30, 60))
+        repo.setVoiceAlertsEnabled(s.voiceAlertsEnabled)
+        repo.setTtsEngine(EdgeTtsOptions.normalizeEngine(s.ttsEngine))
+        repo.setTtsVoice(EdgeTtsOptions.normalizeVoice(s.ttsVoice))
+        repo.setAlarmEnabled(s.alarmEnabled)
+        repo.setAlarmTime(s.alarmHour.coerceIn(0, 23), s.alarmMinute.coerceIn(0, 59))
+        repo.setAlarmRepeat(s.alarmRepeat.takeIf { it in setOf("daily", "weekdays", "weekend") } ?: "daily")
+        repo.setAlarmScheduledAt(0L)
+        repo.setEarthquakeEnabled(s.earthquakeEnabled)
+        repo.setEarthquakeMinMagnitude(s.earthquakeMinMag.coerceIn(4.0f, 7.0f))
+        repo.setEarthquakeMaxDistanceKm((s.earthquakeMaxDistanceKm.coerceIn(100, 1000) / 100) * 100)
+        repo.setAppFontSize(AppFontSize.fromId(s.appFontSize).id)
+        repo.setWidgetFontSize(WidgetFontSize.fromId(s.widgetFontSize).id)
+        repo.setWidgetOpacity(WidgetOpacity.fromId(s.widgetOpacity).id)
+        repo.setWidgetDefaultStyle(WidgetStyle.fromId(s.widgetDefaultStyle).id)
+        repo.setWidgetDefaultFont(WidgetFont.fromId(s.widgetDefaultFont).id)
+        repo.setStepSyncEnabled(s.stepSyncEnabled)
+        repo.setStepSyncHost(StepSyncClient.normalizeHost(s.stepSyncHost).orEmpty())
+        repo.setStepSyncStatus("")
+
+        val active = repo.getActiveCity()
+        _ui.update { current ->
+            current.copy(
+                cities = repo.getCities(),
+                activeCity = active,
+                weather = null,
+                weatherByCity = emptyMap(),
+                loading = active != null,
+                refreshing = false,
+                refreshingAll = false,
+                error = null,
+                searchQuery = "",
+                searchError = null,
+                searchResults = emptyList(),
+                searching = false,
+                locating = false,
+                dataSource = repo.getDataSource(),
+                timeZoneMode = repo.getTimeZoneMode(),
+                language = repo.getLanguage(),
+                appSkin = repo.getAppSkin(),
+                refreshMinutes = repo.getRefreshMinutes(),
+                notifyAlertsEnabled = repo.getNotifyAlertsEnabled(),
+                notifyRainEnabled = repo.getNotifyRainEnabled(),
+                notifyChangeEnabled = repo.getNotifyChangeEnabled(),
+                alertMinLevel = repo.getAlertMinLevel(),
+                alertTypes = repo.getAlertTypes(),
+                rainProbThreshold = repo.getRainProbThreshold(),
+                changeTempThreshold = repo.getChangeTempThreshold(),
+                changePrecipThreshold = repo.getChangePrecipThreshold(),
+                voiceAlertsEnabled = repo.getVoiceAlertsEnabled(),
+                ttsEngine = repo.getTtsEngine(),
+                ttsVoice = repo.getTtsVoice(),
+                alarmEnabled = repo.getAlarmEnabled(),
+                alarmHour = repo.getAlarmHour(),
+                alarmMinute = repo.getAlarmMinute(),
+                alarmRepeat = repo.getAlarmRepeat(),
+                earthquakeEnabled = repo.getEarthquakeEnabled(),
+                earthquakeMinMag = repo.getEarthquakeMinMagnitude(),
+                earthquakeMaxDistanceKm = repo.getEarthquakeMaxDistanceKm(),
+                appFontSize = repo.getAppFontSize(),
+                widgetFontSize = repo.getWidgetFontSize(),
+                widgetOpacity = repo.getWidgetOpacity()
+            )
+        }
+
+        WeatherRefreshScheduler.schedule(app, repo.getRefreshMinutes())
+        NotificationHelper.ensureChannels(app)
+        NotificationHelper.clearDisabled(app)
+        WeatherAlarmScheduler.sync(app)
+        EarthquakeScheduler.sync(app)
+        WidgetUpdater.updateAll(app)
+        if (active != null) {
+            refresh()
+            if (cities.size > 1) refreshAllCities(onlyStale = false)
+        }
     }
 
     fun clearError() {

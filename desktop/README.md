@@ -19,7 +19,7 @@
 
 发布页：<https://github.com/fuermos/qingyu-weather/releases>（取最新版本 `vX.Y.Z`，与 Android APK 在同一个 Release）
 
-| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前与线上最新均为 1.15.0） | 使用方式 | 升级方式 |
+| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前与线上最新均为 1.16.0） | 使用方式 | 升级方式 |
 | --- | --- | --- | --- |
 | Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe`（单文件，双击即用，无需安装） | 双击运行 | 右键托盘图标 →「检查更新」：自动下载新 exe、后台替换并重启；每天首次启动也会静默检查一次，发现新版本用托盘气泡提示 |
 | Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（内含扩展、内置字体、安装与升级脚本） | 解压后 `bash install.sh` | 解压包内 `bash upgrade.sh` 一键拉取最新发布并重装 |
@@ -42,7 +42,7 @@
   - `◐`：切换主题皮肤（11 套）
   - `◑`（Ubuntu）：切换透明度（100% → 90% → … → 30%）
   - `↻`：手动刷新，不跳转其他界面
-- **多语言（v1.13.0）**：默认简体中文，首批支持简体中文 / English；Windows 右键/托盘菜单「语言 / Language」、Ubuntu 组件右上角 `中/EN`、macOS 状态栏/右键菜单「语言 / Language」切换，配置保存在 `config.json` 的 `language`（缺省或非法值回落 `zh`）。共享英文包 `app/src/main/resources/i18n/en.json`（767 条），界面、菜单、扩展面板、天气闹钟、通知与 TTS 均随语言切换；后续新增语言只需增加语言包与规则。
+- **多语言（v1.13.0）**：默认简体中文，首批支持简体中文 / English；Windows 右键/托盘菜单「语言 / Language」、Ubuntu 组件右上角 `中/EN`、macOS 状态栏/右键菜单「语言 / Language」切换，配置保存在 `config.json` 的 `language`（缺省或非法值回落 `zh`）。共享英文包 `app/src/main/resources/i18n/en.json`（837 条），界面、菜单、扩展面板、天气闹钟、通知与 TTS 均随语言切换；后续新增语言只需增加语言包与规则。
 - **骑摩托建议（v1.14.0）**：扩展面板在散步建议下方新增骑摩托天气/时间建议，给出「适合骑行 / 今晚已过 / 暂不建议」结论、推荐时段与简要原因（如「今天 08:00–10:00 骑摩托」）。比散步更严格：只推荐日出后 1 小时至日落前 1 小时的白天窗口，避开雨雪、雷暴、大雾/霾/沙尘、大风（>35km/h）、降水概率 ≥40%、AQI >150、≤0℃ 或 ≥36℃；中英文界面同步支持。
 - **计步同步（Windows，v1.15.0）**：Windows 桌面组件在本地局域网监听 `8765` 端口（`config.json` 的 `stepPort` 可改），提供 `GET/POST /steps`；手机端晴屿天气 App 在「设置 → 桌面计步同步」读取系统计步传感器并推送今日步数，组件底部状态行显示「今日 N 步」，展开面板显示步数、来源（手机/手表）与更新时间；右键/托盘菜单「计步同步」可查看/复制推送地址与接口示例。接口同时接受 JSON 或表单/query 参数，任何支持 HTTP 推送的手表桥接工具都可写入，例如 `POST http://电脑IP:8765/steps` body `{"steps":1234,"date":"2026-12-27","source":"watch"}`。Ubuntu / macOS 暂未实现计步显示。
 - **独立扩展包（v1.12.0）**：Windows / Ubuntu / macOS 各自新增独立扩展模块并打进安装包，折叠状态下原有紧凑布局、字体/主题/刷新/天气闹钟等主体功能保持不变。展开时每 5 秒采样一次本机状态，收起后停止采样并清理计时器，不常驻、不联网、不新增权限；展开状态写入 `config.json`（`extensionExpanded`），重启后恢复。
@@ -90,6 +90,7 @@
 
 ## 验证记录
 
+- 2026-12-28：v1.16.0 Android 新增设置与城市本地备份/恢复（SAF 文件选择器、JSON schema 校验、覆盖确认、清缓存与重排闹钟/刷新/组件）并修复城市搜索错误残留；新增 8 项单测，Android 共 63 项（62 通过、1 项联网 Edge TTS 跳过），`assembleRelease` 通过，APK v1.16.0 / versionCode 11600（23,881,324 字节，SHA-256 `5b72f12b…`，签名 SHA-256 与 v1.15.0 一致 `fae9f9d5…`，可覆盖升级）；Windows 单文件 exe 重编（22,545,408 字节，SHA-256 `02f5cba4…`，文件版本 1.16.0.0）；Ubuntu 重打包 `qingyu-weather-desktop-ubuntu-v1.16.0.zip`（15,592,549 字节，SHA-256 `61a9112c…`，12 个文件，`node --check` 与扩展单测 9 项通过）。本版桌面端功能与 v1.15.0 一致，仅统一版本号与内嵌英文包。
 - 2026-12-27：v1.15.0 新增手机计步读取与 Windows 桌面组件计步同步（Android 设置页「桌面计步同步」、系统计步传感器、后台刷新顺带推送；Windows 监听 `8765` 的 `GET/POST /steps`、底部「今日 N 步」、扩展面板步数行与托盘菜单；优先物理网卡地址并避开 VPN/虚拟网卡）。Android 单测共 55 项（54 通过、1 项联网 Edge TTS 跳过），`assembleRelease` 通过，APK v1.15.0 / versionCode 11500（23,864,168 字节，SHA-256 `d4ffb58c…`，签名 SHA-256 与 v1.14.2 一致 `fae9f9d5…`）；Windows 单文件 exe（22,542,848 字节，SHA-256 `96a88df3…`），本机实测 JSON/表单推送、即时查询、非法步数 400 拒绝与持久化，截图核对折叠/展开面板显示「今日 3456 步」「今日步数 3456 步 · 手机 · 09:22」正常；Ubuntu 打包 `qingyu-weather-desktop-ubuntu-v1.15.0.zip`（15,592,549 字节，SHA-256 `40ca332b…`）。
 - 2026-12-27：v1.14.2 修复多城市同一天同类预警通知去重键/通知 ID 冲突：`AlertNotificationKey` 统一生成 `cityId|标题|等级|发布时间` 去重键与通知 ID（1000–2023 区间）；新增 3 项单元测试，Android `testDebugUnitTest` 共 53 项（52 通过、LiveEdgeTtsTest 1 项联网跳过），`assembleRelease` 通过，APK v1.14.2 / versionCode 11402（23,863,256 字节，SHA-256 `679c1524…`），签名 SHA-256 与 v1.14.1 一致（`fae9f9d5…`）。Windows 重新编译单文件 exe（22,528,000 字节，SHA-256 `30bf38e4…`）；Ubuntu 打包 `qingyu-weather-desktop-ubuntu-v1.14.2.zip`（15,592,549 字节，12 个文件）。
 

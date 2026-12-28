@@ -96,6 +96,11 @@ fun CitiesScreen(
     var editing by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<City?>(null) }
 
+    fun startSearch(query: String) {
+        localError = null
+        vm.search(query)
+    }
+
     // 进入城市管理时顺手补刷新缺失/过期的城市天气，让卡片上的温度和实况保持新鲜。
     LaunchedEffect(onboarding, state.cities.size) {
         if (!onboarding && state.cities.isNotEmpty()) {
@@ -117,10 +122,11 @@ fun CitiesScreen(
     }
 
     fun requestLocation() {
+        vm.clearSearchError()
+        localError = null
         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
         if (fine == PackageManager.PERMISSION_GRANTED || coarse == PackageManager.PERMISSION_GRANTED) {
-            localError = null
             fetchLocation(context, onResult = vm::addCurrentLocation) { msg -> localError = msg }
         } else {
             permissionLauncher.launch(
@@ -231,13 +237,13 @@ fun CitiesScreen(
 
             OutlinedTextField(
                 value = state.searchQuery,
-                onValueChange = vm::search,
+                onValueChange = { startSearch(it) },
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("搜索城市，例如：长沙、北京") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (state.searchQuery.isNotBlank()) {
-                        IconButton(onClick = { vm.search("") }) {
+                        IconButton(onClick = { startSearch("") }) {
                             Icon(Icons.Default.Close, contentDescription = "清空")
                         }
                     }
@@ -277,7 +283,7 @@ fun CitiesScreen(
                 }
             }
 
-            val errorText = localError ?: state.error
+            val errorText = localError ?: state.searchError ?: state.error
             if (!errorText.isNullOrBlank()) {
                 Spacer(Modifier.height(12.dp))
                 Surface(
@@ -297,6 +303,7 @@ fun CitiesScreen(
                         )
                         TextButton(onClick = {
                             localError = null
+                            vm.clearSearchError()
                             vm.clearError()
                         }) { Text("知道了") }
                     }
@@ -319,7 +326,7 @@ fun CitiesScreen(
                     ) {
                         listOf("北京", "上海", "广州", "深圳", "长沙", "成都", "杭州", "武汉").forEach { name ->
                             SuggestionChip(
-                                onClick = { vm.search(name) },
+                                onClick = { startSearch(name) },
                                 label = { Text(name) }
                             )
                         }
@@ -398,6 +405,7 @@ fun CitiesScreen(
                             CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
                         }
                     }
+                    state.searchError != null -> Unit
                     state.searchResults.isEmpty() -> {
                         Text(
                             "没有找到匹配城市，试试输入城市全名，如「长沙市」",
@@ -421,7 +429,7 @@ fun CitiesScreen(
                             state.searchResults.forEach { city ->
                                 SearchResultRow(city = city) {
                                     vm.selectCity(city)
-                                    vm.search("")
+                                    startSearch("")
                                     onCityChosen()
                                 }
                             }

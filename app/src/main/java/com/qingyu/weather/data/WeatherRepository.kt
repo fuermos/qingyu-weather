@@ -56,6 +56,63 @@ class WeatherRepository(context: Context) {
 
     fun getCity(cityId: String): City? = getCities().firstOrNull { it.id == cityId }
 
+    /** 导出当前城市与设置快照；不包含任何天气缓存或组件实例绑定。 */
+    fun getBackupSettings(): BackupSettings = BackupSettings(
+        dataSource = getDataSource().id,
+        timeZoneMode = getTimeZoneMode().id,
+        appSkin = getAppSkin(),
+        language = getLanguage(),
+        refreshMinutes = getRefreshMinutes(),
+        appFontSize = getAppFontSize(),
+        widgetFontSize = getWidgetFontSize(),
+        widgetOpacity = getWidgetOpacity(),
+        widgetDefaultStyle = getWidgetDefaultStyle(),
+        widgetDefaultFont = getWidgetDefaultFont(),
+        notifyAlertsEnabled = getNotifyAlertsEnabled(),
+        notifyRainEnabled = getNotifyRainEnabled(),
+        notifyChangeEnabled = getNotifyChangeEnabled(),
+        alertMinLevel = getAlertMinLevel(),
+        alertTypes = getAlertTypes(),
+        rainProbThreshold = getRainProbThreshold(),
+        changeTempThreshold = getChangeTempThreshold(),
+        changePrecipThreshold = getChangePrecipThreshold(),
+        voiceAlertsEnabled = getVoiceAlertsEnabled(),
+        ttsEngine = getTtsEngine(),
+        ttsVoice = getTtsVoice(),
+        alarmEnabled = getAlarmEnabled(),
+        alarmHour = getAlarmHour(),
+        alarmMinute = getAlarmMinute(),
+        alarmRepeat = getAlarmRepeat(),
+        earthquakeEnabled = getEarthquakeEnabled(),
+        earthquakeMinMag = getEarthquakeMinMagnitude(),
+        earthquakeMaxDistanceKm = getEarthquakeMaxDistanceKm(),
+        stepSyncEnabled = getStepSyncEnabled(),
+        stepSyncHost = getStepSyncHost()
+    )
+
+    /**
+     * 恢复备份时整体替换城市列表并清空旧天气缓存，避免旧数据源/旧城市缓存串入；
+     * 同时移除已不存在的城市对应的桌面组件绑定，保留仍存在城市的组件配色/字体设置。
+     */
+    fun replaceCitiesForRestore(cities: List<City>, activeCityId: String?) {
+        val cityIds = cities.map { it.id }.toSet()
+        val editor = prefs.edit()
+            .putString(KEY_CITIES, City.listToJson(cities))
+        if (activeCityId.isNullOrBlank()) {
+            editor.remove(KEY_ACTIVE_CITY)
+        } else {
+            editor.putString(KEY_ACTIVE_CITY, activeCityId)
+        }
+        prefs.all.forEach { (key, value) ->
+            when {
+                key.startsWith("raw_") || key.startsWith("fetched_") -> editor.remove(key)
+                key.startsWith(KEY_WIDGET_PREFIX) && value is String && value.isNotBlank() && value !in cityIds ->
+                    editor.remove(key)
+            }
+        }
+        editor.apply()
+    }
+
     // ---------- Cached weather ----------
 
     fun saveWeather(cityId: String, fetch: WeatherFetch) {
