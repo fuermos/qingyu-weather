@@ -244,12 +244,14 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             try {
                 val data = repo.refreshWeather(city)
                 var stillSaved = false
+                var boundData = data
                 _ui.update { state ->
                     stillSaved = state.cities.any { it.id == city.id }
-                    val nextMap = if (stillSaved) state.weatherByCity + (city.id to data) else state.weatherByCity
+                    boundData = data.withSavedCity(state.cities)
+                    val nextMap = if (stillSaved) state.weatherByCity + (city.id to boundData) else state.weatherByCity
                     if (requestId == activeRequestId && state.activeCity?.id == city.id) {
                         state.copy(
-                            weather = data,
+                            weather = boundData,
                             weatherByCity = nextMap,
                             refreshing = false,
                             loading = false
@@ -259,7 +261,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 if (stillSaved) {
-                    NotificationHelper.notifyIfNeeded(app, data)
+                    NotificationHelper.notifyIfNeeded(app, boundData)
                 }
                 if (requestId == activeRequestId && _ui.value.activeCity?.id == city.id) {
                     WidgetUpdater.updateAll(app)
@@ -286,8 +288,10 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         val previous = _ui.value
         val wasActive = previous.activeCity?.id == city.id
         repo.addCity(city)
-        repo.setActiveCityId(city.id)
-        val cached = repo.getCachedWeather(city) ?: previous.weatherByCity[city.id]
+        // addCity 会保留已有城市的自定义显示名，后续状态与缓存解析都使用仓库里的最终城市。
+        val savedCity = repo.getCity(city.id) ?: city
+        repo.setActiveCityId(savedCity.id)
+        val cached = repo.getCachedWeather(savedCity) ?: previous.weatherByCity[savedCity.id]
         if (!wasActive) {
             // 离开原城市时作废它尚未完成的刷新，避免旧请求把新城市的刷新状态卡住。
             activeRequestId++
@@ -295,9 +299,9 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         _ui.update { state ->
             state.copy(
                 cities = repo.getCities(),
-                activeCity = city,
+                activeCity = savedCity,
                 weather = cached,
-                weatherByCity = if (cached != null) state.weatherByCity + (city.id to cached) else state.weatherByCity,
+                weatherByCity = if (cached != null) state.weatherByCity + (savedCity.id to cached) else state.weatherByCity,
                 loading = cached == null,
                 refreshing = if (wasActive) state.refreshing else false,
                 error = if (wasActive) state.error else null,
@@ -329,6 +333,28 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         cities.add(target, city)
         repo.saveCities(cities)
         _ui.update { it.copy(cities = cities) }
+    }
+
+    /**
+     * 重命名已保存城市的显示名；只改名称，id、坐标、天气缓存与桌面组件绑定都保持不变。
+     * 同时更新界面里已缓存的 WeatherData.city，确保首页、组件、后续通知与语音立即用新名称。
+     */
+    fun renameCity(cityId: String, newName: String): Boolean {
+        val updated = repo.renameCity(cityId, newName) ?: return false
+        _ui.update { state ->
+            state.copy(
+                cities = repo.getCities(),
+                activeCity = if (state.activeCity?.id == cityId) updated else state.activeCity,
+                weather = state.weather?.let { data ->
+                    if (data.city.id == cityId) data.copy(city = updated) else data
+                },
+                weatherByCity = state.weatherByCity.mapValues { (id, data) ->
+                    if (id == cityId) data.copy(city = updated) else data
+                }
+            )
+        }
+        WidgetUpdater.updateAll(app)
+        return true
     }
 
     fun removeCity(cityId: String) {
@@ -381,19 +407,21 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                     try {
                         val data = repo.refreshWeather(city)
                         anySuccess = true
+                        var boundData = data
                         _ui.update { state ->
                             if (state.cities.none { it.id == city.id }) {
                                 state
                             } else {
-                                val nextMap = state.weatherByCity + (city.id to data)
+                                boundData = data.withSavedCity(state.cities)
+                                val nextMap = state.weatherByCity + (city.id to boundData)
                                 if (state.activeCity?.id == city.id) {
-                                    state.copy(weather = data, weatherByCity = nextMap, loading = false, error = null)
+                                    state.copy(weather = boundData, weatherByCity = nextMap, loading = false, error = null)
                                 } else {
                                     state.copy(weatherByCity = nextMap)
                                 }
                             }
                         }
-                        NotificationHelper.notifyIfNeeded(app, data)
+                        NotificationHelper.notifyIfNeeded(app, boundData)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -907,6 +935,12 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearError() {
         _ui.update { it.copy(error = null) }
+    }
+
+    /** 网络请求返回期间若城市被重命名，以仓库中最新的显示名为准，避免旧名称覆盖界面与通知。 */
+    private fun WeatherData.withSavedCity(cities: List<City>): WeatherData {
+        val saved = cities.firstOrNull { it.id == city.id } ?: return this
+        return if (saved == city) this else copy(city = saved)
     }
 
     private fun friendlyError(e: Exception): String = when (e) {

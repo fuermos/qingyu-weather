@@ -34,6 +34,8 @@ class I18nTest {
         assertEquals("Level 3 · Moderate", I18n.tr("3级 · 中等"))
         assertEquals("US AQI 82 Moderate", I18n.tr("US AQI 82 良"))
         assertEquals("☔ Rain reminder for 长沙", I18n.tr("☔ 长沙 降雨提醒"))
+        assertEquals("Rename city", I18n.tr("重命名城市"))
+        assertEquals("Name cannot be empty", I18n.tr("名称不能为空"))
     }
 
     @Test

@@ -30,7 +30,7 @@
 
 ## 直接下载与自动升级
 
-- 下载：统一 Release `v1.16.0`（与 Android 同一版本）中的 `qingyu-weather-desktop-win-x64-v1.16.0.exe`，双击即可运行，无需安装。旧版 v1.0.0 需手动替换一次，之后可自动升级。
+- 下载：统一 Release `v1.17.0`（与 Android 同一版本）中的 `qingyu-weather-desktop-win-x64-v1.17.0.exe`，双击即可运行，无需安装。旧版 v1.0.0 需手动替换一次，之后可自动升级。
 - 手动检查：右键托盘图标 →「检查更新（当前 vX.Y.Z）」，发现新版本后确认即自动下载、退出、替换当前 exe 并重启（替换由后台 PowerShell 脚本完成，失败会写入 `%APPDATA%\QingyuWeatherDesktop\update_error.log` 并保留旧版）。
 - 自动检查：每天首次启动 6 秒后静默检查一次，有新版本时弹出托盘气泡提示，不打断使用；当天不重复检查（`lastUpdateCheck` 记录在 config.json）。
 - 更新源为 GitHub Releases API 中的统一 `v*` 标签（同时兼容旧 `desktop-v*`），取带 `win` 的 `.exe` 资产；配置与缓存目录不受升级影响。

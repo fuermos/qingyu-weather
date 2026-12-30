@@ -19,12 +19,25 @@ class WeatherRepository(context: Context) {
         val current = getCities().toMutableList()
         val index = current.indexOfFirst { it.id == city.id }
         if (index >= 0) {
-            current[index] = city
+            current[index] = CityDisplayName.mergeForExisting(current[index], city)
         } else {
             current.add(city)
         }
         saveCities(current)
         return current
+    }
+
+    /** 重命名已保存城市：仅修改显示名，id、坐标与 locationKey 保持不变。 */
+    fun renameCity(cityId: String, newName: String): City? {
+        val current = getCities().toMutableList()
+        val index = current.indexOfFirst { it.id == cityId }
+        if (index < 0) return null
+        val updated = CityDisplayName.renamed(current[index], newName) ?: return null
+        if (updated != current[index]) {
+            current[index] = updated
+            saveCities(current)
+        }
+        return updated
     }
 
     fun removeCity(cityId: String): List<City> {

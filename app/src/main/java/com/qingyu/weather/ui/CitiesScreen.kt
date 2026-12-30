@@ -20,6 +20,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.qingyu.weather.data.City
+import com.qingyu.weather.data.CityDisplayName
+import com.qingyu.weather.data.CityNameError
 import com.qingyu.weather.data.LocationCandidate
 import com.qingyu.weather.data.LocationSelector
 import com.qingyu.weather.data.WeatherCodes
@@ -95,6 +99,9 @@ fun CitiesScreen(
     var localError by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<City?>(null) }
+    var pendingRename by remember { mutableStateOf<City?>(null) }
+    var renameInput by remember { mutableStateOf("") }
+    var renameSaveError by remember { mutableStateOf<String?>(null) }
 
     fun startSearch(query: String) {
         localError = null
@@ -355,7 +362,7 @@ fun CitiesScreen(
                     Spacer(Modifier.height(8.dp))
                     if (editing) {
                         Text(
-                            "编辑模式：用「上移 / 下移」调整首页左右滑动顺序，删除前会再次确认。",
+                            "编辑模式：用「上移 / 下移」调整首页左右滑动顺序；「重命名」可改显示名称，删除前会再次确认。",
                             fontSize = 11.5.sp,
                             lineHeight = 17.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -378,6 +385,11 @@ fun CitiesScreen(
                                     onCityChosen()
                                 },
                                 onLongPress = { editing = true },
+                                onRename = {
+                                    pendingRename = city
+                                    renameInput = city.name
+                                    renameSaveError = null
+                                },
                                 onMoveUp = { vm.moveCity(city.id, -1) },
                                 onMoveDown = { vm.moveCity(city.id, 1) },
                                 onDelete = { pendingDelete = city }
@@ -459,10 +471,61 @@ fun CitiesScreen(
                 }
             )
         }
+
+        pendingRename?.let { target ->
+            val validation = CityDisplayName.validate(renameInput)
+            val nameError = when (validation) {
+                CityNameError.EMPTY -> "名称不能为空"
+                CityNameError.TOO_LONG -> "最多 20 个字符"
+                null -> renameSaveError
+            }
+            AlertDialog(
+                onDismissRequest = { pendingRename = null },
+                title = { Text("重命名城市") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = renameInput,
+                            onValueChange = {
+                                renameInput = it
+                                renameSaveError = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("城市显示名称") },
+                            singleLine = true,
+                            isError = nameError != null,
+                            supportingText = { Text(nameError ?: "最多 20 个字符") }
+                        )
+                        Text(
+                            "仅修改首页、桌面组件和通知中的显示名称，不影响天气数据与定位。",
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = validation == null,
+                        onClick = {
+                            if (vm.renameCity(target.id, renameInput)) {
+                                pendingRename = null
+                                renameSaveError = null
+                            } else {
+                                renameSaveError = "保存失败，请重试"
+                            }
+                        }
+                    ) { Text("保存") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingRename = null }) { Text("取消") }
+                }
+            )
+        }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SavedCityCard(
     city: City,
@@ -473,6 +536,7 @@ private fun SavedCityCard(
     canMoveDown: Boolean,
     onSelect: () -> Unit,
     onLongPress: () -> Unit,
+    onRename: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onDelete: () -> Unit
@@ -633,14 +697,14 @@ private fun SavedCityCard(
 
             if (editing) {
                 Spacer(Modifier.height(10.dp))
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    EditActionChip("重命名", active = active, enabled = true, onClick = onRename)
                     EditActionChip("↑ 上移", active = active, enabled = canMoveUp, onClick = onMoveUp)
                     EditActionChip("↓ 下移", active = active, enabled = canMoveDown, onClick = onMoveDown)
-                    Spacer(Modifier.weight(1f))
                     EditActionChip(
                         "删除",
                         active = active,
