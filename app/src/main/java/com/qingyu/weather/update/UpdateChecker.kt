@@ -2,6 +2,7 @@ package com.qingyu.weather.update
 
 import android.content.Context
 import com.qingyu.weather.BuildConfig
+import com.qingyu.weather.data.HttpBodyLimit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -81,7 +82,7 @@ object UpdateChecker {
         apiClient.newCall(request).execute().use { resp ->
             if (resp.code == 404) throw IOException("GitHub 返回 HTTP 404")
             if (!resp.isSuccessful) throw IOException("GitHub 返回 HTTP ${resp.code}")
-            return resp.body?.string() ?: throw IOException("GitHub 返回为空")
+            return HttpBodyLimit.readUtf8(resp, emptyMessage = "GitHub 返回为空")
         }
     }
 

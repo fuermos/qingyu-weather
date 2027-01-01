@@ -4,10 +4,12 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.17.0`（全平台统一版本，Android versionCode = 11700；版本号唯一来源为根目录 [`VERSION`](VERSION)）
+- 当前版本：`v1.17.1`（全平台统一版本，Android versionCode = 11701；版本号唯一来源为根目录 [`VERSION`](VERSION)）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
+
+> v1.17.1：**修复离线缓存跨天日期错位、联网响应大小上限与组件按钮读屏文案本地化**——加载天气缓存时保留每日预报的本地日期，按数据所在时区（`utcOffsetSeconds`）的当前日期剔除已过期日期、重算“今天 / 明天 / 后天 / 周X”标签，并让 `WeatherData.today` 按日期匹配而非固定取首项，Open-Meteo 与小米源均生效；新增 4 项跨天对齐单测。联网响应统一经 `HttpBodyLimit` 读取并限制单次响应 4 MiB（覆盖 Open-Meteo、小米、Photon 反查、地震速报与更新检查，超限抛 `IOException` 保留错误处理），新增 4 项上限单测。Android 桌面小组件刷新 / 配色 / 字体按钮的读屏文案改为随当前语言动态设置，英文包补齐「切换颜色风格 / 切换字体」词条。Android 单测共 75 项（18 个测试套件，74 通过、1 项联网 Edge TTS 跳过），重建全平台安装包；桌面端本版代码未变，仅统一版本号并重新打包。
 
 > v1.17.0：**Android 城市管理支持重命名已保存城市**——城市管理编辑模式新增「重命名」入口，可把自动获取的城市名改成「老家」「公司」等显示名称（最多 20 个字符，自动去除首尾空白并合并连续空格）。重命名只改显示名，保留原城市 ID、坐标与 `locationKey`，不影响天气缓存、排序、桌面组件绑定与备份文件；首页、城市管理卡片、桌面组件以及后续通知和语音播报都会使用新名称，重新搜索并选择同一城市时也会保留自定义名称。修复城市刷新请求返回时可能用旧名称覆盖新名称的竞态。新增 4 项城市显示名单元测试（名称规范化/校验、仅改显示名、重新选择保留自定义名），Android 单测共 67 项（66 通过、1 项联网 Edge TTS 跳过），重建全平台安装包；桌面端本版代码未变，仅统一版本号并重新打包。
 
@@ -151,12 +153,13 @@
 - 默认使用**国内时区（北京时间，UTC+8）**，绝大多数国内用户无需修改；应用总是按所选城市时间显示小时预报、日期和更新时间，不会把设备时区误当城市时区。
 - 在「设置 → 时间显示」可切换为**跟随城市（自动）**：Open-Meteo 源会按各城市当地时区请求和解析天气，适合查看海外城市；切换后会清空当前页面天气并重新拉取所有城市。
 - 小米天气源接口固定返回北京时间，选择小米源时始终按北京时间显示，不受该设置影响。
+- **离线缓存跨天对齐（v1.17.1）**：隔天断网重新打开缓存时，按数据时区剔除已过期日期并重算「今天 / 明天 / 后天 / 周X」，首页今日高低温、出行建议与桌面组件不再沿用昨天的“今天”。
 
 ### 多语言（v1.13.0）
 
 - 默认**简体中文**，首批支持 **简体中文 / English**；切换后立即生效并持久化，重启保持上次选择。
 - 切换入口：Android「设置 → 语言 / Language」；Windows 右键/托盘菜单「语言 / Language」；Ubuntu 组件右上角 `中/EN`；macOS 状态栏/右键菜单「语言 / Language」。
-- 覆盖范围：Android App、6 种尺寸桌面小组件、通知与 TTS 播报/英文音色；Windows / Ubuntu / macOS 桌面组件、右键/托盘/状态栏菜单、天气闹钟、通知与系统语音；英文模式节气对「小雪 / 大雪」特判为 Minor Snow / Major Snow，避免与天气现象混淆。
+- 覆盖范围：Android App、6 种尺寸桌面小组件（含按钮读屏文案）、通知与 TTS 播报/英文音色；Windows / Ubuntu / macOS 桌面组件、右键/托盘/状态栏菜单、天气闹钟、通知与系统语音；英文模式节气对「小雪 / 大雪」特判为 Minor Snow / Major Snow，避免与天气现象混淆。
 - 架构：以中文文案为源，运行时查询英文包 `app/src/main/resources/i18n/en.json`（精确词条 + 动态规则 + 分隔符回退）；各端仅提供轻量查表与规则层（Android `I18n` / `EnglishPack`，Windows `Localization.cs`，Ubuntu `localization.js`，macOS `Localization.swift`）。后续新增语言只需追加一份语言包与少量规则，不改业务代码。
 - 配置项：Android `app_settings.app_language`；桌面端 `config.json` 的 `language`（缺省或非法值均回落到 `zh`）。
 

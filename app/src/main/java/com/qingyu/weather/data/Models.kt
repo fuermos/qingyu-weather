@@ -102,7 +102,9 @@ data class DailyItem(
     val sunrise: String,
     val sunset: String,
     val windDegDay: Double?,
-    val windSpeedDayKmh: Double?
+    val windSpeedDayKmh: Double?,
+    /** 该日预报对应的本地日期（epoch day）；旧缓存/测试数据可能为空。 */
+    val dateEpochDay: Long? = null
 )
 
 data class AirQualityData(
@@ -174,9 +176,15 @@ data class WeatherData(
     val fetchedAt: Long,
     val source: WeatherSource = WeatherSource.XIAOMI,
     /** 当前城市数据所使用的 UTC 偏移（秒）；默认国内北京时间 +08:00。 */
-    val utcOffsetSeconds: Int = 28_800
+    val utcOffsetSeconds: Int = 28_800,
+    /** 当前天气数据所属的本地日期（epoch day），用于跨天缓存时正确取“今天”。 */
+    val todayEpochDay: Long? = null
 ) {
-    val today: DailyItem? get() = daily.firstOrNull()
+    val today: DailyItem?
+        get() {
+            val todayDay = todayEpochDay ?: return daily.firstOrNull()
+            return daily.firstOrNull { it.dateEpochDay == todayDay }
+        }
 }
 
 /** 时间显示时区设置：国内用户默认北京时间，海外城市可切换为跟随城市当地时间。 */

@@ -36,6 +36,9 @@ class I18nTest {
         assertEquals("☔ Rain reminder for 长沙", I18n.tr("☔ 长沙 降雨提醒"))
         assertEquals("Rename city", I18n.tr("重命名城市"))
         assertEquals("Name cannot be empty", I18n.tr("名称不能为空"))
+        assertEquals("Refresh Weather", I18n.tr("刷新天气"))
+        assertEquals("Switch color theme", I18n.tr("切换颜色风格"))
+        assertEquals("Switch font", I18n.tr("切换字体"))
     }
 
     @Test

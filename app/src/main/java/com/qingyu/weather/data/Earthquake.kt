@@ -49,7 +49,7 @@ object EarthquakeApi {
             .build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-            val text = resp.body?.string() ?: throw IOException("响应为空")
+            val text = HttpBodyLimit.readUtf8(resp)
             return parse(text)
         }
     }

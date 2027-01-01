@@ -24,7 +24,8 @@ object WeatherParser {
             val aqi = root.optJSONObject("aqi")?.let { parseAirQuality(it) }
                 ?: currentObj.optJSONObject("aqi")?.let { parseAirQuality(it) }
 
-            val daily = parseDaily(dailyObj, current.pubTime)
+            val todayDate = LocalDate.now(zone)
+            val daily = parseDaily(dailyObj, current.pubTime, todayDate)
             val hourly = parseHourly(hourlyObj, current.pubTime)
             val alerts = parseAlerts(root.optJSONArray("alerts"))
             val minutely = parseMinutely(root.optJSONObject("minutely"))
@@ -40,7 +41,8 @@ object WeatherParser {
                 minutely = minutely,
                 updatedAt = updatedAt,
                 fetchedAt = fetchedAt,
-                source = WeatherSource.XIAOMI
+                source = WeatherSource.XIAOMI,
+                todayEpochDay = todayDate.toEpochDay()
             )
         } catch (_: Exception) {
             null
@@ -67,7 +69,11 @@ object WeatherParser {
         )
     }
 
-    private fun parseDaily(o: JSONObject?, currentPubTime: String): List<DailyItem> {
+    private fun parseDaily(
+        o: JSONObject?,
+        currentPubTime: String,
+        today: LocalDate
+    ): List<DailyItem> {
         if (o == null) return emptyList()
         val weatherArr = o.optJSONObject("weather")?.optJSONArray("value") ?: return emptyList()
         if (weatherArr.length() == 0) return emptyList()
@@ -83,8 +89,7 @@ object WeatherParser {
         val baseDate: LocalDate = parseOffset(o.optString("pubTime"))
             ?.toLocalDate()
             ?: parseOffset(currentPubTime)?.toLocalDate()
-            ?: LocalDate.now(zone)
-        val today = LocalDate.now(zone)
+            ?: today
 
         val result = ArrayList<DailyItem>(weatherArr.length())
         for (i in 0 until weatherArr.length()) {
@@ -128,7 +133,8 @@ object WeatherParser {
                     sunrise = formatTime(sun?.optString("from")),
                     sunset = formatTime(sun?.optString("to")),
                     windDegDay = windDir,
-                    windSpeedDayKmh = windSpeed
+                    windSpeedDayKmh = windSpeed,
+                    dateEpochDay = date.toEpochDay()
                 )
             )
         }

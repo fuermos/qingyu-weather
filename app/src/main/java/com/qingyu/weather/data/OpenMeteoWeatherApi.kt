@@ -360,7 +360,8 @@ object OpenMeteoWeatherApi {
                 updatedAt = updatedAt,
                 fetchedAt = fetchedAt,
                 source = WeatherSource.OPEN_METEO,
-                utcOffsetSeconds = utcOffsetSeconds
+                utcOffsetSeconds = utcOffsetSeconds,
+                todayEpochDay = localNow.toLocalDate().toEpochDay()
             )
         } catch (_: Exception) {
             null
@@ -450,7 +451,8 @@ object OpenMeteoWeatherApi {
                     sunrise = formatIsoTime(sunriseArr?.optString(i)),
                     sunset = formatIsoTime(sunsetArr?.optString(i)),
                     windDegDay = windDirArr?.optDoubleOrNull(i),
-                    windSpeedDayKmh = windSpeedArr?.optDoubleOrNull(i)
+                    windSpeedDayKmh = windSpeedArr?.optDoubleOrNull(i),
+                    dateEpochDay = date.toEpochDay()
                 )
             )
         }
@@ -561,7 +563,7 @@ object OpenMeteoWeatherApi {
             .build()
         client.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-            return resp.body?.string() ?: throw IOException("响应为空")
+            return HttpBodyLimit.readUtf8(resp)
         }
     }
 

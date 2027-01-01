@@ -122,7 +122,7 @@ object PhotonReverse {
             .build()
         client.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-            return resp.body?.string() ?: throw IOException("响应为空")
+            return HttpBodyLimit.readUtf8(resp)
         }
     }
 }

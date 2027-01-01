@@ -32,9 +32,13 @@ object WeatherProvider {
         source: WeatherSource,
         city: City,
         raw: String,
-        fetchedAt: Long
-    ): WeatherData? = when (source) {
-        WeatherSource.OPEN_METEO -> OpenMeteoWeatherApi.parse(city, raw, fetchedAt)
-        WeatherSource.XIAOMI -> WeatherParser.parse(city, raw, fetchedAt)
+        fetchedAt: Long,
+        nowMillis: Long = System.currentTimeMillis()
+    ): WeatherData? {
+        val parsed = when (source) {
+            WeatherSource.OPEN_METEO -> OpenMeteoWeatherApi.parse(city, raw, fetchedAt)
+            WeatherSource.XIAOMI -> WeatherParser.parse(city, raw, fetchedAt)
+        }
+        return parsed?.let { WeatherDayAlignment.align(it, nowMillis) }
     }
 }

@@ -399,6 +399,21 @@ object WidgetUpdater {
                 )
             )
         }
+        // 按钮的无障碍朗读文案随当前语言切换，避免英文模式下仍读中文。
+        rv.setContentDescription(
+            R.id.w_refresh,
+            com.qingyu.weather.i18n.I18n.tr("刷新天气")
+        )
+        rv.setContentDescription(
+            R.id.w_style,
+            com.qingyu.weather.i18n.I18n.tr("切换颜色风格")
+        )
+        if (kind != WidgetKind.MINI) {
+            rv.setContentDescription(
+                R.id.w_font,
+                com.qingyu.weather.i18n.I18n.tr("切换字体")
+            )
+        }
     }
 
     private fun broadcastPending(
