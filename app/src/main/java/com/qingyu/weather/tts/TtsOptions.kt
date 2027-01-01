@@ -5,7 +5,9 @@ data class EdgeVoiceOption(val id: String, val label: String)
 object EdgeTtsOptions {
     const val ENGINE_SYSTEM = "system"
     const val ENGINE_EDGE = "edge"
+    const val ENGINE_MILI = "mili"
     const val DEFAULT_VOICE = "zh-CN-XiaoxiaoNeural"
+    const val DEFAULT_MILI_VOICE = MiliTtsModels.DEFAULT_VOICE
 
     val voices = listOf(
         EdgeVoiceOption("zh-CN-XiaoxiaoNeural", "晓晓 · 女声"),
@@ -13,6 +15,10 @@ object EdgeTtsOptions {
         EdgeVoiceOption("zh-CN-YunxiNeural", "云希 · 男声"),
         EdgeVoiceOption("zh-CN-YunjianNeural", "云健 · 男声")
     )
+
+    val miliVoices: List<EdgeVoiceOption> = MiliTtsModels.voices.map {
+        EdgeVoiceOption(it.id, it.label)
+    }
 
     /** English 模式下沿用用户选择的音色序号，映射到对应的英文在线音色。 */
     private val englishVoices = mapOf(
@@ -34,8 +40,15 @@ object EdgeTtsOptions {
     fun voiceLabel(id: String): String =
         voices.firstOrNull { it.id == id }?.label ?: voices.first().label
 
-    fun normalizeEngine(id: String?): String = if (id == ENGINE_EDGE) ENGINE_EDGE else ENGINE_SYSTEM
+    fun normalizeEngine(id: String?): String = when (id) {
+        ENGINE_EDGE -> ENGINE_EDGE
+        ENGINE_MILI -> ENGINE_MILI
+        else -> ENGINE_SYSTEM
+    }
 
     fun normalizeVoice(id: String?): String =
         voices.firstOrNull { it.id == id }?.id ?: DEFAULT_VOICE
+
+    fun normalizeMiliVoice(id: String?): String =
+        miliVoices.firstOrNull { it.id == id }?.id ?: DEFAULT_MILI_VOICE
 }

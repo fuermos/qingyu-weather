@@ -28,6 +28,9 @@ Thumbs.db
 *.apk
 *.aab
 
+# Native Rust build output
+native/mili_tts/target/
+
 # Local font download cache (source fonts are already copied to res/font)
 font-src/
 build-*.log

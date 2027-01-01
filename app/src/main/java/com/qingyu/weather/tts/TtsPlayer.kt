@@ -18,7 +18,8 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /**
- * 统一语音播报：默认系统 TTS（离线）；可选 Edge TTS（在线，失败自动回退系统 TTS）。
+ * 统一语音播报：默认系统 TTS（离线）；可选内置 mili-tts 精修音色（离线）或 Edge TTS（在线）。
+ * 内置音色或 Edge 合成/播放失败时自动回退系统 TTS。
  * 所有公开方法都可在任意线程调用。
  */
 object TtsPlayer {
@@ -61,12 +62,15 @@ object TtsPlayer {
             pendingDone = onDone
             val repo = WeatherRepository(app)
             val engine = EdgeTtsOptions.normalizeEngine(repo.getTtsEngine())
-            val voice = EdgeTtsOptions.voiceForLanguage(
-                repo.getTtsVoice(),
-                com.qingyu.weather.i18n.I18n.isEnglish
-            )
-            if (engine == EdgeTtsOptions.ENGINE_EDGE) {
-                speakEdge(app, clean, voice, usageAlarm, ringtoneFallback, mySeq)
+            if (engine == EdgeTtsOptions.ENGINE_MILI) {
+                val miliVoice = EdgeTtsOptions.normalizeMiliVoice(repo.getTtsMiliVoice())
+                speakMili(app, clean, miliVoice, usageAlarm, ringtoneFallback, mySeq)
+            } else if (engine == EdgeTtsOptions.ENGINE_EDGE) {
+                val edgeVoice = EdgeTtsOptions.voiceForLanguage(
+                    repo.getTtsVoice(),
+                    com.qingyu.weather.i18n.I18n.isEnglish
+                )
+                speakEdge(app, clean, edgeVoice, usageAlarm, ringtoneFallback, mySeq)
             } else {
                 speakSystem(app, clean, usageAlarm, ringtoneFallback, mySeq)
             }
@@ -106,6 +110,27 @@ object TtsPlayer {
             .setUsage(if (asAlarm) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
+
+    private fun speakMili(
+        app: Context,
+        text: String,
+        voice: String,
+        usageAlarm: Boolean,
+        ringtoneFallback: Boolean,
+        mySeq: Int
+    ) {
+        scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                runCatching { MiliTtsEngine.synthesize(app, text, voice) }.getOrNull()
+            }
+            if (mySeq != seq) return@launch
+            if (file != null) {
+                playFile(app, file, text, usageAlarm, ringtoneFallback, mySeq)
+            } else {
+                speakSystem(app, text, usageAlarm, ringtoneFallback, mySeq)
+            }
+        }
+    }
 
     private fun speakEdge(
         app: Context,

@@ -250,8 +250,13 @@ fun ReminderSettingsSection(
             ) {
                 ChoiceChip(
                     text = "系统语音（离线）",
-                    selected = state.ttsEngine != EdgeTtsOptions.ENGINE_EDGE,
+                    selected = state.ttsEngine == EdgeTtsOptions.ENGINE_SYSTEM,
                     onClick = { vm.setTtsEngine(EdgeTtsOptions.ENGINE_SYSTEM) }
+                )
+                ChoiceChip(
+                    text = "内置精修（离线）",
+                    selected = state.ttsEngine == EdgeTtsOptions.ENGINE_MILI,
+                    onClick = { vm.setTtsEngine(EdgeTtsOptions.ENGINE_MILI) }
                 )
                 ChoiceChip(
                     text = "Edge 在线音色",
@@ -259,30 +264,56 @@ fun ReminderSettingsSection(
                     onClick = { vm.setTtsEngine(EdgeTtsOptions.ENGINE_EDGE) }
                 )
             }
-            if (state.ttsEngine == EdgeTtsOptions.ENGINE_EDGE) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "Edge 音色",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    EdgeTtsOptions.voices.forEach { voice ->
-                        ChoiceChip(
-                            text = voice.label,
-                            selected = EdgeTtsOptions.normalizeVoice(state.ttsVoice) == voice.id,
-                            onClick = { vm.setTtsVoice(voice.id) }
-                        )
+            when (state.ttsEngine) {
+                EdgeTtsOptions.ENGINE_MILI -> {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "精修音色",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        EdgeTtsOptions.miliVoices.forEach { voice ->
+                            ChoiceChip(
+                                text = voice.label,
+                                selected = EdgeTtsOptions.normalizeMiliVoice(state.ttsMiliVoice) == voice.id,
+                                onClick = { vm.setTtsMiliVoice(voice.id) }
+                            )
+                        }
                     }
+                    HintText("内置 mili-tts v0.3.1 离线神经语音（Apache-2.0），含苏晴、林溪、陆川三个音色，支持中英文，无需联网。模型约 8.5 MB 随安装包附带，首次使用自动校验并解压；合成失败时回退系统语音。")
                 }
-                HintText("Edge TTS 为非官方在线接口，需要联网，可能限流或变更；失败时自动回退系统语音。播报文本会发送到微软服务，短句音频缓存在应用缓存目录。")
-            } else {
-                HintText("系统 TTS 离线可用，音色随系统「文字转语音」设置；建议在系统设置中安装中文语音包。")
+                EdgeTtsOptions.ENGINE_EDGE -> {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "Edge 音色",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        EdgeTtsOptions.voices.forEach { voice ->
+                            ChoiceChip(
+                                text = voice.label,
+                                selected = EdgeTtsOptions.normalizeVoice(state.ttsVoice) == voice.id,
+                                onClick = { vm.setTtsVoice(voice.id) }
+                            )
+                        }
+                    }
+                    HintText("Edge TTS 为非官方在线接口，需要联网，可能限流或变更；失败时自动回退系统语音。播报文本会发送到微软服务，短句音频缓存在应用缓存目录。")
+                }
+                else -> {
+                    HintText("系统 TTS 离线可用，音色随系统「文字转语音」设置；建议在系统设置中安装中文语音包。")
+                }
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {

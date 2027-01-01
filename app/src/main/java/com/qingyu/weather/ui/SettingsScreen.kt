@@ -953,6 +953,20 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
+                    "离线语音",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    "内置精修音色由 mili-tts v0.3.1 提供（共享双语 trunk、苏晴/林溪/陆川三个 FiLM 音色适配器与 mili-yomi-zh 多音字模型），代码、模型与音色按 Apache-2.0 许可分发；完整 LICENSE 与 NOTICE 文本随应用附带于 assets/licenses/。",
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
                     "预警信息请以中国气象局及当地气象台官方发布为准。",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

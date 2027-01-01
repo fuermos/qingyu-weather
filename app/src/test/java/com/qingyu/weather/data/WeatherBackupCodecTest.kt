@@ -38,6 +38,7 @@ class WeatherBackupCodecTest {
             voiceAlertsEnabled = false,
             ttsEngine = "edge",
             ttsVoice = "zh-CN-YunxiNeural",
+            ttsMiliVoice = "linxi",
             alarmEnabled = true,
             alarmHour = 6,
             alarmMinute = 20,

@@ -52,6 +52,11 @@ android {
         buildConfig = true
     }
 
+    androidResources {
+        // GGUF 权重随包压缩意义不大且会增加首次解压/启动成本，保持原样存储。
+        noCompress += listOf("gguf")
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"

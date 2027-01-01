@@ -19,7 +19,7 @@
 
 发布页：<https://github.com/fuermos/qingyu-weather/releases>（取最新版本 `vX.Y.Z`，与 Android APK 在同一个 Release）
 
-| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前与线上最新均为 1.17.1） | 使用方式 | 升级方式 |
+| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前与线上最新均为 1.18.0） | 使用方式 | 升级方式 |
 | --- | --- | --- | --- |
 | Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe`（单文件，双击即用，无需安装） | 双击运行 | 右键托盘图标 →「检查更新」：自动下载新 exe、后台替换并重启；每天首次启动也会静默检查一次，发现新版本用托盘气泡提示 |
 | Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（内含扩展、内置字体、安装与升级脚本） | 解压后 `bash install.sh` | 解压包内 `bash upgrade.sh` 一键拉取最新发布并重装 |
@@ -90,6 +90,7 @@
 
 ## 验证记录
 
+- 2027-01-01：v1.18.0 Android 内置 mili-tts v0.3.1 离线精修语音（苏晴/林溪/陆川三音色、共享双语 trunk + FiLM 适配器 + mili-yomi-zh，约 8.5 MB 模型，Rust JNI 三 ABI，失败回退系统 TTS，备份新增 `ttsMiliVoice`，系统/Edge 引擎保留）；Android 单测共 77 项（76 通过、1 项联网 Edge TTS 跳过），`testDebugUnitTest` 与 `assembleRelease` 通过；APK v1.18.0 / versionCode 11800（48,324,054 字节，SHA-256 `a08b9e64…`，签名 SHA-256 与 v1.17.1 一致 `fae9f9d5…`，可覆盖升级）；Windows 单文件 exe 重编（22,546,944 字节，SHA-256 `07ef32e7…`，文件版本 1.18.0.0）；Ubuntu 重打包 `qingyu-weather-desktop-ubuntu-v1.18.0.zip`（15,592,549 字节，SHA-256 `e89a6038…`，12 个文件，`bash -n`、`node --check` 与扩展单测 9 项通过）。本版桌面端功能与 v1.17.1 一致，仅统一版本号并重新打包；Android JNI 与真机合成尚未在设备上实测。
 - 2027-01-01：v1.17.1 Android 修复离线缓存跨天日期错位（按数据时区剔除过期日期、重算“今天/明天/后天/周X”、`today` 按日期匹配，Open-Meteo 与小米源均覆盖）、联网响应统一 4 MiB 上限（Open-Meteo、小米、Photon、地震速报与更新检查）、桌面小组件按钮读屏文案随语言切换；新增 8 项单测，Android 单测共 75 项（74 通过、1 项联网 Edge TTS 跳过），`testDebugUnitTest` 与 `assembleRelease` 通过；APK v1.17.1 / versionCode 11701（23,897,940 字节，SHA-256 `8494496f…`，签名 SHA-256 与 v1.17.0 一致 `fae9f9d5…`，可覆盖升级）；Windows 单文件 exe 重编（22,545,920 字节，SHA-256 `a6556f95…`，文件版本 1.17.1.0）；Ubuntu 重打包 `qingyu-weather-desktop-ubuntu-v1.17.1.zip`（15,592,549 字节，SHA-256 `cf43eca1…`，12 个文件，`bash -n`、`node --check` 与扩展单测 9 项通过）。本版桌面端功能与 v1.17.0 一致，仅统一版本号并重新打包。
 - 2026-12-30：v1.17.0 Android 城市管理编辑模式新增重命名已保存城市（只改显示名，最多 20 个字符，保留城市 ID/坐标/组件绑定，首页/组件/后续通知与语音同步，重新选择同一城市保留自定义名，并修复刷新返回时旧名称覆盖新名称的竞态）；新增 4 项城市显示名单测，Android 共 67 项（66 通过、1 项联网 Edge TTS 跳过），`testDebugUnitTest` 与 `assembleRelease` 通过；APK v1.17.0 / versionCode 11700（23,897,908 字节，SHA-256 `2f417f3d…`，签名 SHA-256 与 v1.16.0 一致 `fae9f9d5…`，可覆盖升级）；Windows 单文件 exe 重编（22,545,920 字节，SHA-256 `ffcb61b5…`，文件版本 1.17.0.0）；Ubuntu 重打包 `qingyu-weather-desktop-ubuntu-v1.17.0.zip`（15,592,549 字节，SHA-256 `983cbc48…`，12 个文件，`bash -n`、`node --check` 与扩展单测 9 项通过）。本版桌面端功能与 v1.16.0 一致，仅统一版本号与内嵌英文包。
 - 2026-12-28：v1.16.0 Android 新增设置与城市本地备份/恢复（SAF 文件选择器、JSON schema 校验、覆盖确认、清缓存与重排闹钟/刷新/组件）并修复城市搜索错误残留；新增 8 项单测，Android 共 63 项（62 通过、1 项联网 Edge TTS 跳过），`assembleRelease` 通过，APK v1.16.0 / versionCode 11600（23,881,324 字节，SHA-256 `5b72f12b…`，签名 SHA-256 与 v1.15.0 一致 `fae9f9d5…`，可覆盖升级）；Windows 单文件 exe 重编（22,545,408 字节，SHA-256 `02f5cba4…`，文件版本 1.16.0.0）；Ubuntu 重打包 `qingyu-weather-desktop-ubuntu-v1.16.0.zip`（15,592,549 字节，SHA-256 `61a9112c…`，12 个文件，`node --check` 与扩展单测 9 项通过）。本版桌面端功能与 v1.15.0 一致，仅统一版本号与内嵌英文包。

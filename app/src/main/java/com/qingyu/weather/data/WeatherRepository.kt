@@ -1,6 +1,7 @@
 package com.qingyu.weather.data
 
 import android.content.Context
+import com.qingyu.weather.tts.EdgeTtsOptions
 
 class WeatherRepository(context: Context) {
     private val appContext = context.applicationContext
@@ -92,6 +93,7 @@ class WeatherRepository(context: Context) {
         voiceAlertsEnabled = getVoiceAlertsEnabled(),
         ttsEngine = getTtsEngine(),
         ttsVoice = getTtsVoice(),
+        ttsMiliVoice = getTtsMiliVoice(),
         alarmEnabled = getAlarmEnabled(),
         alarmHour = getAlarmHour(),
         alarmMinute = getAlarmMinute(),
@@ -297,11 +299,12 @@ class WeatherRepository(context: Context) {
         settings.edit().putBoolean(KEY_VOICE_ALERTS, enabled).apply()
     }
 
-    /** 语音引擎：system 或 edge。 */
-    fun getTtsEngine(): String = settings.getString(KEY_TTS_ENGINE, "system") ?: "system"
+    /** 语音引擎：system、mili（内置离线精修）或 edge。 */
+    fun getTtsEngine(): String =
+        EdgeTtsOptions.normalizeEngine(settings.getString(KEY_TTS_ENGINE, EdgeTtsOptions.ENGINE_SYSTEM))
 
     fun setTtsEngine(engine: String) {
-        settings.edit().putString(KEY_TTS_ENGINE, if (engine == "edge") "edge" else "system").apply()
+        settings.edit().putString(KEY_TTS_ENGINE, EdgeTtsOptions.normalizeEngine(engine)).apply()
     }
 
     fun getTtsVoice(): String =
@@ -309,6 +312,13 @@ class WeatherRepository(context: Context) {
 
     fun setTtsVoice(voice: String) {
         settings.edit().putString(KEY_TTS_VOICE, voice).apply()
+    }
+
+    fun getTtsMiliVoice(): String =
+        EdgeTtsOptions.normalizeMiliVoice(settings.getString(KEY_TTS_MILI_VOICE, EdgeTtsOptions.DEFAULT_MILI_VOICE))
+
+    fun setTtsMiliVoice(voice: String) {
+        settings.edit().putString(KEY_TTS_MILI_VOICE, EdgeTtsOptions.normalizeMiliVoice(voice)).apply()
     }
 
     // ---------- Weather alarm ----------
@@ -501,6 +511,7 @@ class WeatherRepository(context: Context) {
         private const val KEY_VOICE_ALERTS = "voice_alerts_enabled"
         private const val KEY_TTS_ENGINE = "tts_engine"
         private const val KEY_TTS_VOICE = "tts_voice"
+        private const val KEY_TTS_MILI_VOICE = "tts_mili_voice"
         private const val KEY_ALARM_ENABLED = "alarm_enabled"
         private const val KEY_ALARM_HOUR = "alarm_hour"
         private const val KEY_ALARM_MINUTE = "alarm_minute"

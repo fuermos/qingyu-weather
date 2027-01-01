@@ -26,6 +26,7 @@ data class BackupSettings(
     val voiceAlertsEnabled: Boolean = true,
     val ttsEngine: String = "system",
     val ttsVoice: String = "zh-CN-XiaoxiaoNeural",
+    val ttsMiliVoice: String = "suqing",
     val alarmEnabled: Boolean = false,
     val alarmHour: Int = 7,
     val alarmMinute: Int = 0,
@@ -174,6 +175,7 @@ object WeatherBackupCodec {
         put("voiceAlertsEnabled", s.voiceAlertsEnabled)
         put("ttsEngine", s.ttsEngine)
         put("ttsVoice", s.ttsVoice)
+        put("ttsMiliVoice", s.ttsMiliVoice)
         put("alarmEnabled", s.alarmEnabled)
         put("alarmHour", s.alarmHour)
         put("alarmMinute", s.alarmMinute)
@@ -220,6 +222,7 @@ object WeatherBackupCodec {
             voiceAlertsEnabled = o.boolOr("voiceAlertsEnabled", defaults.voiceAlertsEnabled),
             ttsEngine = o.stringOr("ttsEngine", defaults.ttsEngine),
             ttsVoice = o.stringOr("ttsVoice", defaults.ttsVoice),
+            ttsMiliVoice = o.stringOr("ttsMiliVoice", defaults.ttsMiliVoice),
             alarmEnabled = o.boolOr("alarmEnabled", defaults.alarmEnabled),
             alarmHour = o.intOr("alarmHour", defaults.alarmHour).coerceIn(0, 23),
             alarmMinute = o.intOr("alarmMinute", defaults.alarmMinute).coerceIn(0, 59),

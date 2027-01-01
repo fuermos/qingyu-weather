@@ -20,6 +20,7 @@ import com.qingyu.weather.i18n.I18n
 import com.qingyu.weather.notify.NotificationHelper
 import com.qingyu.weather.sync.StepSyncClient
 import com.qingyu.weather.tts.EdgeTtsOptions
+import com.qingyu.weather.tts.MiliTtsAssets
 import com.qingyu.weather.tts.TtsPlayer
 import com.qingyu.weather.tts.WeatherBroadcastText
 import com.qingyu.weather.update.UpdateChecker
@@ -34,6 +35,7 @@ import com.qingyu.weather.widget.WidgetUpdater
 import com.qingyu.weather.work.EarthquakeScheduler
 import com.qingyu.weather.work.WeatherRefreshScheduler
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -77,6 +79,7 @@ data class WeatherUiState(
     val voiceAlertsEnabled: Boolean = true,
     val ttsEngine: String = "system",
     val ttsVoice: String = "zh-CN-XiaoxiaoNeural",
+    val ttsMiliVoice: String = "suqing",
     val alarmEnabled: Boolean = false,
     val alarmHour: Int = 7,
     val alarmMinute: Int = 0,
@@ -132,6 +135,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     private var activeRequestId = 0
 
     init {
+        warmMiliModelsIfNeeded()
         val cities = repo.getCities()
         val active = repo.getActiveCity()
         val cachedByCity = loadCachedMap(cities)
@@ -158,6 +162,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             voiceAlertsEnabled = repo.getVoiceAlertsEnabled(),
             ttsEngine = repo.getTtsEngine(),
             ttsVoice = repo.getTtsVoice(),
+            ttsMiliVoice = repo.getTtsMiliVoice(),
             alarmEnabled = repo.getAlarmEnabled(),
             alarmHour = repo.getAlarmHour(),
             alarmMinute = repo.getAlarmMinute(),
@@ -207,6 +212,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 voiceAlertsEnabled = repo.getVoiceAlertsEnabled(),
                 ttsEngine = repo.getTtsEngine(),
                 ttsVoice = repo.getTtsVoice(),
+                ttsMiliVoice = repo.getTtsMiliVoice(),
                 alarmEnabled = repo.getAlarmEnabled(),
                 alarmHour = repo.getAlarmHour(),
                 alarmMinute = repo.getAlarmMinute(),
@@ -635,15 +641,30 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setTtsEngine(engine: String) {
-        val normalized = if (engine == "edge") "edge" else "system"
+        val normalized = EdgeTtsOptions.normalizeEngine(engine)
         repo.setTtsEngine(normalized)
         _ui.update { it.copy(ttsEngine = normalized) }
+        if (normalized == EdgeTtsOptions.ENGINE_MILI) warmMiliModelsIfNeeded()
     }
 
     fun setTtsVoice(voice: String) {
-        val normalized = com.qingyu.weather.tts.EdgeTtsOptions.normalizeVoice(voice)
+        val normalized = EdgeTtsOptions.normalizeVoice(voice)
         repo.setTtsVoice(normalized)
         _ui.update { it.copy(ttsVoice = normalized) }
+    }
+
+    fun setTtsMiliVoice(voice: String) {
+        val normalized = EdgeTtsOptions.normalizeMiliVoice(voice)
+        repo.setTtsMiliVoice(normalized)
+        _ui.update { it.copy(ttsMiliVoice = normalized) }
+    }
+
+    /** 选中内置精修音色时提前解压模型，避免首次试听/闹钟才临时拷贝 8.5 MB。 */
+    private fun warmMiliModelsIfNeeded() {
+        if (repo.getTtsEngine() != EdgeTtsOptions.ENGINE_MILI) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { MiliTtsAssets.ensurePrepared(app) }
+        }
     }
 
     fun previewVoice() {
@@ -860,6 +881,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         repo.setVoiceAlertsEnabled(s.voiceAlertsEnabled)
         repo.setTtsEngine(EdgeTtsOptions.normalizeEngine(s.ttsEngine))
         repo.setTtsVoice(EdgeTtsOptions.normalizeVoice(s.ttsVoice))
+        repo.setTtsMiliVoice(EdgeTtsOptions.normalizeMiliVoice(s.ttsMiliVoice))
+        warmMiliModelsIfNeeded()
         repo.setAlarmEnabled(s.alarmEnabled)
         repo.setAlarmTime(s.alarmHour.coerceIn(0, 23), s.alarmMinute.coerceIn(0, 59))
         repo.setAlarmRepeat(s.alarmRepeat.takeIf { it in setOf("daily", "weekdays", "weekend") } ?: "daily")
@@ -908,6 +931,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 voiceAlertsEnabled = repo.getVoiceAlertsEnabled(),
                 ttsEngine = repo.getTtsEngine(),
                 ttsVoice = repo.getTtsVoice(),
+                ttsMiliVoice = repo.getTtsMiliVoice(),
                 alarmEnabled = repo.getAlarmEnabled(),
                 alarmHour = repo.getAlarmHour(),
                 alarmMinute = repo.getAlarmMinute(),

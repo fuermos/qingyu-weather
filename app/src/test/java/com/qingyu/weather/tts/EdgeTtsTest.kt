@@ -17,6 +17,9 @@ class EdgeTtsTest {
     fun options_normalizeInvalidValues() {
         assertEquals("system", EdgeTtsOptions.normalizeEngine("unknown"))
         assertEquals("edge", EdgeTtsOptions.normalizeEngine("edge"))
+        assertEquals("mili", EdgeTtsOptions.normalizeEngine("mili"))
+        assertEquals("suqing", EdgeTtsOptions.normalizeMiliVoice("bad-voice"))
+        assertEquals("luchuan", EdgeTtsOptions.normalizeMiliVoice("luchuan"))
         assertEquals("zh-CN-XiaoxiaoNeural", EdgeTtsOptions.normalizeVoice("bad-voice"))
         assertEquals("zh-CN-YunxiNeural", EdgeTtsOptions.normalizeVoice("zh-CN-YunxiNeural"))
     }

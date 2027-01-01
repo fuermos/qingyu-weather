@@ -97,7 +97,7 @@ object NotificationHelper {
             I18n.tr("天气闹钟"),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = I18n.tr("天气闹钟播报时的静音通知，语音由系统 TTS / Edge TTS 播放")
+            description = I18n.tr("天气闹钟播报时的静音通知，语音由系统 TTS、内置精修或 Edge TTS 播放")
             setSound(null, null)
             enableVibration(true)
         }
