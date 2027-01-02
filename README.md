@@ -4,10 +4,12 @@
 
 - GitHub：<https://github.com/fuermos/qingyu-weather>
 - 包名：`com.qingyu.weather`
-- 当前版本：`v1.18.0`（全平台统一版本，Android versionCode = 11800；版本号唯一来源为根目录 [`VERSION`](VERSION)）
+- 当前版本：`v1.19.0`（全平台统一版本，Android versionCode = 11900；版本号唯一来源为根目录 [`VERSION`](VERSION)）
 - 技术栈：Kotlin 2.1.20 + Jetpack Compose（Material 3）+ WorkManager + OkHttp；内置离线语音为 Rust + JNI（NDK 交叉编译）
 - 系统要求：Android 8.0（API 26）及以上，targetSdk 35
 - 开源协议：[MIT License](LICENSE)
+
+> v1.19.0：**内置 mili-tts 离线语音扩展至 9 个音色 + Windows 桌面端补齐三引擎语音切换 + Android 修复通知 ID 撞号**——① **9 个内置音色**：在原有官方三音色（苏晴 / 林溪 / 陆川）基础上，把 6 个新训练的自定义 FiLM 适配器直接打包进 Android APK 与 Windows 单文件 exe：`anchor_m` 新闻播音男声、`vivian` 薇薇安、`serena` 瑟琳娜、`sharp_f` 干练职场女声、`night_f` 深夜电台女声、`child_m` 童声小男孩；全部支持中英文离线合成，并继续使用原有共享双语 trunk 与 `mili-yomi-zh` 多音字模型。设置页音色列表扩展为 9 项，并显示当前音色的风格说明与推荐场景；模型校验、`expectedMarker` 解压标记、备份兼容与英文翻译同步更新。② **Windows 语音引擎与 Android 对齐**：右键/托盘菜单「天气闹钟 → 语音引擎」可在系统语音（离线）、内置精修（离线，mili 9 音色）、Edge 在线音色（晓晓 / 晓伊 / 云希 / 云健）间切换并选择音色，失败自动回退系统 TTS；单文件 exe 内置原生引擎与 9 个音色模型（文件版本 1.19.0.0，体积约 37 MB）。③ **Android 通知 ID 修复**：新增统一分配器 `NotificationIds`，为预警、雨雪、天气突变、地震速报与天气闹钟划分互不重叠的通知 ID 与 PendingIntent requestCode 分段（20 位哈希槽位），推送新降水/突变或闹钟触发后清理同城市/旧闹钟通知，并保留旧雨雪/突变 ID 清理以覆盖升级场景，修复多城市、多提醒之间的通知覆盖与请求码撞号；新增 6 项分配器回归测试。Android 单测 83 项（20 个测试套件，82 通过、1 项联网 Edge TTS 跳过）；Windows 原生 DLL 实测 9 个音色均可合成且输出互不相同；Ubuntu `bash -n`、`node --check` 与扩展单测 9 项通过。全平台产物：`qingyu-weather-v1.19.0.apk`（49,116,929 字节，versionCode 11900，SHA-256 `81a2185ddc0f2f86762811edb37beed09823cb6c6f5bda048d3c3d6d5b200653`，签名与 v1.18.0 一致可覆盖安装）、`qingyu-weather-desktop-win-x64-v1.19.0.exe`（37,277,184 字节，SHA-256 `d2c649e5b2d2a15274464b8c826a1ddea958464dd1643bc9773b793f5bbbe972`，文件版本 1.19.0.0）、`qingyu-weather-desktop-ubuntu-v1.19.0.zip`（15,592,549 字节，SHA-256 `b21447eb2f92888dad7b367de4eaedc3bddd6fdd780584052ed20089012ac80f`，Ubuntu 端代码未变，仅统一版本号重新打包）。Android 真机 JNI 合成尚未实测；macOS 仍由 GitHub Actions 模板按需构建。
 
 > v1.18.0：**Android 内置 mili-tts 离线精修语音（苏晴 / 林溪 / 陆川）**——设置页「语音引擎」新增「内置精修（离线）」，内置 [mili-tts](https://github.com/kevinzhow/mili-tts) v0.3.1 的双语共享 trunk、三个 FiLM 音色适配器（`suqing` 苏晴女声、`linxi` 林溪女声、`luchuan` 陆川男声）与 `mili-yomi-zh` 多音字模型，共约 8.5 MB，随 APK 以不压缩方式打包。模型首次启用时解压到应用私有目录并逐个校验 SHA-256，中文与英文均由同一引擎离线合成，短句 WAV 缓存在 `cacheDir/tts/`；合成或播放失败自动回退系统 TTS，原系统 TTS 与 Edge 在线音色保留。Rust 原生库 `libmili_tts.so` 提供 `arm64-v8a`、`armeabi-v7a`、`x86_64` 三个 ABI（64 位 16 KB 页对齐）；备份设置新增 `ttsMiliVoice`（旧备份仍兼容）。Android 单测共 77 项（19 个测试套件，76 通过、1 项联网 Edge TTS 跳过，新增模型文件 SHA-256 校验与音色规范化测试）。注：JNI、模型解压与真机合成尚未在 Android 设备上实测；桌面端本版代码未改，仅统一版本号并重新打包 Windows 与 Ubuntu 资产（macOS 仍由 GitHub Actions 模板按需构建）。
 
@@ -219,7 +221,7 @@
 
 - **通知权限**：Android 13+ 需要通知权限；设置页会提示并一键请求。极端预警与地震速报不受 22:00–08:00 夜间静音限制（降雨概率型与天气突变提醒会静音）。
 - **语音播报**：总开关「语音播报极端预警与地震速报」默认开启，使用闹钟音量播放；极端预警新触发时播报预警标题，地震速报触发时播报震级、地点与距离。天气突变与雨雪提醒以文字通知为主，不语音播报。
-- **语音引擎**：默认「系统语音（离线，音色随系统 TTS 设置）」；可选「内置精修（离线）」（mili-tts v0.3.1：苏晴女声 / 林溪女声 / 陆川男声，支持中英文，无需联网）；可选「Edge 在线音色」（晓晓 / 晓伊 / 云希 / 云健）。三种引擎均支持试听，内置与 Edge 合成/播放失败时自动回退系统 TTS。内置音色使用随 APK 附带的约 8.5 MB 模型（首次使用解压到应用私有目录并校验 SHA-256，短句 WAV 缓存在应用缓存目录）；Edge TTS 为非官方在线接口，需要联网，可能限流或变更，开启后会向微软服务发送播报文本。设置页均有明确说明。
+- **语音引擎**：默认「系统语音（离线，音色随系统 TTS 设置）」；可选「内置精修（离线）」（mili-tts v0.3.1：苏晴 / 林溪 / 陆川 + 新闻播音男声 / 薇薇安 / 瑟琳娜 / 干练职场女声 / 深夜电台女声 / 童声小男孩共 9 个音色，支持中英文，无需联网）；可选「Edge 在线音色」（晓晓 / 晓伊 / 云希 / 云健）。三种引擎均支持试听，内置与 Edge 合成/播放失败时自动回退系统 TTS。内置音色使用随 APK 附带的约 9.2 MB 模型（首次使用解压到应用私有目录并校验 SHA-256，短句 WAV 缓存在应用缓存目录）；Edge TTS 为非官方在线接口，需要联网，可能限流或变更，开启后会向微软服务发送播报文本。设置页均有明确说明。
 - **天气闹钟**：设置页可开启、选择时间（24 小时制）、重复（每天 / 工作日 / 周末）；到点先尝试刷新当前城市（最多等 12 秒），再用语音播报「问候 + 城市 + 今日天气 + 高低温 + 降水/预警」，同时弹出静音高优先级通知。使用独立「天气闹钟」渠道与闹钟音量；系统 TTS 不可用时会响默认闹铃 6 秒兜底。Android 12+ 精确闹钟需要「闹钟和提醒」权限，设置页提供一键跳转，未授权时自动退化为近似触发（可能延迟几分钟）。关机/重启/改时间/改时区后会自动重排下一次闹钟。
 - **地震速报（信息参考）**：默认关闭。数据来自美国地质调查局 USGS 公开 GeoJSON（2.5_day，约 15 分钟更新），App 每 15 分钟检查一次；只对当前城市生效，默认最低震级 M5.0、最大距离 500 km（震级 4.0–7.0 步进 0.5；距离 100–1000 km 步进 100 km）；首次运行只检查最近 15 分钟事件，之后只提醒新事件且同一事件 ID 不重复。它不是官方地震预警，不提供提前倒计时；中国地震台网无公开开放 API，国内小地震可能漏报，请以官方发布为准。
 
@@ -252,7 +254,7 @@
 | 城市与定位 | 城市搜索与坐标反查：Photon（OpenStreetMap）优先（区县 / 县级市 / 县），Open-Meteo Geocoding、系统 Geocoder（优先 subAdminArea）与小米城市库兜底；Android 定位使用系统原生 LocationManager（不依赖 Google 服务） |
 | 生活指数 / 散步建议 | 根据实况与预报本地计算，不依赖第三方生活指数接口；散步建议时段在本地按逐小时天气、气温、风力、降水概率、AQI 与日出日落筛选 |
 | 地震速报 | 美国地质调查局 USGS 公开 Earthquake GeoJSON：`earthquake.usgs.gov`；仅在用户手动开启后每 15 分钟请求一次，默认关闭；不是官方预警，仅供参考 |
-| 语音合成 | 默认使用设备本地系统 TTS；可选内置 [mili-tts](https://github.com/kevinzhow/mili-tts) v0.3.1 离线神经语音（苏晴 / 林溪 / 陆川，模型约 8.5 MB 随 APK 打包，完全离线，不联网）；可选 Edge TTS 在线接口 `speech.platform.bing.com`（非官方接口，可能限流/变更），开启后播报文本会发送到微软服务 |
+| 语音合成 | 默认使用设备本地系统 TTS；可选内置 [mili-tts](https://github.com/kevinzhow/mili-tts) v0.3.1 离线神经语音（官方苏晴 / 林溪 / 陆川 + 6 个自定义音色，模型约 9.2 MB 随 APK 打包，完全离线，不联网）；可选 Edge TTS 在线接口 `speech.platform.bing.com`（非官方接口，可能限流/变更），开启后播报文本会发送到微软服务 |
 | 更新检查 | `api.github.com` 的仓库 Releases 接口，APK 从 GitHub Release 下载 |
 | 隐私 | 无广告 SDK、无统计 SDK、无账号；城市、缓存与设置仅保存在本机 SharedPreferences；获取天气时会将经纬度发送至所选数据源 |
 | 本地备份 | 仅由用户在设置页手动导出/导入本地 JSON 文件，使用系统文件选择器，不申请存储权限、不联网；文件由用户自行保管 |
@@ -305,7 +307,7 @@ app/src/main/java/com/qingyu/weather
 ├── widget/                      # 6 个 Provider、RemoteViews 组装、配色/字体/字号/透明度、配置页、一键固定
 ├── res/font/                    # 3 款 SIL OFL 1.1 开源字体（原版文件，未裁剪）
 ├── assets/licenses/             # 字体 OFL 授权全文、mili-tts / chibi_tts_flutter 的 Apache-2.0 与 NOTICE
-├── assets/mili_tts/             # mili-tts v0.3.1 离线语音模型（trunk + 3 个 FiLM 音色 + yomi，约 8.5 MB）
+├── assets/mili_tts/             # mili-tts v0.3.1 离线语音模型（trunk + 9 个 FiLM 音色 + yomi，约 9.2 MB）
 ├── jniLibs/                     # libmili_tts.so（arm64-v8a / armeabi-v7a / x86_64）
 ├── notify/NotificationHelper.kt # 预警与降雨通知、去重、权限工具
 ├── update/                      # GitHub Release 检查、APK 下载与安装
@@ -336,7 +338,7 @@ sdk.dir=/path/to/android-sdk
 - 构建系统为 Windows 且挂载了慢速网络盘时，可加 `--no-watch-fs` 关闭 Gradle 文件系统监听。
 - 发版前更新根目录 `VERSION`（如 `1.10.9`），Android `versionName/versionCode`、Windows exe 版本、Ubuntu/macOS 包名都会自动同步。
 - 统一 Release 资产命名：`qingyu-weather-v<VERSION>.apk`、`qingyu-weather-desktop-win-x64-v<VERSION>.exe`、`qingyu-weather-desktop-ubuntu-v<VERSION>.zip`、`qingyu-weather-desktop-macos-v<VERSION>.zip`。
-- 说明：为保证字体授权链路清晰，三款开源字体直接内置官方原版文件（未做裁剪或改名），因此 APK 体积会比 v1.2.0 大约增加 15 MB。v1.18.0 起再增加约 8.5 MB 的 mili-tts 离线语音模型（不压缩存储）与三 ABI 原生库，APK 体积会进一步增加。
+- 说明：为保证字体授权链路清晰，三款开源字体直接内置官方原版文件（未做裁剪或改名），因此 APK 体积会比 v1.2.0 大约增加 15 MB。v1.18.0 起再增加 mili-tts 离线语音模型（不压缩存储）与三 ABI 原生库，v1.19.0 扩展为 9 个音色后合计约 9.2 MB，APK 体积会进一步增加。
 - 内置离线语音的原生库需用 Android NDK 单独构建：安装 Rust targets 后运行 `pwsh -File native/mili_tts/build-android.ps1`（详见 [`native/mili_tts/README.md`](native/mili_tts/README.md)），脚本会生成并复制三个 ABI 的 `libmili_tts.so` 到 `app/src/main/jniLibs/`。
 
 ## 协议与第三方依赖
@@ -348,7 +350,7 @@ sdk.dir=/path/to/android-sdk
 - **农历库**：`cn.6tail:lunar:1.7.9`（lunar-java）采用 MIT License；纯 Java 约 220 KB，不增加字体/资源体积；许可全文随 APK 打包在 `assets/licenses/MIT-lunar-java.txt`。
 - **Edge TTS Sec-MS-GEC v2 算法**：移植自 `io.github.whitemagic2014:tts-edge-java` 1.3.4（MIT License，https://github.com/whitemagic2014/tts-edge-java）的 `EdgeGec.java` 与 `EdgeTtsClock.java` 思路，已在源码头部保留 MIT 署名，许可全文随 APK 打包在 `assets/licenses/MIT-tts-edge-java.txt`；未引入其 fastjson 等额外依赖，使用项目现有 OkHttp WebSocket。未复制 LGPL 许可的 edge-tts DRM 实现。
 - **地震数据**：USGS 公开 Earthquake GeoJSON（美国联邦政府作品，公有领域；使用时应注明数据来源 USGS）。
-- **内置离线语音（mili-tts v0.3.1）**：代码来自 [kevinzhow/mili-tts](https://github.com/kevinzhow/mili-tts)（Apache-2.0）与 [kevinzhow/chibi_tts_flutter](https://github.com/kevinzhow/chibi_tts_flutter)（Apache-2.0，详见 `native/mili_tts/` 下的 `LICENSE*`、`NOTICE*`）；模型权重与音色适配器来自 `kevinzhow/mili-tts` 的 `v0.3.1` Hugging Face 仓库（Apache-2.0）；按上游 NOTICE 保留 jieba-rs、pinyin-data、OpenCC、AISHELL-3、Qwen3-TTS 等署名，并注明部分英文数据来自 Wikipedia（CC-BY-SA-4.0）蒸馏、英文词典 `cmudict` 采用 BSD-2-Clause。许可与 NOTICE 全文随 APK 打包在 `assets/licenses/`。
+- **内置离线语音（mili-tts v0.3.1）**：代码来自 [kevinzhow/mili-tts](https://github.com/kevinzhow/mili-tts)（Apache-2.0）与 [kevinzhow/chibi_tts_flutter](https://github.com/kevinzhow/chibi_tts_flutter)（Apache-2.0，详见 `native/mili_tts/` 下的 `LICENSE*`、`NOTICE*`）；官方三音色适配器、共享 trunk 与相关模型来自 `kevinzhow/mili-tts` 的 `v0.3.1` Hugging Face 仓库（Apache-2.0）；6 个自定义音色（`anchor_m` / `vivian` / `serena` / `sharp_f` / `night_f` / `child_m`）由本机 mili-tts FiLM 训练管线产出，按相同 Apache-2.0 许可随应用分发；按上游 NOTICE 保留 jieba-rs、pinyin-data、OpenCC、AISHELL-3、Qwen3-TTS 等署名，并注明部分英文数据来自 Wikipedia（CC-BY-SA-4.0）蒸馏、英文词典 `cmudict` 采用 BSD-2-Clause。许可与 NOTICE 全文随 APK 打包在 `assets/licenses/`。
 - **语音合成服务**：Edge TTS 为微软非官方在线接口，不属于开源依赖；默认使用设备离线系统 TTS 兜底。内置精修语音完全在设备本地合成，不联网、不上传播报文本。
 - 仅用于本地单元测试、不会打包进 APK 的依赖：JUnit 4（EPL 1.0）与 org.json（JSON License）。另有 1 项默认 `@Ignore` 的联网 Edge TTS 手动验证测试 `LiveEdgeTtsTest`，不参与常规构建。
 - **内置字体协议（均为 SIL OFL 1.1，可免费商用）**：

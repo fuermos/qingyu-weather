@@ -9,7 +9,7 @@
 
 | 平台 | 技术方案 | 目录 | 构建方式 | 产物 |
 | --- | --- | --- | --- | --- |
-| Windows 10/11 | C# WinForms 自绘 + 分层窗口（.NET Framework 4.x，无运行时依赖） | `desktop/windows/` | `powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1` | 单文件 `QingyuWeatherDesktop.exe`（约 22 MB，内嵌字体与 `DesktopExtension.cs` 扩展包，支持自动升级） |
+| Windows 10/11 | C# WinForms 自绘 + 分层窗口（.NET Framework 4.x，无运行时依赖） | `desktop/windows/` | `powershell -ExecutionPolicy Bypass -File desktop\windows\build.ps1` | 单文件 `QingyuWeatherDesktop.exe`（约 37 MB，内嵌字体、`DesktopExtension.cs` 扩展包、mili-tts 离线语音引擎与 9 个音色模型，支持自动升级） |
 | Ubuntu 24.04+（GNOME 45–50） | GNOME Shell 扩展（GJS ESM） | `desktop/ubuntu/` | `bash desktop/ubuntu/install.sh` / `package.sh` | 安装到 `~/.local/share/gnome-shell/extensions/qingyu-weather@fuermos`；发布包为 `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（含 `desktop-extension.js`） |
 | macOS 12+ | Swift AppKit 自绘（无 Electron） | `desktop/macos/` | `bash desktop/macos/build.sh`（需 Xcode CLT） | `dist/QingyuWeather.app` + `qingyu-weather-desktop-macos-v<VERSION>.zip`（内嵌 OFL 字体，`DesktopExtension.swift` 合并编译进 App） |
 
@@ -19,7 +19,7 @@
 
 发布页：<https://github.com/fuermos/qingyu-weather/releases>（取最新版本 `vX.Y.Z`，与 Android APK 在同一个 Release）
 
-| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前与线上最新均为 1.18.0） | 使用方式 | 升级方式 |
+| 平台 | 下载资产（`<VERSION>` 以根目录 VERSION 为准，当前与线上最新均为 1.19.0） | 使用方式 | 升级方式 |
 | --- | --- | --- | --- |
 | Windows 10/11 | `qingyu-weather-desktop-win-x64-v<VERSION>.exe`（单文件，双击即用，无需安装） | 双击运行 | 右键托盘图标 →「检查更新」：自动下载新 exe、后台替换并重启；每天首次启动也会静默检查一次，发现新版本用托盘气泡提示 |
 | Ubuntu 24.04+ | `qingyu-weather-desktop-ubuntu-v<VERSION>.zip`（内含扩展、内置字体、安装与升级脚本） | 解压后 `bash install.sh` | 解压包内 `bash upgrade.sh` 一键拉取最新发布并重装 |
@@ -49,7 +49,7 @@
 - 城市切换（预置 8 个国内城市：长沙、北京、上海、广州、深圳、成都、杭州、武汉；Windows 点击城市名弹出下拉菜单，可搜索并添加全国任意城市 / 县级市 / 区县，如「宁乡」；Ubuntu/macOS 可在配置文件中添加）
 - 天气数据源（Windows）：右键/托盘菜单「天气数据源」可在 **Open-Meteo**（默认，CC BY 4.0）与 **小米天气**（非官方接口，个人学习自用，仅供参考）之间切换，底部显示当前来源并自动隔离不同数据源缓存；Ubuntu / macOS 目前固定使用 Open-Meteo
 - **天气闹钟（Windows / Ubuntu / macOS，v1.11.1）**：统一在设定时间前 1 分钟刷新当前城市天气并写入缓存，到点立即用最新缓存播报，不在播报前等待网络（若到点前刷新尚未完成，直接用现有缓存准时播报）。
-  - Windows：右键/托盘菜单「天气闹钟」，支持开关、24 小时制时间、重复（每天 / 工作日 / 周末）与试听；到点弹托盘气泡并用系统中文 TTS 播报，TTS 不可用时提示音约 6 秒兜底。需保持程序运行（可隐藏到托盘）。
+  - Windows：右键/托盘菜单「天气闹钟」，支持开关、24 小时制时间、重复（每天 / 工作日 / 周末）与试听；到点弹托盘气泡并可切换系统语音（离线）、内置精修（离线，mili 9 音色）或 Edge 在线音色（晓晓 / 晓伊 / 云希 / 云健）播报，失败自动回退系统 TTS，仍失败则提示音约 6 秒兜底。需保持程序运行（可隐藏到托盘）。
   - Ubuntu：组件右上角 `⏰` 打开设置弹窗，支持开关、24 小时制时间、重复与试听；使用 `notify-send` 通知与 `spd-say` 中文播报（缺失时回退 `espeak-ng` / `espeak` / 提示音）。需保持登录并运行 GNOME Shell。
   - macOS：状态栏/右键菜单「天气闹钟」子菜单，支持开关、设置时间、重复与试听；使用系统通知与 `NSSpeechSynthesizer` 中文语音播报。需保持应用运行。
   - 三端退出或关机期间均不会响铃；Android 端为独立实现，同样提前 1 分钟刷新。
@@ -90,6 +90,7 @@
 
 ## 验证记录
 
+- 2027-01-02：v1.19.0 Android 内置 mili-tts 离线语音扩展至 9 个音色（新增 6 个自定义 FiLM 适配器：新闻播音男声、薇薇安、瑟琳娜、干练职场女声、深夜电台女声、童声小男孩，与官方苏晴/林溪/陆川均支持中英文离线合成），并修复预警/雨雪/突变/地震/闹钟通知 ID 与 PendingIntent requestCode 分段撞号（新增 `NotificationIds` 与 6 项回归测试）。Windows 桌面端语音引擎与 Android 对齐：右键/托盘菜单「天气闹钟 → 语音引擎」可切换系统语音（离线）、内置精修（离线，mili 9 音色）与 Edge 在线音色（晓晓/晓伊/云希/云健），失败自动回退系统 TTS；单文件 exe 内嵌原生引擎与 9 个模型。Android 单测共 83 项（20 个测试套件，82 通过、1 项联网 Edge TTS 跳过），`testDebugUnitTest` 与 `assembleRelease` 通过；APK v1.19.0 / versionCode 11900（49,116,929 字节，SHA-256 `81a2185d…`，含 9 个 film 与 3 ABI 原生库，签名与 v1.18.0 一致 `fae9f9d5…`，可覆盖升级）；Windows 单文件 exe v1.19.0（37,277,184 字节，SHA-256 `d2c649e5…`，文件版本 1.19.0.0）；Ubuntu 重打包 `qingyu-weather-desktop-ubuntu-v1.19.0.zip`（15,592,549 字节，SHA-256 `b21447eb…`，12 个文件，`bash -n`、`node --check` 与扩展单测 9 项通过，组件功能沿用系统 TTS）。
 - 2027-01-01：v1.18.0 Android 内置 mili-tts v0.3.1 离线精修语音（苏晴/林溪/陆川三音色、共享双语 trunk + FiLM 适配器 + mili-yomi-zh，约 8.5 MB 模型，Rust JNI 三 ABI，失败回退系统 TTS，备份新增 `ttsMiliVoice`，系统/Edge 引擎保留）；Android 单测共 77 项（76 通过、1 项联网 Edge TTS 跳过），`testDebugUnitTest` 与 `assembleRelease` 通过；APK v1.18.0 / versionCode 11800（48,324,054 字节，SHA-256 `a08b9e64…`，签名 SHA-256 与 v1.17.1 一致 `fae9f9d5…`，可覆盖升级）；Windows 单文件 exe 重编（22,546,944 字节，SHA-256 `07ef32e7…`，文件版本 1.18.0.0）；Ubuntu 重打包 `qingyu-weather-desktop-ubuntu-v1.18.0.zip`（15,592,549 字节，SHA-256 `e89a6038…`，12 个文件，`bash -n`、`node --check` 与扩展单测 9 项通过）。本版桌面端功能与 v1.17.1 一致，仅统一版本号并重新打包；Android JNI 与真机合成尚未在设备上实测。
 - 2027-01-01：v1.17.1 Android 修复离线缓存跨天日期错位（按数据时区剔除过期日期、重算“今天/明天/后天/周X”、`today` 按日期匹配，Open-Meteo 与小米源均覆盖）、联网响应统一 4 MiB 上限（Open-Meteo、小米、Photon、地震速报与更新检查）、桌面小组件按钮读屏文案随语言切换；新增 8 项单测，Android 单测共 75 项（74 通过、1 项联网 Edge TTS 跳过），`testDebugUnitTest` 与 `assembleRelease` 通过；APK v1.17.1 / versionCode 11701（23,897,940 字节，SHA-256 `8494496f…`，签名 SHA-256 与 v1.17.0 一致 `fae9f9d5…`，可覆盖升级）；Windows 单文件 exe 重编（22,545,920 字节，SHA-256 `a6556f95…`，文件版本 1.17.1.0）；Ubuntu 重打包 `qingyu-weather-desktop-ubuntu-v1.17.1.zip`（15,592,549 字节，SHA-256 `cf43eca1…`，12 个文件，`bash -n`、`node --check` 与扩展单测 9 项通过）。本版桌面端功能与 v1.17.0 一致，仅统一版本号并重新打包。
 - 2026-12-30：v1.17.0 Android 城市管理编辑模式新增重命名已保存城市（只改显示名，最多 20 个字符，保留城市 ID/坐标/组件绑定，首页/组件/后续通知与语音同步，重新选择同一城市保留自定义名，并修复刷新返回时旧名称覆盖新名称的竞态）；新增 4 项城市显示名单测，Android 共 67 项（66 通过、1 项联网 Edge TTS 跳过），`testDebugUnitTest` 与 `assembleRelease` 通过；APK v1.17.0 / versionCode 11700（23,897,908 字节，SHA-256 `2f417f3d…`，签名 SHA-256 与 v1.16.0 一致 `fae9f9d5…`，可覆盖升级）；Windows 单文件 exe 重编（22,545,920 字节，SHA-256 `ffcb61b5…`，文件版本 1.17.0.0）；Ubuntu 重打包 `qingyu-weather-desktop-ubuntu-v1.17.0.zip`（15,592,549 字节，SHA-256 `983cbc48…`，12 个文件，`bash -n`、`node --check` 与扩展单测 9 项通过）。本版桌面端功能与 v1.16.0 一致，仅统一版本号与内嵌英文包。

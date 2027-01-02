@@ -29,10 +29,21 @@ class MiliTtsAssetsTest {
     }
 
     @Test
-    fun voices_useThreeNamedTimbreAdapters() {
-        assertEquals(listOf("suqing", "linxi", "luchuan"), MiliTtsModels.voices.map { it.id })
+    fun voices_useNineNamedTimbreAdapters() {
+        assertEquals(
+            listOf("suqing", "linxi", "luchuan", "anchor_m", "vivian", "serena", "sharp_f", "night_f", "child_m"),
+            MiliTtsModels.voices.map { it.id }
+        )
         assertEquals("苏晴 · 女声", MiliTtsModels.voice("suqing").label)
         assertEquals("林溪 · 女声", MiliTtsModels.voice("linxi").label)
         assertEquals("陆川 · 男声", MiliTtsModels.voice("luchuan").label)
+        assertEquals("新闻播音男声 · 男声", MiliTtsModels.voice("anchor_m").label)
+        assertEquals("薇薇安 Vivian · 女声", MiliTtsModels.voice("vivian").label)
+        assertEquals("瑟琳娜 Serena · 女声", MiliTtsModels.voice("serena").label)
+        assertEquals("干练职场女声 · 女声", MiliTtsModels.voice("sharp_f").label)
+        assertEquals("深夜电台女声 · 女声", MiliTtsModels.voice("night_f").label)
+        assertEquals("童声小男孩 · 男童", MiliTtsModels.voice("child_m").label)
+        assertTrue(MiliTtsModels.voices.all { it.description.isNotBlank() && it.recommendedFor.isNotBlank() })
+        assertEquals("child_m", MiliTtsModels.voice("child_m").id)
     }
 }

@@ -1,6 +1,11 @@
 package com.qingyu.weather.tts
 
-data class EdgeVoiceOption(val id: String, val label: String)
+data class EdgeVoiceOption(
+    val id: String,
+    val label: String,
+    val description: String = "",
+    val recommendedFor: String = ""
+)
 
 object EdgeTtsOptions {
     const val ENGINE_SYSTEM = "system"
@@ -17,7 +22,7 @@ object EdgeTtsOptions {
     )
 
     val miliVoices: List<EdgeVoiceOption> = MiliTtsModels.voices.map {
-        EdgeVoiceOption(it.id, it.label)
+        EdgeVoiceOption(it.id, it.label, it.description, it.recommendedFor)
     }
 
     /** English 模式下沿用用户选择的音色序号，映射到对应的英文在线音色。 */

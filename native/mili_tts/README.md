@@ -1,10 +1,15 @@
-# mili-tts Android 内置引擎（晴屿天气）
+# mili-tts Android / Windows 内置引擎（晴屿天气）
 
-这是把 [kevinzhow/mili-tts](https://github.com/kevinzhow/mili-tts) v0.3.1 接入晴屿天气 Android 端的 Rust 原生工程，产物为 `libmili_tts.so`，由 `com.qingyu.weather.tts.MiliTtsNative` 通过 JNI 调用。
+这是把 [kevinzhow/mili-tts](https://github.com/kevinzhow/mili-tts) v0.3.1 接入晴屿天气的 Rust 原生工程：
+
+- Android：产物 `libmili_tts.so`，`src/jni_bridge.rs` 通过 JNI 供 `com.qingyu.weather.tts.MiliTtsNative` 调用；
+- Windows：产物 `mili_tts.dll`（x86_64），`src/capi.rs` 导出 C ABI `mili_tts_synthesize_wav` / `mili_tts_free_buffer` / `mili_tts_free_string`，由 `desktop/windows/VoiceTts.cs` 通过 P/Invoke 调用，随单文件 exe 内嵌。
+
+两端共用 `src/synth.rs` 的 `synthesize_to_wav`（中文与英文、三种 FiLM 音色）。
 
 - 上游 `mili-tts`：固定提交 `72c36fb7873e4e01b6928cb77bc3e277a4cde4f3`（Apache-2.0），仅用于参考模型格式、前端与合成流程。
 - 推理引擎骨架、`crates/`、`zh_frontend/`、`en_frontend/` 来自 `kevinzhow/chibi_tts_flutter`（Apache-2.0，详见各 `NOTICE` / `LICENSE` 文件），已裁剪掉 tests/tools/bin，仅保留库代码与必要数据；内嵌组件（jieba-rs、pinyin-data、OpenCC、cmudict 等）按各自许可保留署名。
-- `src/synth.rs` 与 `src/jni_bridge.rs` 为晴屿天气新增：使用 v0.3.1 **双语共享 trunk** + 三个 **FiLM 音色适配器**（`suqing` / `linxi` / `luchuan`）+ `mili-yomi-zh` 多音字模型。中文与英文走同一颗 trunk，英文通过 `en_frontend` 生成 symbol/stress 后映射到双语音高。每次 JNI 调用内加载、合成完即释放，不在进程中常驻几十 MiB 模型内存。
+- `src/synth.rs`、`src/jni_bridge.rs`、`src/capi.rs` 为晴屿天气新增：使用 v0.3.1 **双语共享 trunk** + 三个 **FiLM 音色适配器**（`suqing` / `linxi` / `luchuan`）+ `mili-yomi-zh` 多音字模型。中文与英文走同一颗 trunk，英文通过 `en_frontend` 生成 symbol/stress 后映射到双语音高。每次调用内加载、合成完即释放，不在进程中常驻几十 MiB 模型内存。
 
 ## 模型文件
 
@@ -32,6 +37,18 @@ pwsh -File native\mili_tts\build-android.ps1
 ```
 
 脚本会为 `arm64-v8a`、`x86_64`（16 KB 页对齐）与 `armeabi-v7a` 构建 `libmili_tts.so`，并复制到 `app/src/main/jniLibs/<abi>/`。产物约 4.8–5.7 MB/ABI，已 strip 符号。
+
+Windows 桌面端原生库（x86_64-pc-windows-msvc）：
+
+```powershell
+# 在 native/mili_tts 目录
+$env:Path = "D:\dev\rust-standalone\toolchain\bin;$env:Path"
+$env:CARGO_HOME = "D:\dev\cargo-home"
+cargo build --release --locked --target x86_64-pc-windows-msvc --lib
+# 产物：target\x86_64-pc-windows-msvc\release\mili_tts.dll（约 5.4 MB）
+```
+
+`desktop/windows/build.ps1` 会自动读取该 DLL 并内嵌进 Windows 单文件 exe。
 
 主机端冒烟测试（不依赖 Android）：
 

@@ -57,6 +57,10 @@ namespace QingyuWeatherDesktop
         public string weatherAlarmTime = "07:00";
         public string weatherAlarmRepeat = "daily";
         public string weatherAlarmLastFired = "";
+        // 语音播报引擎与音色（与 Android 端一致）：system（系统 TTS 离线）、edge（Edge 在线）、mili（内置精修离线）。
+        public string ttsEngine = "system";
+        public string ttsVoice = "zh-CN-XiaoxiaoNeural";
+        public string ttsMiliVoice = "suqing";
         // 桌面扩展包：展开面板状态；默认折叠，保持原有紧凑组件体验。
         public bool extensionExpanded = false;
         // 界面语言：zh（默认简体中文）或 en（English）。
@@ -1553,6 +1557,36 @@ namespace QingyuWeatherDesktop
             }
             alarmMenu.DropDownItems.Add(alarmRepeatMenu);
             alarmMenu.DropDownItems.Add(new ToolStripSeparator());
+
+            string currentEngine = VoiceTts.NormalizeEngine(config.ttsEngine);
+            ToolStripMenuItem voiceEngineMenu = new ToolStripMenuItem("语音引擎（当前：" + VoiceTts.EngineSummaryZh(currentEngine, config.ttsVoice, config.ttsMiliVoice) + "）");
+            ToolStripMenuItem systemVoiceItem = new ToolStripMenuItem("系统语音（离线）");
+            systemVoiceItem.Checked = currentEngine == VoiceTts.EngineSystem;
+            systemVoiceItem.Click += delegate { SetVoiceChoice(VoiceTts.EngineSystem, null, null); };
+            voiceEngineMenu.DropDownItems.Add(systemVoiceItem);
+            voiceEngineMenu.DropDownItems.Add(new ToolStripSeparator());
+            for (int i = 0; i < VoiceTts.MiliVoices.Length; i++)
+            {
+                VoiceTts.VoiceOption option = VoiceTts.MiliVoices[i];
+                ToolStripMenuItem item = new ToolStripMenuItem("内置精修（离线）· " + option.Label);
+                item.Checked = currentEngine == VoiceTts.EngineMili && VoiceTts.NormalizeMiliVoice(config.ttsMiliVoice) == option.Id;
+                string voiceId = option.Id;
+                item.Click += delegate { SetVoiceChoice(VoiceTts.EngineMili, null, voiceId); };
+                voiceEngineMenu.DropDownItems.Add(item);
+            }
+            voiceEngineMenu.DropDownItems.Add(new ToolStripSeparator());
+            for (int i = 0; i < EdgeTtsOptions.Voices.Length; i++)
+            {
+                EdgeVoiceOption option = EdgeTtsOptions.Voices[i];
+                ToolStripMenuItem item = new ToolStripMenuItem("Edge 在线音色 · " + option.Label);
+                item.Checked = currentEngine == VoiceTts.EngineEdge && VoiceTts.NormalizeEdgeVoice(config.ttsVoice) == option.Id;
+                string voiceId = option.Id;
+                item.Click += delegate { SetVoiceChoice(VoiceTts.EngineEdge, voiceId, null); };
+                voiceEngineMenu.DropDownItems.Add(item);
+            }
+            alarmMenu.DropDownItems.Add(voiceEngineMenu);
+
+            alarmMenu.DropDownItems.Add(new ToolStripSeparator());
             alarmMenu.DropDownItems.Add("试听天气播报（刷新当前城市）", null, delegate
             {
                 if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)PreviewWeatherAlarm);
@@ -1560,6 +1594,9 @@ namespace QingyuWeatherDesktop
             ToolStripMenuItem alarmHint = new ToolStripMenuItem("需保持程序运行（可隐藏到托盘）");
             alarmHint.Enabled = false;
             alarmMenu.DropDownItems.Add(alarmHint);
+            ToolStripMenuItem voiceHint = new ToolStripMenuItem("Edge 在线需联网；内置精修与系统语音可离线使用");
+            voiceHint.Enabled = false;
+            alarmMenu.DropDownItems.Add(voiceHint);
             menu.Items.Add(alarmMenu);
 
             string stepSummary = HasTodaySteps()
@@ -1989,6 +2026,18 @@ namespace QingyuWeatherDesktop
             RunWeatherAlarm(false);
         }
 
+        private void SetVoiceChoice(string engine, string edgeVoice, string miliVoice)
+        {
+            string normalized = VoiceTts.NormalizeEngine(engine);
+            if (edgeVoice != null) config.ttsVoice = VoiceTts.NormalizeEdgeVoice(edgeVoice);
+            if (miliVoice != null) config.ttsMiliVoice = VoiceTts.NormalizeMiliVoice(miliVoice);
+            config.ttsEngine = normalized;
+            SaveConfig();
+            string summary = VoiceTts.EngineSummaryZh(normalized, config.ttsVoice, config.ttsMiliVoice);
+            RuntimeLog.Info("设置", "语音引擎：" + summary);
+            ShowToast("语音引擎：" + summary, 2600);
+        }
+
         private void PreviewWeatherAlarm()
         {
             RuntimeLog.Info("闹钟", "用户试听天气播报");
@@ -2149,6 +2198,37 @@ namespace QingyuWeatherDesktop
 
         private void SpeakWeatherAlarmText(string text, bool preview)
         {
+            string engine = VoiceTts.NormalizeEngine(config.ttsEngine);
+            if (engine == VoiceTts.EngineMili)
+            {
+                string miliVoice = VoiceTts.NormalizeMiliVoice(config.ttsMiliVoice);
+                try
+                {
+                    RuntimeLog.Info("闹钟", "使用内置精修语音（" + VoiceTts.MiliVoiceLabel(miliVoice) + "）合成播报");
+                    VoiceTts.SpeakMili(text, miliVoice);
+                    RuntimeLog.Info("闹钟", (preview ? "试听" : "天气闹钟") + "语音播报完成（内置精修）");
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    RuntimeLog.Warn("闹钟", "内置精修语音不可用，回退系统 TTS", ex);
+                }
+            }
+            else if (engine == VoiceTts.EngineEdge)
+            {
+                try
+                {
+                    string actualVoice = EdgeTtsOptions.VoiceForLanguage(config.ttsVoice, Loc.IsEnglish);
+                    RuntimeLog.Info("闹钟", "使用 Edge 在线语音（" + actualVoice + "）合成播报");
+                    VoiceTts.SpeakEdge(text, config.ttsVoice, Loc.IsEnglish);
+                    RuntimeLog.Info("闹钟", (preview ? "试听" : "天气闹钟") + "语音播报完成（Edge 在线）");
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    RuntimeLog.Warn("闹钟", "Edge 在线语音不可用，回退系统 TTS", ex);
+                }
+            }
             try
             {
                 using (System.Speech.Synthesis.SpeechSynthesizer synth = new System.Speech.Synthesis.SpeechSynthesizer())
@@ -2163,7 +2243,7 @@ namespace QingyuWeatherDesktop
                     synth.SetOutputToDefaultAudioDevice();
                     synth.Speak(text);
                 }
-                RuntimeLog.Info("闹钟", (preview ? "试听" : "天气闹钟") + "语音播报完成");
+                RuntimeLog.Info("闹钟", (preview ? "试听" : "天气闹钟") + "语音播报完成（系统语音）");
             }
             catch (Exception ex)
             {

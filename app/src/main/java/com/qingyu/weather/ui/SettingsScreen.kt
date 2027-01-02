@@ -959,7 +959,7 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    "内置精修音色由 mili-tts v0.3.1 提供（共享双语 trunk、苏晴/林溪/陆川三个 FiLM 音色适配器与 mili-yomi-zh 多音字模型），代码、模型与音色按 Apache-2.0 许可分发；完整 LICENSE 与 NOTICE 文本随应用附带于 assets/licenses/。",
+                    "内置精修音色由 mili-tts v0.3.1 提供（共享双语 trunk、九个 FiLM 音色适配器（3 个官方音色 + 6 个自定义音色）与 mili-yomi-zh 多音字模型），代码、模型与音色按 Apache-2.0 许可分发；完整 LICENSE 与 NOTICE 文本随应用附带于 assets/licenses/。",
                     fontSize = 13.sp,
                     lineHeight = 20.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

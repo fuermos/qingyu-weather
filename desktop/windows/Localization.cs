@@ -191,6 +191,13 @@ namespace QingyuWeatherDesktop
             Add(@"^(\d+) 步$", m => m.Groups[1].Value + " steps");
             Add(@"^今日步数 (\d+) 步$", m => "Steps today: " + m.Groups[1].Value);
             Add(@"^今日 (\d+) 步$", m => "Steps " + m.Groups[1].Value);
+
+            // 语音引擎与音色
+            Add(@"^语音引擎（当前：(.+)）$", m => "Voice engine (current: " + T(m.Groups[1].Value) + ")");
+            Add(@"^语音引擎：(.+)$", m => "Voice engine: " + T(m.Groups[1].Value));
+            Add(@"^内置精修（离线）· (.+)$", m => "Built-in (offline) · " + T(m.Groups[1].Value));
+            Add(@"^Edge 在线音色 · (.+)$", m => "Edge online · " + T(m.Groups[1].Value));
+            Add(@"^Edge 在线需联网；内置精修与系统语音可离线使用$", m => "Edge online needs network; built-in and System TTS work offline");
         }
 
         private static string MonthShort(string month)
@@ -259,6 +266,8 @@ namespace QingyuWeatherDesktop
                     "IP 定位兜底：太平洋电脑网 IP 库 / vore.top / ipwho.is（仅系统定位不可用时使用，城市级精度）\n" +
                     "城市搜索与逆地理编码：Photon / OpenStreetMap（© OpenStreetMap contributors，ODbL）\n" +
                     "内置字体：思源黑体 Noto Sans SC、霞鹜文楷 LXGW WenKai（均为 SIL OFL 1.1）\n\n" +
+                    "内置离线语音：mili-tts v0.3.1（Apache-2.0）及 chibi-tts-flutter、mili-yomi-zh、英文前端组件（含 CMU cmudict，BSD-2-Clause）；含苏晴、林溪、陆川与 6 个自定义音色（新闻播音男声、薇薇安、瑟琳娜、干练职场女声、深夜电台女声、童声小男孩），支持中英文，无需联网\n" +
+                    "Edge 在线语音：微软 Edge Read Aloud 非官方接口（Sec-MS-GEC v2 算法移植自 MIT 许可的 tts-edge-java）；需联网，播报文本会发送到微软服务，短句音频缓存在本机；失败自动回退系统语音\n\n" +
                     "数据与预报仅供参考，请以当地气象台发布为准。\n" +
                     "许可全文随程序内嵌，也可在仓库 app/src/main/assets/licenses 查看。";
             }
@@ -268,8 +277,10 @@ namespace QingyuWeatherDesktop
                 "IP location fallback: PConline IP library / vore.top / ipwho.is (city-level, only when system location is unavailable)\n" +
                 "City search and reverse geocoding: Photon / OpenStreetMap (© OpenStreetMap contributors, ODbL)\n" +
                 "Bundled fonts: Noto Sans SC, LXGW WenKai (both SIL OFL 1.1)\n\n" +
+                "Built-in offline voice: mili-tts v0.3.1 (Apache-2.0) with chibi-tts-flutter, mili-yomi-zh and the English frontend (including CMU cmudict, BSD-2-Clause); includes Suqing, Linxi, Luchuan and 6 custom voices (News Anchor, Vivian, Serena, Poised Professional, Late-Night Radio Host, Child Boy) for Chinese and English, no network required\n" +
+                "Edge online voice: unofficial Microsoft Edge Read Aloud endpoint (Sec-MS-GEC v2 ported from MIT-licensed tts-edge-java); requires network, spoken text is sent to Microsoft services and short clips are cached locally; falls back to System TTS on failure\n\n" +
                 "Data and forecasts are for reference only; follow local meteorological authorities.\n" +
-                "Full license texts are bundled and also available at app/src/main/assets/licenses in the repository.";
+                "Full license texts are bundled with the program and also available at app/src/main/assets/licenses in the repository.";
         }
 
         public static void ApplyMenu(ToolStripItemCollection items)

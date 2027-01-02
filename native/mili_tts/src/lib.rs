@@ -1,3 +1,4 @@
+pub mod capi;
 pub mod engine;
 pub mod ffi;
 pub mod frontend;

@@ -58,14 +58,6 @@ object NotificationHelper {
     private const val SETTINGS_PREFS = "app_settings"
     private const val KEY_PERM_ASKED = "notify_perm_asked"
 
-    private const val RAIN_ID_BASE = 3000
-    private const val CHANGE_ID_BASE = 3500
-    private const val EQ_ID_BASE = 4500
-    private const val ALARM_ID = 3900
-    private const val ALARM_REQUEST = 6500
-    private const val RAIN_REQUEST_BASE = 7000
-    private const val CHANGE_REQUEST_BASE = 7500
-    private const val EQ_REQUEST_BASE = 8000
     private const val EXTRA_CITY_ID = "com.qingyu.weather.extra.CITY_ID"
 
     fun ensureChannels(context: Context) {
@@ -227,7 +219,12 @@ object NotificationHelper {
                 }
             }
             if (!rainActive) {
-                cancelCityChannel(manager, CHANNEL_RAIN, cityId, rainId(cityId))
+                cancelCityChannel(
+                    manager,
+                    CHANNEL_RAIN,
+                    cityId,
+                    NotificationIds.legacyRain(cityId)
+                )
             }
         }
 
@@ -247,7 +244,12 @@ object NotificationHelper {
                 }
             }
             if (!changeActive) {
-                cancelCityChannel(manager, CHANNEL_CHANGE, cityId, changeId(cityId))
+                cancelCityChannel(
+                    manager,
+                    CHANNEL_CHANGE,
+                    cityId,
+                    NotificationIds.legacyChange(cityId)
+                )
             }
         }
     }
@@ -296,7 +298,8 @@ object NotificationHelper {
         manager: NotificationManager,
         channelId: String,
         cityId: String,
-        legacyId: Int
+        legacyId: Int,
+        keepId: Int? = null
     ) {
         val active = try {
             manager.activeNotifications
@@ -309,7 +312,7 @@ object NotificationHelper {
             val extraCity = notification.extras?.getString(EXTRA_CITY_ID)
             // 新版本通知带城市 extra；旧版本通知没有 extra，则按旧的固定 ID 匹配。
             val match = if (extraCity != null) extraCity == cityId else sbn.id == legacyId
-            if (match) {
+            if (match && sbn.id != keepId) {
                 try {
                     manager.cancel(sbn.id)
                 } catch (_: Exception) {
@@ -353,9 +356,9 @@ object NotificationHelper {
 
     private fun alertId(key: String): Int = AlertNotificationKey.notificationId(key)
 
-    private fun rainId(cityId: String): Int = RAIN_ID_BASE + (cityId.hashCode() and 0x3FF)
+    private fun rainId(cityId: String): Int = NotificationIds.rain(cityId)
 
-    private fun changeId(cityId: String): Int = CHANGE_ID_BASE + (cityId.hashCode() and 0x3FF)
+    private fun changeId(cityId: String): Int = NotificationIds.change(cityId)
 
     private fun notifyRainWithCooldown(
         context: Context,
@@ -374,6 +377,8 @@ object NotificationHelper {
         try {
             val id = rainId(data.city.id)
             manager.notify(id, buildRainNotification(context, data, desc))
+            // 升级后清掉同城市旧版或无城市 extra 的遗留通知，只保留新 ID 的这条。
+            cancelCityChannel(manager, CHANNEL_RAIN, data.city.id, NotificationIds.legacyRain(data.city.id), id)
             state.edit()
                 .putLong(atKey, now)
                 .putString(descKey, eventKey)
@@ -398,6 +403,8 @@ object NotificationHelper {
         try {
             val id = changeId(data.city.id)
             manager.notify(id, buildChangeNotification(context, data, reminder.text))
+            // 升级后清掉同城市旧版或无城市 extra 的遗留通知，只保留新 ID 的这条。
+            cancelCityChannel(manager, CHANNEL_CHANGE, data.city.id, NotificationIds.legacyChange(data.city.id), id)
             state.edit()
                 .putLong(atKey, now)
                 .putString(keyKey, reminder.key)
@@ -416,7 +423,7 @@ object NotificationHelper {
         try {
             ensureChannels(context)
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            val id = EQ_ID_BASE + (hit.event.id.hashCode() and 0x3FF)
+            val id = NotificationIds.quake(hit.event.id)
             manager.notify(id, buildEarthquakeNotification(context, cityName, cityId, hit))
         } catch (_: Exception) {
         }
@@ -429,8 +436,25 @@ object NotificationHelper {
         try {
             ensureChannels(context)
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            manager.notify(ALARM_ID, buildWeatherAlarmNotification(context, data, text))
+            manager.notify(NotificationIds.ALARM_ID, buildWeatherAlarmNotification(context, data, text))
+            cancelOtherAlarmNotifications(manager)
         } catch (_: Exception) {
+        }
+    }
+
+    private fun cancelOtherAlarmNotifications(manager: NotificationManager) {
+        val active = try {
+            manager.activeNotifications
+        } catch (_: Exception) {
+            null
+        } ?: return
+        for (sbn in active) {
+            if (sbn.notification.channelId != CHANNEL_ALARM) continue
+            if (sbn.id == NotificationIds.ALARM_ID) continue
+            try {
+                manager.cancel(sbn.id)
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -480,7 +504,7 @@ object NotificationHelper {
             }
         }
         val detail = alert.detail.ifBlank { "请关注当地气象台发布的最新预警信息，注意出行安全。" }
-        val requestCode = 5000 + (alertKey(data.city.id, alert).hashCode() and 0x3FF)
+        val requestCode = NotificationIds.alertRequest(alertKey(data.city.id, alert))
         return NotificationCompat.Builder(context, CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_weather)
             .setContentTitle(I18n.tr(title))
@@ -513,7 +537,7 @@ object NotificationHelper {
                 contentIntent(
                     context,
                     data.city.id,
-                    RAIN_REQUEST_BASE + (data.city.id.hashCode() and 0x3FF)
+                    NotificationIds.rainRequest(data.city.id)
                 )
             )
             .addExtras(Bundle().apply { putString(EXTRA_CITY_ID, data.city.id) })
@@ -537,7 +561,7 @@ object NotificationHelper {
                 contentIntent(
                     context,
                     data.city.id,
-                    CHANGE_REQUEST_BASE + (data.city.id.hashCode() and 0x3FF)
+                    NotificationIds.changeRequest(data.city.id)
                 )
             )
             .addExtras(Bundle().apply { putString(EXTRA_CITY_ID, data.city.id) })
@@ -562,7 +586,7 @@ object NotificationHelper {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .setContentIntent(
-                contentIntent(context, cityId, EQ_REQUEST_BASE + (hit.event.id.hashCode() and 0x3FF))
+                contentIntent(context, cityId, NotificationIds.quakeRequest(hit.event.id))
             )
             .build()
     }
@@ -582,7 +606,7 @@ object NotificationHelper {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
-            .setContentIntent(contentIntent(context, cityId, ALARM_REQUEST))
+            .setContentIntent(contentIntent(context, cityId, NotificationIds.ALARM_REQUEST))
             .build()
     }
 }

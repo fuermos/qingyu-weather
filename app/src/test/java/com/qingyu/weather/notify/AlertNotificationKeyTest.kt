@@ -48,6 +48,6 @@ class AlertNotificationKeyTest {
     @Test
     fun notificationIdStaysInAlertBand() {
         val id = AlertNotificationKey.notificationId(AlertNotificationKey.key("ningxiang", alert()))
-        assertEquals(true, id in 1000..2023)
+        assertEquals(true, id in NotificationIds.ALERT_BASE..(NotificationIds.ALERT_BASE + NotificationIds.SLOT_MASK))
     }
 }

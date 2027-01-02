@@ -274,6 +274,9 @@ fun ReminderSettingsSection(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(6.dp))
+                    val selectedMiliId = EdgeTtsOptions.normalizeMiliVoice(state.ttsMiliVoice)
+                    val selectedMili = EdgeTtsOptions.miliVoices.firstOrNull { it.id == selectedMiliId }
+                        ?: EdgeTtsOptions.miliVoices.first()
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -281,12 +284,25 @@ fun ReminderSettingsSection(
                         EdgeTtsOptions.miliVoices.forEach { voice ->
                             ChoiceChip(
                                 text = voice.label,
-                                selected = EdgeTtsOptions.normalizeMiliVoice(state.ttsMiliVoice) == voice.id,
+                                selected = selectedMiliId == voice.id,
                                 onClick = { vm.setTtsMiliVoice(voice.id) }
                             )
                         }
                     }
-                    HintText("内置 mili-tts v0.3.1 离线神经语音（Apache-2.0），含苏晴、林溪、陆川三个音色，支持中英文，无需联网。模型约 8.5 MB 随安装包附带，首次使用自动校验并解压；合成失败时回退系统语音。")
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        selectedMili.description,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        selectedMili.recommendedFor,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    HintText("内置 mili-tts v0.3.1 离线神经语音（Apache-2.0），含 9 个音色（3 个官方音色与 6 个自定义音色），支持中英文，无需联网。模型约 9.2 MB 随安装包附带，首次使用自动校验并解压；合成失败时回退系统语音。")
                 }
                 EdgeTtsOptions.ENGINE_EDGE -> {
                     Spacer(Modifier.height(10.dp))

@@ -659,7 +659,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         _ui.update { it.copy(ttsMiliVoice = normalized) }
     }
 
-    /** 选中内置精修音色时提前解压模型，避免首次试听/闹钟才临时拷贝 8.5 MB。 */
+    /** 选中内置精修音色时提前解压模型，避免首次试听/闹钟才临时拷贝约 9.2 MB。 */
     private fun warmMiliModelsIfNeeded() {
         if (repo.getTtsEngine() != EdgeTtsOptions.ENGINE_MILI) return
         viewModelScope.launch(Dispatchers.IO) {
